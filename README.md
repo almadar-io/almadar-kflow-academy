@@ -70,7 +70,7 @@ docker compose exec ollama ollama cp nomic-embed-text kflow-embed
 
 Open http://localhost:3000, sign up with an email and a password of at least 6 characters, and start a path.
 
-Bigger chat models write better maps and lessons: about 30B parameters works well, 8B works. If drafting a path fails with "Failed to parse the model response as JSON", press **Try again**. The model returned something other than the JSON KFlow asked for, which smaller and thinking models do now and then.
+Bigger chat models write better maps and lessons: about 30B parameters works well, 8B works. Expanding a path and writing a lesson ask the model not to think first (`reasoningEffort: "none"` in `kflow.lolo`, sent as `reasoning_effort`), which makes them much faster on thinking models. llama-server honors it; a server that ignores it still answers, just after thinking. If drafting a path fails with "Failed to parse the model response as JSON", press **Try again**. The model returned something other than the JSON KFlow asked for, which smaller and thinking models do now and then.
 
 ## Configure
 

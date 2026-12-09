@@ -705,6 +705,7 @@ orbital Expand = Kflow.orbitals.Expand {
         provider: lmstudio
         basePath: "/v1"
         model: "kflow"
+        reasoningEffort: "none"
       }
     }
     ExpandExpandChatRequest {
@@ -775,6 +776,7 @@ orbital Explain = Kflow.orbitals.Explain {
         provider: lmstudio
         basePath: "/v1"
         model: "kflow"
+        reasoningEffort: "none"
       }
     }
     ExplainExplainChatRequest {
