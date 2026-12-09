@@ -1,20 +1,45 @@
 {
-  "name": "@kflow-academy/site",
+  "name": "@almadar/kflow",
   "version": "1.0.0",
-  "description": "kflow.almadar.io \u2014 the KFlow app, served by the std-kflow .lolo organism",
-  "private": true,
+  "description": "KFlow: name what you want to understand and learn it as a map, with lessons that make you think. A .lolo program served by Orb, running on your own models.",
   "type": "module",
+  "license": "FSL-1.1-ALv2",
+  "homepage": "https://kflow.almadar.io",
+  "files": [
+    "lolo",
+    "dist",
+    "static",
+    "scripts",
+    "docker",
+    "Dockerfile",
+    "docker-compose.yml",
+    ".env.example",
+    "README.md",
+    "LICENSE"
+  ],
+  "orb": {
+    "prefix": "kflow",
+    "source": "lolo",
+    "language": "^1.7"
+  },
   "scripts": {
-    "build": "node scripts/build-app.mjs --organism std-kflow --out dist/client --program dist/app.orb",
+    "setup": "node scripts/setup.mjs",
+    "build": "node scripts/build-app.mjs --organism lolo/kflow/organisms/kflow.lolo --out dist/client --program dist/app.orb",
     "start": "sh scripts/start-app.sh",
     "test": "node --test scripts/*.test.mjs"
   },
+  "peerDependencies": {
+    "@almadar/std": "^17.6.0"
+  },
   "devDependencies": {
-    "@almadar-io/behaviors": "^0.16.203",
-    "@almadar/core": "^10.128.0",
-    "@almadar/orb": "^18.0.5",
-    "@almadar/orb-shell-typescript": "^18.0.0",
-    "@almadar/std": "^16.256.0"
+    "@almadar/core": "^11.8.0",
+    "@almadar/orb": "^19.6.0",
+    "@almadar/orb-shell-typescript": "^19.6.0",
+    "@almadar/std": "^17.6.0"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org",
+    "access": "public"
   },
   "packageManager": "pnpm@10.30.3"
 }

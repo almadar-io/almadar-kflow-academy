@@ -1,0 +1,742 @@
+{
+  "atom": "knowledge/atoms/knowledge-import.lolo",
+  "trait": "Importer",
+  "note": "knowledge-import Importer takes each ask on its own keyed row: the answer and the failure go out under the key the ask came with, and an ask that arrives during a run is kept (latest wins) and run once the run ends.",
+  "cases": [
+    {
+      "id": "an-items-import-answers-under-the-asks-key",
+      "config": {},
+      "steps": [
+        {
+          "event": "ImportFinish",
+          "from": "finishing",
+          "entity": {
+            "id": "r",
+            "mode": "items",
+            "graphId": "g1",
+            "newGraph": false,
+            "finCommitted": 1,
+            "finFailed": [],
+            "stage": [
+              {
+                "ref": "a",
+                "entity": "Concept",
+                "title": "A",
+                "fields": {},
+                "parentRef": ""
+              }
+            ],
+            "okFlags": [
+              true
+            ],
+            "ids": [
+              "g1-0"
+            ],
+            "callKey": "k1"
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emitCounts": {
+              "KNOWLEDGE_IMPORT_ITEMS_RESULT": 1,
+              "KNOWLEDGE_IMPORT_COMMIT_RESULT": 0
+            },
+            "emits": [
+              {
+                "event": "KNOWLEDGE_IMPORT_ITEMS_RESULT",
+                "payload": {
+                  "key": "k1",
+                  "graphId": "g1",
+                  "committed": 1,
+                  "failed": [],
+                  "placed": [
+                    {
+                      "ref": "a",
+                      "nodeId": "g1-0",
+                      "lessonId": ""
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-placed-concept-names-its-lesson",
+      "config": {},
+      "steps": [
+        {
+          "event": "ImportFinish",
+          "from": "finishing",
+          "entity": {
+            "id": "r",
+            "mode": "items",
+            "graphId": "g1",
+            "newGraph": false,
+            "finCommitted": 1,
+            "finFailed": [],
+            "stage": [
+              {
+                "ref": "a",
+                "entity": "Concept",
+                "title": "A",
+                "fields": {
+                  "name": "A",
+                  "lesson": "Body"
+                },
+                "parentRef": ""
+              }
+            ],
+            "okFlags": [
+              true
+            ],
+            "ids": [
+              "g1-0"
+            ],
+            "callKey": "k1"
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emitCounts": {
+              "KNOWLEDGE_IMPORT_ITEMS_RESULT": 1,
+              "KNOWLEDGE_IMPORT_COMMIT_RESULT": 0
+            },
+            "emits": [
+              {
+                "event": "KNOWLEDGE_IMPORT_ITEMS_RESULT",
+                "payload": {
+                  "key": "k1",
+                  "graphId": "g1",
+                  "committed": 1,
+                  "failed": [],
+                  "placed": [
+                    {
+                      "ref": "a",
+                      "nodeId": "g1-0",
+                      "lessonId": "lesson-g1-0"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-commit-import-answers-under-the-asks-key",
+      "config": {},
+      "steps": [
+        {
+          "event": "ImportFinish",
+          "from": "finishing",
+          "entity": {
+            "id": "r",
+            "mode": "commit",
+            "graphId": "g1",
+            "newGraph": false,
+            "finCommitted": 1,
+            "finFailed": [],
+            "stage": [
+              {
+                "ref": "a",
+                "entity": "Concept",
+                "title": "A",
+                "fields": {},
+                "parentRef": ""
+              }
+            ],
+            "okFlags": [
+              true
+            ],
+            "ids": [
+              "g1-0"
+            ],
+            "callKey": "k2"
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emitCounts": {
+              "KNOWLEDGE_IMPORT_COMMIT_RESULT": 1,
+              "KNOWLEDGE_IMPORT_ITEMS_RESULT": 0
+            },
+            "emits": [
+              {
+                "event": "KNOWLEDGE_IMPORT_COMMIT_RESULT",
+                "payload": {
+                  "key": "k2",
+                  "graphId": "g1",
+                  "committed": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-run-answers-under-the-asks-key",
+      "config": {},
+      "steps": [
+        {
+          "event": "ImportFail",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "mode": "preview",
+            "callKey": "k3"
+          },
+          "payload": {
+            "message": "store down"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_FAILED",
+                "payload": {
+                  "action": "importPreview",
+                  "code": "SERVICE_ERROR",
+                  "error": "store down",
+                  "key": "k3"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-validation-refusal-answers-under-the-asks-key",
+      "config": {},
+      "steps": [
+        {
+          "event": "ImportChecked",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "mode": "items",
+            "issues": [
+              "items: Array must contain at least 1 element(s)"
+            ],
+            "callKey": "k4"
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_FAILED",
+                "payload": {
+                  "action": "importItems",
+                  "code": "VALIDATION_ERROR",
+                  "error": "items: Array must contain at least 1 element(s)",
+                  "key": "k4"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-re-ask-during-a-run-is-kept-to-run-after-it-latest-wins",
+      "config": {},
+      "steps": [
+        {
+          "event": "KNOWLEDGE_IMPORT_ITEMS",
+          "from": "working",
+          "entity": {
+            "id": "r",
+            "mode": "items",
+            "callKey": "k5"
+          },
+          "payload": {
+            "items": [
+              {
+                "ref": "a",
+                "targetEntity": "Concept",
+                "title": "A",
+                "parentRef": "",
+                "content": "x"
+              }
+            ],
+            "key": "k5"
+          },
+          "expect": {
+            "state": "working",
+            "emitCounts": {
+              "KNOWLEDGE_FAILED": 0
+            }
+          }
+        },
+        {
+          "event": "ImportAgain",
+          "from": "idle",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_IMPORT_ITEMS",
+                "payload": {
+                  "key": "k5",
+                  "items": [
+                    {
+                      "ref": "a",
+                      "targetEntity": "Concept",
+                      "title": "A",
+                      "parentRef": "",
+                      "content": "x"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-with-no-re-ask-the-run-ends-quietly",
+      "config": {},
+      "steps": [
+        {
+          "event": "ImportAgain",
+          "from": "idle",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emitCounts": {
+              "KNOWLEDGE_IMPORT_PREVIEW": 0,
+              "KNOWLEDGE_IMPORT_COMMIT": 0,
+              "KNOWLEDGE_IMPORT_ITEMS": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-writers-answer-on-the-rows-key-finishes-the-write",
+      "config": {},
+      "steps": [
+        {
+          "event": "ImportWritten",
+          "from": "writing",
+          "entity": {
+            "id": "row-1",
+            "mode": "items",
+            "graphId": "g1",
+            "newGraph": false,
+            "committedBase": 1,
+            "failedList": [],
+            "callKey": "k1"
+          },
+          "payload": {
+            "askKey": "row-1",
+            "requester": "import",
+            "key": "g1",
+            "written": [
+              "a"
+            ],
+            "failed": [],
+            "indexNote": ""
+          },
+          "expect": {
+            "state": "finishing",
+            "emitCounts": {
+              "ImportFinish": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-write-ask-carries-the-rows-id",
+      "config": {},
+      "steps": [
+        {
+          "event": "ImportWriteGo",
+          "from": "writing",
+          "entity": {
+            "id": "row-1",
+            "mode": "items",
+            "graphId": "g1",
+            "newGraph": false,
+            "committedBase": 1,
+            "failedList": [],
+            "callKey": "k1",
+            "opList": []
+          },
+          "payload": {},
+          "expect": {
+            "state": "writing",
+            "emitCounts": {
+              "KNOWLEDGE_WRITE": 1
+            },
+            "emits": [
+              {
+                "event": "KNOWLEDGE_WRITE",
+                "payload": {
+                  "askKey": "row-1",
+                  "requester": "import",
+                  "key": "g1",
+                  "graphId": "g1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-preview-asks-the-reader-under-its-own-rows-key",
+      "note": "G-CROSS-876: the reader's answer is routed back to this row by the key it echoes",
+      "config": {},
+      "steps": [
+        {
+          "event": "ImportChecked",
+          "from": "idle",
+          "entity": {
+            "id": "u1|k5",
+            "mode": "preview",
+            "adapter": "markdown",
+            "issues": [],
+            "docs": [
+              {
+                "ref": "notes",
+                "raw": "# A"
+              }
+            ],
+            "callKey": "k5"
+          },
+          "payload": {},
+          "expect": {
+            "state": "extracting",
+            "emits": [
+              {
+                "event": "MIGRATION_EXTRACT",
+                "payload": {
+                  "askKey": "u1|k5",
+                  "adapter": "markdown"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-readers-answer-on-the-rows-key-stages-the-units",
+      "config": {},
+      "steps": [
+        {
+          "event": "ImportExtracted",
+          "from": "extracting",
+          "entity": {
+            "id": "u1|k5",
+            "mode": "preview",
+            "adapter": "markdown",
+            "callKey": "k5"
+          },
+          "payload": {
+            "askKey": "u1|k5",
+            "units": [
+              {
+                "ref": "doc:notes",
+                "kind": "root",
+                "title": "A",
+                "content": "",
+                "parentRef": null,
+                "source": "markdown",
+                "span": null,
+                "metadata": {}
+              }
+            ],
+            "skipped": []
+          },
+          "expect": {
+            "state": "working",
+            "emitCounts": {
+              "ImportStaged": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-commit-with-a-root-unit-writes-its-ops",
+      "note": "a root unit has no parent (index -1); building the ops must not read the stage at -1",
+      "config": {},
+      "steps": [
+        {
+          "event": "ImportIdDrawn",
+          "from": "drawing",
+          "entity": {
+            "id": "u1|k6",
+            "mode": "commit",
+            "newGraph": true,
+            "graphName": "Path",
+            "graphId": "",
+            "callKey": "k6",
+            "stage": [
+              {
+                "ref": "doc:a",
+                "entity": "LearningGoal",
+                "title": "A",
+                "parentRef": "",
+                "fields": {
+                  "name": "A"
+                }
+              },
+              {
+                "ref": "doc:a#s1",
+                "entity": "Concept",
+                "title": "S1",
+                "parentRef": "doc:a",
+                "fields": {
+                  "name": "S1"
+                }
+              }
+            ],
+            "parentIdx": [
+              -1,
+              0
+            ],
+            "okFlags": [
+              true,
+              true
+            ],
+            "okCount": 2
+          },
+          "payload": {
+            "value": "g1"
+          },
+          "expect": {
+            "state": "writing",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_WRITE",
+                "payload": {
+                  "askKey": "u1|k6",
+                  "requester": "import"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-concept-made-from-a-source-keeps-its-source-ref",
+      "config": {},
+      "steps": [
+        {
+          "event": "ImportIdDrawn",
+          "from": "drawing",
+          "entity": {
+            "id": "u1|k6",
+            "mode": "commit",
+            "newGraph": false,
+            "graphName": "Path",
+            "graphId": "g0",
+            "callKey": "k6",
+            "stage": [
+              {
+                "ref": "c-1",
+                "entity": "Concept",
+                "title": "S1",
+                "parentRef": "",
+                "fields": {
+                  "name": "S1",
+                  "lesson": "",
+                  "sourceRef": "commons:7"
+                }
+              }
+            ],
+            "parentIdx": [
+              -1
+            ],
+            "okFlags": [
+              true
+            ],
+            "okCount": 1
+          },
+          "payload": {
+            "value": "n1"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "KNOWLEDGE_WRITE",
+                "payload": {
+                  "graphId": "g0",
+                  "ops": [
+                    {
+                      "kind": "addNode",
+                      "ref": "c-1§n",
+                      "nodeId": "n1-0",
+                      "nodeType": "Concept",
+                      "name": "S1",
+                      "properties": {
+                        "id": "n1-0",
+                        "description": "",
+                        "isAutoGenerated": true,
+                        "sourceRef": "commons:7"
+                      }
+                    },
+                    {
+                      "kind": "addEdge",
+                      "ref": "c-1§c",
+                      "source": "g0",
+                      "target": "n1-0",
+                      "edgeType": "containsConcept"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-concept-with-no-source-keeps-an-empty-source-ref",
+      "config": {},
+      "steps": [
+        {
+          "event": "ImportIdDrawn",
+          "from": "drawing",
+          "entity": {
+            "id": "u1|k6",
+            "mode": "commit",
+            "newGraph": false,
+            "graphName": "Path",
+            "graphId": "g0",
+            "callKey": "k6",
+            "stage": [
+              {
+                "ref": "c-1",
+                "entity": "Concept",
+                "title": "S1",
+                "parentRef": "",
+                "fields": {
+                  "name": "S1",
+                  "lesson": ""
+                }
+              }
+            ],
+            "parentIdx": [
+              -1
+            ],
+            "okFlags": [
+              true
+            ],
+            "okCount": 1
+          },
+          "payload": {
+            "value": "n1"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "KNOWLEDGE_WRITE",
+                "payload": {
+                  "graphId": "g0",
+                  "ops": [
+                    {
+                      "kind": "addNode",
+                      "ref": "c-1§n",
+                      "nodeId": "n1-0",
+                      "nodeType": "Concept",
+                      "name": "S1",
+                      "properties": {
+                        "id": "n1-0",
+                        "description": "",
+                        "isAutoGenerated": true,
+                        "sourceRef": ""
+                      }
+                    },
+                    {
+                      "kind": "addEdge",
+                      "ref": "c-1§c",
+                      "source": "g0",
+                      "target": "n1-0",
+                      "edgeType": "containsConcept"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-items-import-stages-each-concepts-source-ref",
+      "config": {},
+      "steps": [
+        {
+          "event": "ImportChecked",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "mode": "items",
+            "issues": [],
+            "callKey": "k4",
+            "items": [
+              {
+                "ref": "c-1",
+                "targetEntity": "Concept",
+                "title": "S1",
+                "parentRef": "",
+                "content": "L",
+                "sourceRef": "commons:7"
+              },
+              {
+                "ref": "c-2",
+                "targetEntity": "Concept",
+                "title": "S2",
+                "parentRef": "",
+                "content": ""
+              }
+            ]
+          },
+          "payload": {},
+          "expect": {
+            "entity": {
+              "stage": [
+                {
+                  "ref": "c-1",
+                  "entity": "Concept",
+                  "title": "S1",
+                  "parentRef": "",
+                  "fields": {
+                    "name": "S1",
+                    "lesson": "L",
+                    "sourceRef": "commons:7"
+                  }
+                },
+                {
+                  "ref": "c-2",
+                  "entity": "Concept",
+                  "title": "S2",
+                  "parentRef": "",
+                  "fields": {
+                    "name": "S2",
+                    "lesson": "",
+                    "sourceRef": ""
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,199 @@
+{
+  "atom": "kflow/atoms/kflow-sharing.lolo",
+  "trait": "SharingJoin",
+  "note": "Joining an open course from the reader: enrol, accept, open the same lesson in the viewer's own copy; an existing enrolment skips straight to the copy. Each arm has a control.",
+  "cases": [
+    {
+      "id": "joining enrols the viewer and accepts the course",
+      "steps": [
+        {
+          "from": "joining",
+          "entity": {
+            "id": "j",
+            "courseId": "orb-v20",
+            "routeKey": "k1"
+          },
+          "event": "ENROLLED",
+          "payload": {
+            "enrollmentId": "e1"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "COURSE_ACCEPT_REQUESTED",
+                "payload": {
+                  "enrollmentId": "e1"
+                }
+              }
+            ],
+            "entity": {
+              "enrollmentId": "e1"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a viewer already in the course is taken to their own copy without enrolling again",
+      "steps": [
+        {
+          "from": "joining",
+          "entity": {
+            "id": "j",
+            "courseId": "orb-v20",
+            "routeKey": "k1"
+          },
+          "event": "ALREADY_JOINED",
+          "payload": {
+            "enrollmentId": "e1"
+          },
+          "expect": {
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "Enrollment"
+              }
+            ],
+            "neverEmits": [
+              "COURSE_ACCEPT_REQUESTED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the joined copy opens at the lesson the reader was on",
+      "steps": [
+        {
+          "from": "joining",
+          "entity": {
+            "id": "j",
+            "courseId": "orb-v20",
+            "routeKey": "T25lIHByb2Nlc3M",
+            "enrollmentId": "e1"
+          },
+          "event": "JOINED",
+          "payload": {
+            "graphId": "g9"
+          },
+          "expect": {
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "Enrollment"
+              }
+            ],
+            "neverEmits": [
+              "JOIN_OPEN"
+            ]
+          }
+        },
+        {
+          "from": "joining",
+          "entity": {
+            "id": "j",
+            "courseId": "orb-v20",
+            "routeKey": "T25lIHByb2Nlc3M",
+            "enrollmentId": "e1"
+          },
+          "event": "JOINED_ENROLLMENT_READ",
+          "payload": {
+            "data": {
+              "id": "e1",
+              "graphId": "g9",
+              "lessons": [
+                {
+                  "ref": "c-Version 20",
+                  "lessonId": "lesson-g9-0",
+                  "conceptId": "g9-0"
+                },
+                {
+                  "ref": "c-One process",
+                  "lessonId": "lesson-g9-1",
+                  "conceptId": "g9-1"
+                }
+              ]
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "JOIN_OPEN",
+                "payload": {
+                  "graphId": "g9",
+                  "conceptId": "g9-1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a refusal shows the failure and goes nowhere",
+      "steps": [
+        {
+          "from": "joining",
+          "entity": {
+            "id": "j",
+            "courseId": "orb-v20",
+            "routeKey": ""
+          },
+          "event": "JOIN_FAILED",
+          "payload": {
+            "error": "not-open"
+          },
+          "expect": {
+            "entity": {
+              "phase": "failed",
+              "error": "not-open"
+            },
+            "neverEmits": [
+              "JOIN_OPEN",
+              "COURSE_ACCEPT_REQUESTED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a lesson the copy does not hold opens the path itself",
+      "steps": [
+        {
+          "from": "joining",
+          "entity": {
+            "id": "j",
+            "courseId": "orb-v20",
+            "routeKey": "T25lIHByb2Nlc3M",
+            "enrollmentId": "e1"
+          },
+          "event": "JOINED_ENROLLMENT_READ",
+          "payload": {
+            "data": {
+              "id": "e1",
+              "graphId": "g9",
+              "lessons": [
+                {
+                  "ref": "c-Version 20",
+                  "lessonId": "lesson-g9-0",
+                  "conceptId": "g9-0"
+                }
+              ]
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "JOIN_OPEN",
+                "payload": {
+                  "graphId": "g9",
+                  "conceptId": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

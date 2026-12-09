@@ -1,0 +1,510 @@
+app kflow-onboarding [
+  version: "1.0.0",
+  description: "kflow-onboarding — create a learning path: one question (what do you want to learn?), the model drafts the goal with labeled progress and shows its title as soon as it is known, then builds the path's first level and opens the new path. Used for the first path and every later one.",
+  locales: [en, ar, sl]
+]
+
+type SiteLanguage = { code : string!, label : string!, href : string! }
+type KflowNavEntry = { key : "home" | "create" | "import" | "companion" | "settings" | "course" | "mentor" | "courses"!, href : string!, icon : string! }
+
+orbital KflowOnboarding {
+  uses Chrome from "kflow/kflow-chrome" {
+    config {
+      pathPrefix: @config.pathPrefix
+      pagePath: @config.pagePath
+      languages: @config.languages
+      nav: @config.nav
+    }
+  }
+
+  config {
+    pathPrefix : string = ""
+      @label "Language path prefix"
+      @description "Empty for English, /ar or /sl for the other languages; every in-app link and navigation is prefixed with it."
+    pagePath : string = "/start"
+      @label "Current page"
+      @description "This page's path without the language prefix; marks the active navigation entry."
+    languages : [SiteLanguage] = [{ code: "en", label: "English", href: "/start" }, { code: "ar", label: "العربية", href: "/ar/start" }, { code: "sl", label: "Slovenščina", href: "/sl/start" }]
+      @label "This page in each language"
+      @description "This page under each language prefix, listed in the app shell's language picker."
+    nav : [KflowNavEntry] = [{ key: "home", href: "/home", icon: "house" }, { key: "create", href: "/start", icon: "plus" }, { key: "import", href: "/import", icon: "upload" }, { key: "companion", href: "/companion", icon: "sparkles" }, { key: "settings", href: "/settings", icon: "settings" }]
+      @label "Menu"
+      @description "The app shell's menu entries, handed to kflow-chrome's nav; KFlow's own five by default."
+  }
+
+  expects page "/settings"
+  expects page "/companion"
+  expects page "/paths/:graphId"
+  entity StartView [runtime] {
+    id : string!
+    anchor : string = ""
+    model : string = ""
+    partialTitle : string = ""
+    graphId : string = ""
+    goalTitle : string = ""
+    conceptCount : number = 0
+    lastConcept : string = ""
+    errorMessage : string = ""
+    goalDescription : string = ""
+    milestones : [string] = []
+    difficulty : string = "intermediate"
+    concepts : [string] = []
+  }
+
+  trait StartLayout = Chrome.traits.KflowAppLayout -> StartView {
+    config {
+      contentTrait: @trait.StartBody
+      sidebarTrait: @trait.StartRecent
+      headerTrait: @trait.StartThemeMenu
+    }
+  }
+
+  trait StartRecent = Chrome.traits.KflowRecent { config { pickerTrait: @trait.StartLanguage } }
+  trait StartLanguage = Chrome.traits.KflowLanguagePicker {}
+  trait StartThemeMenu = Chrome.traits.KflowThemeMenu {}
+
+  trait StartRoute = Chrome.traits.KflowChromeRoute {
+  }
+
+  trait StartBody -> StartView [client] {
+    initial: asking
+
+    state closed {
+      INIT -> closed
+        (render-ui @config.surface null)
+      GOAL_CANCELLED -> closed
+      BUILD_CANCELLED -> closed
+      OPEN_CREATE -> asking
+        (set @entity.anchor (default ?anchorAnswer ""))
+        (render-ui @config.surface @config.askView)
+    }
+
+    state asking {
+      INIT -> asking when @config.startOpen
+        (render-ui @config.surface @config.askView)
+      INIT -> closed when (not @config.startOpen)
+        (render-ui @config.surface null)
+      OPEN_CREATE -> asking
+        (set @entity.anchor (default ?anchorAnswer ""))
+        (render-ui @config.surface @config.askView)
+      CLOSE -> closed when (not @config.startOpen)
+        (render-ui @config.surface null)
+      SUBMIT -> creating when (>= (str/len (str/trim (object/get ?data anchorAnswer))) @config.anchorMinLength)
+        (set @entity.anchor (str/trim (object/get ?data anchorAnswer)))
+        (set @entity.partialTitle "")
+        (set @entity.goalDescription "")
+        (set @entity.milestones [])
+        (set @entity.concepts [])
+        (set @entity.model "")
+        (set @entity.errorMessage "")
+        (emit KNOWLEDGE_CREATE_GOAL_WITH_GRAPH { anchorAnswer: (str/trim (object/get ?data anchorAnswer)), key: (as (str/concat @config.callScope "|" @config.callName "|GOAL_CREATED") CallKey) })
+        (render-ui @config.surface @config.creatingView)
+      SUBMIT -> asking when (< (str/len (str/trim (object/get ?data anchorAnswer))) @config.anchorMinLength)
+        (render-ui @config.surface { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+          { type: stack, direction: vertical, gap: sm, align: start, children: [
+            { type: icon, name: @config.heroIcon, size: xl },
+            { type: typography, content: (i18n/t "question"), variant: h1, weight: bold },
+            { type: typography, content: (i18n/t "subtitle"), variant: large, color: muted }
+          ] },
+          { type: alert, variant: warning, message: (i18n/t "tooShort") },
+          { type: form-section, mode: create, initialData: { anchorAnswer: (object/get ?data anchorAnswer) }, fields: [{ name: anchorAnswer, label: (i18n/t "fieldLabel"), type: string, inputType: textarea, required: true, placeholder: (i18n/t "placeholder") }], submitEvent: SUBMIT, submitLabel: (i18n/t "submit"), showCancel: false }
+        ] }] })
+    }
+
+    state creating {
+      INIT -> creating
+        (render-ui @config.surface @config.creatingView)
+      CLOSE -> closed
+        (emit KNOWLEDGE_CANCEL { key: (as (str/concat @config.callScope "|" @config.callName "|GOAL_CREATED") CallKey) })
+        (render-ui @config.surface null)
+      GOAL_PROGRESS -> creating when (== ?phase "start")
+        (set @entity.model ?model)
+      GOAL_PROGRESS -> creating when (== ?phase "delta")
+      GOAL_PROGRESS -> creating when (== ?field "title")
+        (set @entity.partialTitle ?text)
+        (render-ui @config.surface @config.creatingView)
+      GOAL_PROGRESS -> creating when (== ?field "description")
+        (set @entity.goalDescription ?text)
+        (render-ui @config.surface @config.creatingView)
+      GOAL_PROGRESS -> creating when (== ?field "milestone")
+        (set @entity.milestones (array/append @entity.milestones ?text))
+        (render-ui @config.surface @config.creatingView)
+      CANCEL -> creating
+        (emit KNOWLEDGE_CANCEL { key: (as (str/concat @config.callScope "|" @config.callName "|GOAL_CREATED") CallKey) })
+      GOAL_CANCELLED -> asking
+        (render-ui @config.surface { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+          { type: stack, direction: vertical, gap: sm, align: start, children: [
+            { type: icon, name: @config.heroIcon, size: xl },
+            { type: typography, content: (i18n/t "question"), variant: h1, weight: bold },
+            { type: typography, content: (i18n/t "subtitle"), variant: large, color: muted }
+          ] },
+          { type: alert, variant: info, message: (i18n/t "cancelledNotice") },
+          { type: form-section, mode: create, initialData: { anchorAnswer: @entity.anchor }, fields: [{ name: anchorAnswer, label: (i18n/t "fieldLabel"), type: string, inputType: textarea, required: true, placeholder: (i18n/t "placeholder") }], submitEvent: SUBMIT, submitLabel: (i18n/t "submit"), showCancel: false }
+        ] }] })
+      GOAL_CREATED -> choosing when @config.expandOnCreate
+        (set @entity.graphId ?graphId)
+        (set @entity.goalTitle ?goalTitle)
+        (set @entity.difficulty ?difficulty)
+        (set @entity.goalDescription ?description)
+        (set @entity.milestones ?milestones)
+        (emit KFLOW_PATH_CREATED { graphId: ?graphId, title: ?goalTitle })
+        (emit SUGGESTIONS_TRIGGERED {})
+        (render-ui @config.surface @config.chooseView)
+      GOAL_CREATED -> asking when (not @config.expandOnCreate)
+        (set @entity.graphId ?graphId)
+        (set @entity.goalTitle ?goalTitle)
+        (emit KFLOW_PATH_CREATED { graphId: ?graphId, title: ?goalTitle })
+        (emit SUGGESTIONS_TRIGGERED {})
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" ?graphId) (str/concat @config.prefix "/paths/" ?graphId)))
+      GOAL_FAILED -> failed
+        (set @entity.errorMessage ?error)
+        (render-ui @config.surface { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+          { type: typography, content: (i18n/t "question"), variant: h1, weight: bold },
+          { type: alert, variant: error, title: (i18n/t "error"), message: ?error },
+          { type: typography, content: @entity.anchor, variant: body },
+          { type: stack, direction: horizontal, gap: sm, justify: end, children: [
+            { type: button, variant: ghost, label: (i18n/t "edit"), action: EDIT },
+            { type: button, variant: primary, icon: refresh-cw, label: (i18n/t "retry"), action: RETRY }
+          ] }
+        ] }] })
+    }
+
+    state choosing {
+      INIT -> choosing
+        (render-ui @config.surface @config.chooseView)
+      CLOSE -> closed
+        (render-ui @config.surface null)
+      CHOOSE_LEVEL -> choosing
+        (set @entity.difficulty ?level)
+        (render-ui @config.surface @config.chooseView)
+      CONTINUE -> building
+        (set @entity.concepts [])
+        (set @entity.lastConcept "")
+        (emit KNOWLEDGE_EXPAND { graphId: @entity.graphId, numConcepts: @config.firstLevelConcepts, difficulty: @entity.difficulty, key: (as (str/concat @config.callScope "|" @config.callName "|BUILD_DONE") CallKey) })
+        (render-ui @config.surface @config.buildingView)
+      OPEN_PATH -> asking
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" @entity.graphId) (str/concat @config.prefix "/paths/" @entity.graphId)))
+    }
+
+    state building {
+      INIT -> building
+        (render-ui @config.surface @config.buildingView)
+      CLOSE -> closed
+        (emit KNOWLEDGE_CANCEL { key: (as (str/concat @config.callScope "|" @config.callName "|BUILD_DONE") CallKey) })
+        (render-ui @config.surface null)
+      BUILD_PROGRESS -> building when (== ?phase "step")
+        (set @entity.conceptCount (+ @entity.conceptCount 1))
+        (set @entity.lastConcept ?text)
+        (set @entity.concepts (array/append @entity.concepts ?text))
+        (render-ui @config.surface @config.buildingView)
+      BUILD_PROGRESS -> building when (!= ?phase "step")
+      CANCEL_BUILD -> building
+        (emit KNOWLEDGE_CANCEL { key: (as (str/concat @config.callScope "|" @config.callName "|BUILD_DONE") CallKey) })
+      BUILD_CANCELLED -> buildFailed
+        (render-ui @config.surface { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+          { type: typography, content: @entity.goalTitle, variant: h2, weight: bold },
+          { type: alert, variant: info, message: (i18n/t "buildStopped") },
+          { type: stack, direction: horizontal, gap: sm, justify: end, children: [
+            { type: button, variant: ghost, label: (i18n/t "openPath"), action: OPEN_PATH },
+            { type: button, variant: primary, icon: refresh-cw, label: (i18n/t "retryBuild"), action: RETRY_BUILD }
+          ] }
+        ] }] })
+      BUILD_DONE -> asking when @config.startOpen
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" @entity.graphId) (str/concat @config.prefix "/paths/" @entity.graphId)))
+      BUILD_DONE -> closed when (not @config.startOpen)
+        (render-ui @config.surface null)
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" @entity.graphId) (str/concat @config.prefix "/paths/" @entity.graphId)))
+      BUILD_FAILED -> buildFailed
+        (render-ui @config.surface { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+          { type: typography, content: @entity.goalTitle, variant: h2, weight: bold },
+          { type: alert, variant: warning, title: (i18n/t "buildError"), message: ?error },
+          { type: stack, direction: horizontal, gap: sm, justify: end, children: [
+            { type: button, variant: ghost, label: (i18n/t "openPath"), action: OPEN_PATH },
+            { type: button, variant: primary, icon: refresh-cw, label: (i18n/t "retryBuild"), action: RETRY_BUILD }
+          ] }
+        ] }] })
+    }
+
+    state failed {
+      CLOSE -> closed
+        (render-ui @config.surface null)
+      INIT -> asking when @config.startOpen
+        (render-ui @config.surface @config.askView)
+      INIT -> closed when (not @config.startOpen)
+        (render-ui @config.surface null)
+      RETRY -> creating
+        (set @entity.partialTitle "")
+        (set @entity.goalDescription "")
+        (set @entity.milestones [])
+        (set @entity.concepts [])
+        (emit KNOWLEDGE_CREATE_GOAL_WITH_GRAPH { anchorAnswer: @entity.anchor, key: (as (str/concat @config.callScope "|" @config.callName "|GOAL_CREATED") CallKey) })
+        (render-ui @config.surface @config.creatingView)
+      EDIT -> asking
+        (render-ui @config.surface { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+          { type: stack, direction: vertical, gap: sm, align: start, children: [
+            { type: icon, name: @config.heroIcon, size: xl },
+            { type: typography, content: (i18n/t "question"), variant: h1, weight: bold },
+            { type: typography, content: (i18n/t "subtitle"), variant: large, color: muted }
+          ] },
+          { type: form-section, mode: create, initialData: { anchorAnswer: @entity.anchor }, fields: [{ name: anchorAnswer, label: (i18n/t "fieldLabel"), type: string, inputType: textarea, required: true, placeholder: (i18n/t "placeholder") }], submitEvent: SUBMIT, submitLabel: (i18n/t "submit"), showCancel: false }
+        ] }] })
+    }
+
+    state buildFailed {
+      CLOSE -> closed
+        (render-ui @config.surface null)
+      INIT -> asking when @config.startOpen
+        (render-ui @config.surface @config.askView)
+      INIT -> closed when (not @config.startOpen)
+        (render-ui @config.surface null)
+      OPEN_PATH -> asking
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" @entity.graphId) (str/concat @config.prefix "/paths/" @entity.graphId)))
+      RETRY_BUILD -> building
+        (set @entity.conceptCount 0)
+        (set @entity.concepts [])
+        (set @entity.lastConcept "")
+        (emit KNOWLEDGE_EXPAND { graphId: @entity.graphId, numConcepts: @config.firstLevelConcepts, difficulty: @entity.difficulty, key: (as (str/concat @config.callScope "|" @config.callName "|BUILD_DONE") CallKey) })
+        (render-ui @config.surface @config.buildingView)
+    }
+
+    listens {
+      OPEN_CREATE {
+        anchorAnswer : string
+      }
+        @description "Open the question in the modal (the dashboard's New path button); anchorAnswer, when given, fills the answer in."
+        @tier "presentation"
+      CLOSE {
+      }
+        @description "The modal was dismissed."
+        @tier "presentation"
+      *.KNOWLEDGE_EXPAND_RESULT -> BUILD_DONE when (= ?key (str/concat @config.callScope "|" @config.callName "|BUILD_DONE"))
+      *.KNOWLEDGE_FAILED -> BUILD_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|BUILD_DONE"))
+      *.KNOWLEDGE_PROGRESS -> BUILD_PROGRESS when (= ?key (str/concat @config.callScope "|" @config.callName "|BUILD_DONE"))
+      *.KNOWLEDGE_CANCELLED -> BUILD_CANCELLED when (= ?key (str/concat @config.callScope "|" @config.callName "|BUILD_DONE"))
+      *.KNOWLEDGE_CREATE_GOAL_WITH_GRAPH_RESULT -> GOAL_CREATED when (= ?key (str/concat @config.callScope "|" @config.callName "|GOAL_CREATED"))
+      *.KNOWLEDGE_FAILED -> GOAL_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|GOAL_CREATED"))
+      *.KNOWLEDGE_PROGRESS -> GOAL_PROGRESS when (= ?key (str/concat @config.callScope "|" @config.callName "|GOAL_CREATED"))
+      *.KNOWLEDGE_CANCELLED -> GOAL_CANCELLED when (= ?key (str/concat @config.callScope "|" @config.callName "|GOAL_CREATED"))
+      BUILD_CANCELLED {
+      }
+        @description "Building the first level was cancelled by the learner."
+        @tier "internal"
+      BUILD_DONE {
+        levelName : string
+      }
+        @description "The first level was built."
+        @tier "internal"
+      BUILD_FAILED {
+        error : string
+      }
+        @description "The first level could not be built."
+        @tier "internal"
+      BUILD_PROGRESS {
+        phase : string!
+        text : string!
+        model : string
+      }
+        @description "The first level is being built; a step carries one concept name."
+        @tier "internal"
+      GOAL_CANCELLED {
+      }
+        @description "Drafting the goal was cancelled by the learner."
+        @tier "internal"
+      GOAL_CREATED {
+        graphId : string!
+        goalTitle : string!
+        description : string!
+        milestones : [string]!
+        difficulty : string!
+      }
+        @description "The goal and its path were created."
+        @tier "internal"
+      GOAL_FAILED {
+        error : string
+      }
+        @description "The goal could not be created."
+        @tier "internal"
+      GOAL_PROGRESS {
+        phase : string!
+        text : string!
+        model : string
+        field : string
+      }
+        @description "The goal is being drafted; carries the phase, text and model."
+        @tier "internal"
+    }
+
+    emits {
+      SUBMIT {
+        data : { anchorAnswer : string! }!
+      }
+        @description "The learner submitted their answer."
+        @tier "internal"
+      CANCEL {
+      }
+        @description "The learner pressed Cancel while the goal was being drafted."
+        @tier "presentation"
+      CHOOSE_LEVEL {
+        level : string!
+      }
+        @description "The learner picked the level to start at."
+        @tier "presentation"
+      CONTINUE {
+      }
+        @description "The learner confirmed the goal and level; build the first level."
+        @tier "presentation"
+      OPEN_PATH {
+      }
+        @description "Open the path."
+        @tier "presentation"
+      CANCEL_BUILD {
+      }
+        @description "The learner pressed Cancel while the first level was being built."
+        @tier "presentation"
+      KFLOW_PATH_CREATED -> external {
+        graphId : string!
+        title : string!
+      }
+        @description "A learning path was created."
+        @tier "domain"
+      SUGGESTIONS_TRIGGERED -> external {
+      }
+        @description "The companion should look at the learner's new state."
+        @tier "domain"
+      KNOWLEDGE_CREATE_GOAL_WITH_GRAPH -> external { anchorAnswer : string!, key : CallKey }
+      KNOWLEDGE_EXPAND -> external { graphId : string!, numConcepts : number, difficulty : "beginner" | "intermediate" | "advanced", key : CallKey }
+      KNOWLEDGE_CANCEL -> external { key : CallKey! }
+    }
+
+    config {
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @description "The language prefix every navigation of this trait stays inside."
+        @tier "presentation"
+      expandOnCreate : boolean = true
+        @label "Build the first level"
+        @description "After the path is created, expand it with its first level of concepts before opening it."
+        @tier "domain"
+      firstLevelConcepts : number = 10
+        @label "First level size"
+        @description "How many concepts the first level holds."
+        @tier "domain"
+      anchorMinLength : number = 2
+        @label "Minimum answer length"
+        @description "The shortest answer, in characters, that can start a path."
+        @tier "domain"
+      heroIcon : string = "sparkles"
+        @label "Hero icon"
+        @description "The icon above the question."
+        @tier "presentation"
+      surface : slot = main
+        @label "Where it opens"
+        @description "main = the /start page; modal = a dialog over the current page, opened by OPEN_CREATE."
+        @tier "presentation"
+      startOpen : boolean = true
+        @label "Open on arrival"
+        @description "Show the question as soon as the page mounts; turn off for the modal, which waits for OPEN_CREATE."
+        @tier "presentation"
+      askView : render-ui = {
+        type: container
+        size: sm
+        padding: lg
+        children: [{ type: stack, direction: vertical, gap: lg, children: [
+          { type: stack, direction: vertical, gap: sm, align: start, children: [
+            { type: icon, name: @config.heroIcon, size: lg, color: primary },
+            { type: typography, content: (i18n/t "question"), variant: h2, weight: bold },
+            { type: typography, content: (i18n/t "subtitle"), variant: body, color: muted }
+          ] },
+          { type: form-section, mode: create, initialData: { anchorAnswer: @entity.anchor }, fields: [{ name: anchorAnswer, label: (i18n/t "fieldLabel"), type: string, inputType: textarea, required: true, placeholder: (i18n/t "placeholder") }], submitEvent: SUBMIT, submitLabel: (i18n/t "submit"), showCancel: false }
+        ] }]
+      }
+        @label "Question view"
+        @tier "internal"
+      creatingView : render-ui = {
+        type: container
+        size: md
+        padding: lg
+        children: [{ type: stack, direction: vertical, gap: lg, children: [
+          { type: stack, direction: horizontal, gap: sm, align: center, children: [
+            { type: spinner, size: sm },
+            { type: typography, content: (i18n/t "creatingTitle"), variant: caption, color: muted, aria-live: polite }
+          ] },
+          { type: typography, content: (if (!= @entity.partialTitle "") @entity.partialTitle (i18n/t "stepDraft")), variant: h2, weight: bold },
+          (if (!= @entity.goalDescription "") { type: typography, content: @entity.goalDescription, variant: body, color: muted } null),
+          (if (> (array/len @entity.milestones) 0) { type: stack, direction: vertical, gap: xs, children: [
+            { type: typography, content: (i18n/t "milestonesLabel"), variant: overline, color: muted },
+            { type: stack, direction: vertical, gap: xs, children: (array/map @entity.milestones (fn m { type: typography, content: @m, variant: body, enter: fade })) }
+          ] } null),
+          { type: stack, direction: horizontal, gap: sm, align: center, justify: between, children: [
+            { type: typography, content: (i18n/t "creatingHint"), variant: caption, color: muted },
+            { type: button, variant: ghost, label: (i18n/t "cancel"), action: CANCEL }
+          ] }
+        ] }]
+      }
+        @label "Drafting view"
+        @tier "internal"
+      chooseView : render-ui = {
+        type: container
+        size: md
+        padding: lg
+        children: [{ type: stack, direction: vertical, gap: lg, children: [
+          { type: typography, content: @entity.goalTitle, variant: h2, weight: bold },
+          (if (!= @entity.goalDescription "") { type: typography, content: @entity.goalDescription, variant: body, color: muted } null),
+          (if (> (array/len @entity.milestones) 0) { type: stack, direction: vertical, gap: xs, children: [
+            { type: typography, content: (i18n/t "milestonesLabel"), variant: overline, color: muted },
+            { type: stack, direction: vertical, gap: xs, children: (array/map @entity.milestones (fn m { type: typography, content: @m, variant: body })) }
+          ] } null),
+          { type: stack, direction: vertical, gap: sm, children: [
+            { type: typography, content: (i18n/t "levelQuestion"), variant: h4, weight: semibold },
+            { type: stack, direction: horizontal, gap: sm, wrap: true, role: radiogroup, aria-label: (i18n/t "levelQuestion"), children: [
+              { type: button, variant: (if (== @entity.difficulty "beginner") primary secondary), label: (i18n/t "levelBeginner"), action: CHOOSE_LEVEL, actionPayload: { level: "beginner" }, aria-pressed: (if (== @entity.difficulty "beginner") "true" "false") },
+              { type: button, variant: (if (== @entity.difficulty "intermediate") primary secondary), label: (i18n/t "levelIntermediate"), action: CHOOSE_LEVEL, actionPayload: { level: "intermediate" }, aria-pressed: (if (== @entity.difficulty "intermediate") "true" "false") },
+              { type: button, variant: (if (== @entity.difficulty "advanced") primary secondary), label: (i18n/t "levelAdvanced"), action: CHOOSE_LEVEL, actionPayload: { level: "advanced" }, aria-pressed: (if (== @entity.difficulty "advanced") "true" "false") }
+            ] },
+            { type: typography, content: (i18n/t "levelHint"), variant: caption, color: muted }
+          ] },
+          { type: stack, direction: horizontal, gap: sm, justify: end, children: [
+            { type: button, variant: ghost, label: (i18n/t "openPath"), action: OPEN_PATH },
+            { type: button, variant: primary, icon: arrow-right, label: (i18n/t "continue"), action: CONTINUE }
+          ] }
+        ] }]
+      }
+        @label "Level view"
+        @tier "internal"
+      buildingView : render-ui = {
+        type: container
+        size: md
+        padding: lg
+        children: [{ type: stack, direction: vertical, gap: lg, children: [
+          { type: stack, direction: horizontal, gap: sm, align: center, children: [
+            { type: spinner, size: sm },
+            { type: typography, content: (i18n/t "buildingTitle"), variant: caption, color: muted, aria-live: polite }
+          ] },
+          { type: typography, content: @entity.goalTitle, variant: h2, weight: bold },
+          (if (> (array/len @entity.concepts) 0)
+            { type: stack, direction: vertical, gap: xs, children: (array/map @entity.concepts (fn c { type: stack, direction: horizontal, gap: sm, align: center, enter: fade, children: [
+              { type: icon, name: check, size: sm, color: success },
+              { type: typography, content: @c, variant: body }
+            ] })) }
+            { type: typography, content: (i18n/t "stepBuild"), variant: body, color: muted }),
+          { type: stack, direction: horizontal, gap: sm, align: center, justify: between, children: [
+            { type: typography, content: (i18n/t "buildingCount" { count: (array/len @entity.concepts) }), variant: caption, color: muted },
+            { type: button, variant: ghost, label: (i18n/t "cancel"), action: CANCEL_BUILD }
+          ] }
+        ] }]
+      }
+        @label "Building view"
+        @tier "internal"
+      callName : string = "StartBody"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+  }
+
+  page "/start" as KflowStartPage -> StartLayout, StartBody, StartRecent, StartRoute, StartLanguage, StartThemeMenu
+}

@@ -1,0 +1,320 @@
+{
+  "atom": "knowledge/atoms/knowledge-enrich.lolo",
+  "trait": "EnrichPreviewer",
+  "note": "knowledge-enrich EnrichPreviewer answers each preview under the key the caller sent and keeps its own row per viewer and key: the answer, a refusal and a failure all carry that key, and a re-ask during a run is kept (latest wins) and sent again to the row once the run answered.",
+  "cases": [
+    {
+      "id": "the-proposals-go-out-under-the-callers-key",
+      "steps": [
+        {
+          "event": "EnrichNextJob",
+          "from": "working",
+          "entity": {
+            "id": "r",
+            "callKey": "k1",
+            "jobs": [],
+            "items": []
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "KNOWLEDGE_ENRICH_PREVIEW_RESULT",
+                "payload": {
+                  "items": [],
+                  "key": "k1"
+                }
+              },
+              {
+                "event": "PreviewAgain",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-failure-goes-out-under-the-callers-key",
+      "steps": [
+        {
+          "event": "EnrichFail",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "callKey": "k1"
+          },
+          "payload": {
+            "message": "boom"
+          },
+          "expect": {
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "KNOWLEDGE_FAILED",
+                "payload": {
+                  "action": "enrichPreview",
+                  "code": "SERVICE_ERROR",
+                  "error": "boom",
+                  "key": "k1"
+                }
+              },
+              {
+                "event": "PreviewAgain",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-refusal-in-the-resting-state-goes-out-under-the-asks-own-key",
+      "steps": [
+        {
+          "event": "KNOWLEDGE_ENRICH_PREVIEW",
+          "from": "idle",
+          "entity": {
+            "id": "r"
+          },
+          "payload": {
+            "graphId": "",
+            "key": "k2"
+          },
+          "expect": {
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "KNOWLEDGE_FAILED",
+                "payload": {
+                  "action": "enrichPreview",
+                  "code": "VALIDATION_ERROR",
+                  "error": "graphId: String must contain at least 1 character(s)",
+                  "key": "k2"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-re-ask-during-a-run-is-kept-and-answers-nothing-yet",
+      "steps": [
+        {
+          "event": "KNOWLEDGE_ENRICH_PREVIEW",
+          "from": "working",
+          "entity": {
+            "id": "r",
+            "callKey": "k1"
+          },
+          "payload": {
+            "graphId": "g2",
+            "key": "k1"
+          },
+          "expect": {
+            "state": "working",
+            "exactEmits": []
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "control-a-kept-re-ask-is-sent-again-to-the-row-once-the-run-answered",
+      "steps": [
+        {
+          "event": "PreviewAgain",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "callKey": "k1",
+            "again": true,
+            "againReq": {
+              "graphId": "g2"
+            }
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_ENRICH_PREVIEW",
+                "payload": {
+                  "graphId": "g2",
+                  "key": "k1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "control-with-no-re-ask-nothing-is-sent-again",
+      "steps": [
+        {
+          "event": "PreviewAgain",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "callKey": "k1",
+            "again": false
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "exactEmits": []
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "the-model-ask-carries-the-rows-id-as-its-key",
+      "steps": [
+        {
+          "event": "EnrichPrompt",
+          "from": "working",
+          "entity": {
+            "id": "r",
+            "callKey": "k1",
+            "job": {
+              "strategy": "goalAware",
+              "layerNumber": 0,
+              "concepts": [],
+              "edges": [],
+              "levels": []
+            },
+            "goal": {
+              "title": "t",
+              "description": "",
+              "type": "",
+              "target": "",
+              "assessedLevel": ""
+            }
+          },
+          "payload": {},
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "ENRICH_LLM_EXTRACT",
+                "payload": {
+                  "key": "r"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-model-reply-heard-on-the-row-steps-it",
+      "steps": [
+        {
+          "event": "EnrichReply",
+          "from": "working",
+          "entity": {
+            "id": "r",
+            "callKey": "k1",
+            "job": {
+              "strategy": "goalAware",
+              "layerNumber": 0,
+              "concepts": [],
+              "edges": [],
+              "levels": []
+            }
+          },
+          "payload": {
+            "json": "{\"missingConcepts\":[],\"missingRelationships\":[]}",
+            "key": "r"
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "EnrichChecked",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-model-failure-heard-on-the-row-fails-the-run",
+      "steps": [
+        {
+          "event": "EnrichLlmFailed",
+          "from": "working",
+          "entity": {
+            "id": "r",
+            "callKey": "k1",
+            "job": {
+              "strategy": "goalAware",
+              "layerNumber": 0,
+              "concepts": [],
+              "edges": [],
+              "levels": []
+            }
+          },
+          "payload": {
+            "message": "down",
+            "key": "r"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "EnrichFail",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-kept-re-ask-with-a-level-is-sent-again-with-the-level",
+      "steps": [
+        {
+          "event": "PreviewAgain",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "callKey": "k1",
+            "again": true,
+            "againReq": {
+              "graphId": "g2",
+              "layerNumber": 2
+            }
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_ENRICH_PREVIEW",
+                "payload": {
+                  "graphId": "g2",
+                  "layerNumber": 2,
+                  "key": "k1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    }
+  ]
+}

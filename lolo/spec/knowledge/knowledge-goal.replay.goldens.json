@@ -1,0 +1,544 @@
+{
+ "atom": "knowledge/atoms/knowledge-goal.lolo",
+ "trait": "GoalCreator",
+ "note": "knowledge-goal: a cancel (the front forwards KNOWLEDGE_CANCEL of the running request as KNOWLEDGE_CANCEL) aborts the streamed model call under its call key (LLM_CANCEL) and ends the run before the path row is stored; once it is stored it is too late. G-BEHAVIORS-091.",
+ "cases": [
+  {
+   "id": "cancel-while-the-model-drafts-aborts-it-and-creates-nothing",
+   "steps": [
+    {
+     "event": "GOAL_CANCEL",
+     "payload": {
+      "key": "c1"
+     },
+     "from": "generating",
+     "entity": {
+      "id": "r",
+      "callKey": "c1",
+      "anchor": "rust"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "GOAL_LLM_CANCEL",
+        "payload": {
+         "key": "r"
+        }
+       },
+       {
+        "event": "KNOWLEDGE_CANCELLED",
+        "payload": {
+         "key": "c1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "KNOWLEDGE_WRITE",
+       "KNOWLEDGE_CREATE_GOAL_WITH_GRAPH_RESULT"
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "cancel-before-the-path-row-is-stored-creates-nothing",
+   "steps": [
+    {
+     "event": "GOAL_CANCEL",
+     "payload": {
+      "key": "c1"
+     },
+     "from": "drawing",
+     "entity": {
+      "id": "r",
+      "callKey": "c1",
+      "anchor": "rust"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_CANCELLED",
+        "payload": {
+         "key": "c1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "KNOWLEDGE_WRITE",
+       "GOAL_LLM_CANCEL"
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-late-id-after-a-cancel-stores-and-writes-nothing",
+   "steps": [
+    {
+     "event": "GOAL_CANCEL",
+     "payload": {
+      "key": "c1"
+     },
+     "from": "drawing",
+     "entity": {
+      "id": "r",
+      "callKey": "c1",
+      "anchor": "rust"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_CANCELLED",
+        "payload": {
+         "key": "c1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "KNOWLEDGE_WRITE"
+      ]
+     }
+    },
+    {
+     "event": "GoalIdDrawn",
+     "payload": {
+      "value": "abc"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [],
+      "neverEmits": [
+       "KNOWLEDGE_WRITE"
+      ],
+      "effects": []
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-late-model-reply-after-a-cancel-is-dropped",
+   "steps": [
+    {
+     "event": "GOAL_CANCEL",
+     "payload": {
+      "key": "c1"
+     },
+     "from": "generating",
+     "entity": {
+      "id": "r",
+      "callKey": "c1",
+      "anchor": "rust"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "GOAL_LLM_CANCEL",
+        "payload": {
+         "key": "r"
+        }
+       },
+       {
+        "event": "KNOWLEDGE_CANCELLED",
+        "payload": {
+         "key": "c1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "KNOWLEDGE_WRITE"
+      ]
+     }
+    },
+    {
+     "event": "GoalReply",
+     "payload": {
+      "content": "{}",
+      "usage": {
+       "promptTokens": 1,
+       "completionTokens": 1,
+       "totalTokens": 2
+      }
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [],
+      "neverEmits": [
+       "KNOWLEDGE_WRITE"
+      ],
+      "effects": []
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-an-uncancelled-id-stores-the-path-row",
+   "steps": [
+    {
+     "event": "GoalIdDrawn",
+     "payload": {
+      "value": "abc"
+     },
+     "from": "drawing",
+     "entity": {
+      "id": "r",
+      "callKey": "c1",
+      "anchor": "rust"
+     },
+     "expect": {
+      "state": "writing",
+      "neverEmits": [
+       "KNOWLEDGE_FAILED"
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-cancel-once-the-path-row-is-being-stored-is-too-late",
+   "steps": [
+    {
+     "event": "GOAL_CANCEL",
+     "payload": {
+      "key": "c1"
+     },
+     "from": "writing",
+     "entity": {
+      "id": "r",
+      "callKey": "c1",
+      "anchor": "rust",
+      "graphId": "abc"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [],
+      "neverEmits": [
+       "GOAL_LLM_CANCEL",
+       "KNOWLEDGE_CANCELLED"
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "the-graph-write-ask-carries-the-row-id",
+   "steps": [
+    {
+     "event": "GoalPathStored",
+     "payload": {},
+     "from": "writing",
+     "entity": {
+      "id": "r",
+      "callKey": "c1",
+      "graphId": "abc",
+      "anchor": "rust"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_WRITE",
+        "payload": {
+         "askKey": "r",
+         "requester": "goal",
+         "key": "abc",
+         "graphId": "abc"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-a-reply-with-the-row-key-reads-the-draft",
+   "steps": [
+    {
+     "event": "GoalReply",
+     "payload": {
+      "key": "r",
+      "content": "{}",
+      "usage": {
+       "promptTokens": 1,
+       "completionTokens": 1,
+       "totalTokens": 2
+      }
+     },
+     "from": "generating",
+     "entity": {
+      "id": "r",
+      "callKey": "c1",
+      "anchor": "rust"
+     },
+     "expect": {
+      "state": "generating",
+      "neverEmits": [
+       "KNOWLEDGE_WRITE"
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "the-answer-goes-out-under-the-callers-key",
+   "steps": [
+    {
+     "event": "GoalWritten",
+     "payload": {
+      "askKey": "r",
+      "requester": "goal",
+      "key": "abc",
+      "written": [],
+      "failed": []
+     },
+     "from": "writing",
+     "entity": {
+      "id": "r",
+      "callKey": "c1",
+      "graphId": "abc",
+      "difficulty": "beginner",
+      "milestoneTitles": [
+       "m"
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_CREATE_GOAL_WITH_GRAPH_RESULT",
+        "payload": {
+         "key": "c1",
+         "graphId": "abc",
+         "milestones": [
+          "m"
+         ],
+         "difficulty": "beginner"
+        }
+       }
+      ],
+      "neverEmits": [
+       "KNOWLEDGE_FAILED"
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-failure-goes-out-under-the-callers-key",
+   "steps": [
+    {
+     "event": "GoalFail",
+     "payload": {
+      "message": "boom"
+     },
+     "from": "idle",
+     "entity": {
+      "id": "r",
+      "callKey": "c1"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_FAILED",
+        "payload": {
+         "action": "createGoalWithGraph",
+         "code": "SERVICE_ERROR",
+         "error": "boom",
+         "key": "c1"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-refusal-at-rest-goes-out-under-the-asks-key",
+   "steps": [
+    {
+     "event": "KNOWLEDGE_CREATE_GOAL_WITH_GRAPH",
+     "payload": {
+      "anchorAnswer": "   ",
+      "key": "c9"
+     },
+     "from": "idle",
+     "entity": {
+      "id": "r"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_FAILED",
+        "payload": {
+         "action": "createGoalWithGraph",
+         "key": "c9"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-re-ask-during-a-run-is-kept-latest-wins-and-not-refused",
+   "steps": [
+    {
+     "event": "KNOWLEDGE_CREATE_GOAL_WITH_GRAPH",
+     "payload": {
+      "anchorAnswer": "go",
+      "key": "c1"
+     },
+     "from": "generating",
+     "entity": {
+      "id": "r",
+      "callKey": "c1",
+      "anchor": "rust"
+     },
+     "expect": {
+      "state": "generating",
+      "emits": [],
+      "neverEmits": [
+       "KNOWLEDGE_FAILED"
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-kept-re-ask-runs-again-once-the-run-ended",
+   "steps": [
+    {
+     "event": "GoalAgain",
+     "payload": {},
+     "from": "idle",
+     "entity": {
+      "id": "r",
+      "callKey": "c1",
+      "again": true,
+      "againReq": {
+       "anchorAnswer": "go"
+      }
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_CREATE_GOAL_WITH_GRAPH",
+        "payload": {
+         "anchorAnswer": "go",
+         "key": "c1"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-no-re-ask-kept-means-nothing-runs-again",
+   "steps": [
+    {
+     "event": "GoalAgain",
+     "payload": {},
+     "from": "idle",
+     "entity": {
+      "id": "r",
+      "callKey": "c1"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [],
+      "neverEmits": [
+       "KNOWLEDGE_CREATE_GOAL_WITH_GRAPH"
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "the-seed-concept-is-the-drafts-subject-title-not-the-learners-answer",
+   "steps": [
+    {
+     "event": "GoalParsed",
+     "payload": {},
+     "from": "generating",
+     "entity": {
+      "id": "r",
+      "callKey": "c1",
+      "anchor": "i want to learn rust properly",
+      "text": "{}",
+      "draft": {
+       "title": "Rust",
+       "description": "d",
+       "type": "skill_mastery",
+       "target": "t",
+       "milestones": [],
+       "keywords": [],
+       "customMetadata": {}
+      },
+      "issues": []
+     },
+     "expect": {
+      "state": "drawing",
+      "entity": {
+       "anchor": "Rust"
+      }
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "edge-a-drafted-title-is-trimmed",
+   "steps": [
+    {
+     "event": "GoalParsed",
+     "payload": {},
+     "from": "generating",
+     "entity": {
+      "id": "r",
+      "callKey": "c1",
+      "anchor": "i want to learn rust properly",
+      "text": "{}",
+      "draft": {
+       "title": "  Rust  ",
+       "description": "d",
+       "type": "skill_mastery",
+       "target": "t",
+       "milestones": [],
+       "keywords": [],
+       "customMetadata": {}
+      },
+      "issues": []
+     },
+     "expect": {
+      "state": "drawing",
+      "entity": {
+       "anchor": "Rust"
+      }
+     }
+    }
+   ],
+   "config": {}
+  }
+ ]
+}

@@ -1,0 +1,255 @@
+app kflow-proto-text [
+  version: "0.1.0",
+  description: "kflow-proto-text — experimental KFlow prototype, direction two: living text. The canvas holds one sentence in large type and nothing else. One word in it is lit; touching it opens that word into a small moving figure and one line of explanation under the sentence, and the next sentence waits dimly at the bottom until the learner touches it. After three sentences the text closes and each sentence returns with its word missing; the learner brings the word back by choosing it from loose words under the sentence, and a wrong word turns rose and stays. The lesson is the text and the recall is inside the same text. Every value is mocked in config; it reads no rows and calls no model, and the missing word is chosen, not typed."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
+type RasmPoint = { x : number!, y : number! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string? }
+type ProtoPalette = { bg : string!, surface : string!, line : string!, fg : string!, muted : string!, gold : string!, dim : string!, turq : string!, rose : string!, ink : string! }
+type ProtoShape = { id : string!, kind : string!, x : number!, y : number!, w : number!, h : number!, d : string!, fill : string!, stroke : string!, sw : number!, dash : boolean!, op : number!, hit : boolean!, anim : string! }
+type ProtoLabel = { id : string!, text : string!, x : number!, y : number!, w : number!, font : string!, color : string!, align : string! }
+type TextRow = { pre : string!, key : string!, post : string! }
+type TextLine = { rows : [TextRow]!, key : string!, gloss : string!, figure : string!, bank : [string]! }
+
+orbital KflowProtoText {
+  uses ThemeAtom from "std/behaviors/std-rasm-theme"
+  uses SurfaceAtom from "std/behaviors/std-rasm-surface"
+
+  trait Theme = ThemeAtom.traits.RasmTheme {
+    config {
+      preset: "observatory"
+    }
+    listens {
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Surface.RASM_BOOT -> RASM_BOOT
+    }
+  }
+
+  trait Surface = SurfaceAtom.traits.RasmSurface {
+    config {
+      id: "rasm"
+      width: 1280
+      height: 800
+      rootChild: "stage"
+      rootRect: { x: 0, y: 0, w: 1280, h: 800 }
+      fill: true
+      margin: 0
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Stage.RASM_PAINT -> RASM_PAINT
+    }
+  }
+
+  entity ProtoTextRun [runtime] {
+    id : string!
+    heard : Map string RasmPlaced @description "Every placement this kflow-proto-text heard, by id, as placed (in its origin): read again at the page when an origin moves." = {}
+    pageOrigins : Map string RasmPoint @description "Every origin's page offset from the last RASM_PAGE_ORIGINS: a placed rect is on the page at its x and y plus its origin's offset." = {}
+    rect : RasmRect? @description "The canvas rect, null until placed." = null
+    phase : string @description "read, recall or done." = "read"
+    line : number @description "The sentence on stage." = 0
+    open : boolean @description "Whether the lit word has been opened." = false
+    pick : number @description "The loose word chosen in recall, -1 for none." = -1
+    shapes : [ProtoShape] = []
+    labels : [ProtoLabel] = []
+    paints : number = 0
+  }
+
+  trait Stage -> ProtoTextRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_PLACE -> ready when (array/some (array/map ?placed (fn p (let ((o (object/get @entity.pageOrigins (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (= @p.id "stage")))
+        (set @entity.heard (array/reduce ?placed @entity.heard (fn acc p (object/set @acc @p.id @p))))
+        (set @entity.rect (let ((mine (array/find (array/map ?placed (fn p (let ((o (object/get @entity.pageOrigins (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (= @p.id "stage"))))) (if (= @mine null) @entity.rect @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TXT_BUILD { n: @entity.paints })
+      RASM_PAGE_ORIGINS -> ready when (array/some (array/map (object/values @entity.heard) (fn p (let ((o (object/get ?offsets (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (= @p.id "stage")))
+        (set @entity.pageOrigins ?offsets)
+        (set @entity.rect (let ((mine (array/find (array/map (object/values @entity.heard) (fn p (let ((o (object/get ?offsets (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (= @p.id "stage"))))) (if (= @mine null) @entity.rect @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TXT_BUILD { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some (array/map ?placed (fn p (let ((o (object/get @entity.pageOrigins (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (= @p.id "stage"))))
+        (set @entity.heard (array/reduce ?placed @entity.heard (fn acc p (object/set @acc @p.id @p))))
+      RASM_PAGE_ORIGINS -> ready when (not (array/some (array/map (object/values @entity.heard) (fn p (let ((o (object/get ?offsets (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (= @p.id "stage"))))
+        (set @entity.pageOrigins ?offsets)
+      RASM_POINTER -> ready when (= ?kind "up")
+        (let ((ph @entity.phase) (ln @entity.line) (op @entity.open) (pk @entity.pick) (last (- (array/len @config.lines) 1))
+              (cur (default (array/nth @config.lines @entity.line) { rows: [], key: "", gloss: "", figure: "", bank: [] }))
+              (bi (default (array/findIndex [0, 1, 2, 3] (fn q (= (str/concat "txt:bank:" @q) ?id))) -1)))
+        (let ((right (and (>= @pk 0) (= (default (array/nth @cur.bank (math/max 0 @pk)) "") @cur.key))))
+          (do
+            (when (and (= ?id "txt:key") (= @ph "read")) (set @entity.open true))
+            (when (and (= ?id "txt:next") (= @ph "read") @op (< @ln @last)) (do
+              (set @entity.line (+ @ln 1))
+              (set @entity.open false)))
+            (when (and (= ?id "txt:next") (= @ph "read") @op (>= @ln @last)) (do
+              (set @entity.phase "recall")
+              (set @entity.line 0)
+              (set @entity.pick -1)))
+            (when (and (>= @bi 0) (= @ph "recall") (not @right)) (set @entity.pick @bi))
+            (when (and (= ?id "txt:next") (= @ph "recall") @right (< @ln @last)) (do
+              (set @entity.line (+ @ln 1))
+              (set @entity.pick -1)))
+            (when (and (= ?id "txt:next") (= @ph "recall") @right (>= @ln @last)) (set @entity.phase "done"))
+            (when (= ?id "txt:again") (do
+              (set @entity.phase "read")
+              (set @entity.line 0)
+              (set @entity.open false)
+              (set @entity.pick -1)))
+            (set @entity.paints (+ @entity.paints 1))
+            (emit TXT_BUILD { n: @entity.paints }))))
+      RASM_POINTER -> ready when (!= ?kind "up")
+
+      TXT_BUILD -> ready when (and (!= @entity.rect null) (!= @entity.phase "done"))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (p @config.palette) (blank : TextLine { rows: [], key: "", gloss: "", figure: "", bank: [] }) (recall (= @entity.phase "recall")) (last (- (array/len @config.lines) 1)))
+        (let ((W @r.w) (H @r.h) (cur (default (array/nth @config.lines @entity.line) @blank)) (nxt (default (array/nth @config.lines (math/min @last (+ @entity.line 1))) @blank)) (prv (default (array/nth @config.lines (math/max 0 (- @entity.line 1))) @blank)))
+        (let ((fs (math/clamp (math/round (* @W 0.036)) 22 46)) (right (and (>= @entity.pick 0) (= (default (array/nth @cur.bank (math/max 0 @entity.pick)) "") @cur.key))))
+        (let ((cw (* @fs @config.glyph)) (rh (* @fs 1.55)) (y0 (* @H 0.2)) (font (str/concat "500 " @fs "px monospace")) (cy (* @H 0.63)) (cx (* @W 0.5))
+              (can (if @recall @right @entity.open)) (fy (* @H 0.62)) (slot (* (* @fs 0.62) (* @config.glyph 13))))
+        (let ((figure : [ProtoShape] (if (or @recall (not @entity.open)) []
+                (if (= @cur.figure "spread")
+                  (array/concat
+                    (array/map [0, 1, 2, 3] (fn q { id: (str/concat "txt:fig:a:" @q), kind: "ellipse", x: (+ (- @cx 190) (* @q 16)), y: (- @fy 22), w: 6, h: 6, d: "", fill: @p.rose, stroke: "", sw: 0, dash: false, op: 1, hit: false, anim: "" }))
+                    (array/concat
+                      (array/map [0, 1, 2, 3] (fn q { id: (str/concat "txt:fig:b:" @q), kind: "ellipse", x: (+ (- @cx 190) (* @q 96)), y: (+ @fy 22), w: 6, h: 6, d: "", fill: @p.gold, stroke: "", sw: 0, dash: false, op: 1, hit: false, anim: "" }))
+                      [
+                        { id: "txt:fig:la", kind: "path", x: 0, y: 0, w: 0, h: 0, d: (str/concat "M " (- @cx 200) " " (- @fy 22) " L " (+ @cx 200) " " (- @fy 22)), fill: "", stroke: @p.line, sw: 1, dash: false, op: 1, hit: false, anim: "" },
+                        { id: "txt:fig:lb", kind: "path", x: 0, y: 0, w: 0, h: 0, d: (str/concat "M " (- @cx 200) " " (+ @fy 22) " L " (+ @cx 200) " " (+ @fy 22)), fill: "", stroke: @p.line, sw: 1, dash: false, op: 1, hit: false, anim: "" },
+                        { id: "txt:fig:ka", kind: "rect", x: (+ @cx 214), y: (- @fy 27), w: 14, h: 10, d: "", fill: @p.rose, stroke: "", sw: 0, dash: false, op: 1, hit: false, anim: "" },
+                        { id: "txt:fig:kb", kind: "rect", x: (+ @cx 214), y: (+ @fy 17), w: 110, h: 10, d: "", fill: @p.gold, stroke: "", sw: 0, dash: false, op: 1, hit: false, anim: "" }
+                      ]))
+                  (if (= @cur.figure "rings")
+                    (array/map [0, 1, 2, 3] (fn q { id: (str/concat "txt:fig:r:" @q), kind: "ellipse", x: @cx, y: @fy, w: (+ 10 (* @q 13)), h: (+ 10 (* @q 13)), d: "", fill: (if (= @q 0) @p.gold ""), stroke: @p.gold, sw: (+ 1 (* @q 0.6)), dash: false, op: (- 1 (* @q 0.18)), hit: false, anim: (if (= @q 3) "breathe" "") }))
+                    (array/concat
+                      (array/map [0, 1, 2, 3, 4, 5, 6, 7] (fn q { id: (str/concat "txt:fig:f:" @q), kind: "ellipse", x: (+ (- @cx 175) (* @q 50)), y: @fy, w: 9, h: 9, d: "", fill: (if (< @q 5) @p.gold @p.ink), stroke: "", sw: 0, dash: false, op: (math/max 0.15 (- 1 (* @q 0.14))), hit: false, anim: "" }))
+                      [{ id: "txt:fig:now", kind: "ellipse", x: (+ (- @cx 175) 200), y: @fy, w: 12, h: 12, d: "", fill: "", stroke: @p.turq, sw: 2, dash: false, op: 1, hit: false, anim: "pulse" }]))))))
+          (do
+            (set @entity.shapes (array/concat
+              [
+                { id: "txt:field", kind: "rect", x: 0, y: 0, w: @W, h: @H, d: "", fill: @p.bg, stroke: "", sw: 0, dash: false, op: 1, hit: false, anim: "" },
+                { id: "txt:next", kind: "rect", x: 0, y: (* @H 0.8), w: @W, h: (* @H 0.2), d: "", fill: @p.bg, stroke: "", sw: 0, dash: false, op: 1, hit: @can, anim: "" }
+              ]
+              (array/concat
+                (array/flatten (array/map (array/range (array/len @cur.rows)) (fn j (let ((row (default (array/nth @cur.rows @j) { pre: "", key: "", post: "" })))
+                  (let ((x0 (- @cx (/ (* (+ (+ (str/len @row.pre) (str/len @row.key)) (str/len @row.post)) @cw) 2))) (ry (+ @y0 (* @j @rh))) (kw (* (str/len @row.key) @cw)))
+                  (let ((kx (+ @x0 (* (str/len @row.pre) @cw))) (none : [ProtoShape] []))
+                    (if (= @row.key "") @none [
+                      { id: "txt:key", kind: "rect", x: (- @kx 8), y: (- @ry 4), w: (+ @kw 16), h: (* @fs 1.42), d: "", fill: (if (and @entity.open (not @recall)) @p.surface @p.bg), stroke: "", sw: 0, dash: false, op: 1, hit: (and (not @recall) (not @entity.open)), anim: "" },
+                      { id: "txt:under", kind: "path", x: 0, y: 0, w: 0, h: 0, d: (str/concat "M " @kx " " (+ @ry (* @fs 1.28)) " L " (+ @kx @kw) " " (+ @ry (* @fs 1.28))), fill: "", stroke: (if @recall (if @right @p.gold @p.muted) @p.turq), sw: 2, dash: (and (not @recall) (not @entity.open)), op: 1, hit: false, anim: "" },
+                      { id: "txt:call", kind: "ellipse", x: (+ @kx (* @kw 0.5)), y: (+ @ry (* @fs 1.28)), w: 6, h: 6, d: "", fill: "", stroke: @p.turq, sw: 2, dash: false, op: 0, hit: false, anim: (if (and (not @recall) (not @entity.open)) "pulse" "") }])))))))
+                (array/concat @figure
+                  (if @recall (array/map (array/range (array/len @cur.bank)) (fn q { id: (str/concat "txt:bank:" @q), kind: "rect", x: (+ (- @cx (* 2 @slot)) (* @q @slot)), y: (- @cy 12), w: (- @slot 12), h: (* @fs 1.2), d: "", fill: @p.bg, stroke: "", sw: 0, dash: false, op: 1, hit: (not @right), anim: "" })) [])))))
+            (set @entity.labels (array/concat
+              [
+                { id: "txt:prev", text: (if (and (not @recall) (> @entity.line 0)) (str/join (array/map @prv.rows (fn w (str/concat @w.pre @w.key @w.post))) " ") (if @recall "The text is closed. Bring the word back from memory." "")), x: (* @W 0.1), y: (* @H 0.07), w: (* @W 0.8), font: "400 14px sans-serif", color: @p.ink, align: "center" },
+                { id: "txt:gloss", text: (if @recall (if @right "It came back." (if (>= @entity.pick 0) "Not that one. It is still there to find." "")) (if @entity.open @cur.gloss "")), x: (* @W 0.2), y: (+ (+ @y0 (* (array/len @cur.rows) @rh)) 14), w: (* @W 0.6), font: "400 16px sans-serif", color: (if (and @recall (not @right)) @p.rose @p.muted), align: "center" },
+                { id: "txt:nextline", text: (if @can (if (< @entity.line @last) (str/join (array/map @nxt.rows (fn w (str/concat @w.pre (if @recall "......" @w.key) @w.post))) " ") (if @recall "That was the last one." "Close the text and see what stayed.")) ""), x: (* @W 0.1), y: (* @H 0.88), w: (* @W 0.8), font: "400 16px sans-serif", color: @p.ink, align: "center" }
+              ]
+              (array/concat
+                (array/flatten (array/map (array/range (array/len @cur.rows)) (fn j (let ((row (default (array/nth @cur.rows @j) { pre: "", key: "", post: "" })))
+                  (let ((x0 (- @cx (/ (* (+ (+ (str/len @row.pre) (str/len @row.key)) (str/len @row.post)) @cw) 2))) (ry (+ @y0 (* @j @rh))))
+                    [
+                      { id: (str/concat "txt:pre:" @j), text: @row.pre, x: @x0, y: @ry, w: @W, font: @font, color: @p.fg, align: "start" },
+                      { id: (str/concat "txt:kw:" @j), text: (if (and @recall (not @right)) "" @row.key), x: (+ @x0 (* (str/len @row.pre) @cw)), y: @ry, w: @W, font: @font, color: (if @recall @p.gold @p.turq), align: "start" },
+                      { id: (str/concat "txt:post:" @j), text: @row.post, x: (+ @x0 (* (+ (str/len @row.pre) (str/len @row.key)) @cw)), y: @ry, w: @W, font: @font, color: @p.fg, align: "start" }
+                    ])))))
+                (if @recall (array/map (array/range (array/len @cur.bank)) (fn q { id: (str/concat "txt:bank:t:" @q), text: (default (array/nth @cur.bank @q) ""), x: (+ (- @cx (* 2 @slot)) (* @q @slot)), y: (- @cy 6), w: (- @slot 12), font: (str/concat "500 " (math/round (* @fs 0.62)) "px monospace"), color: (if (= @q @entity.pick) (if @right @p.gold @p.rose) @p.fg), align: "center" })) []))))
+            (emit TXT_DRAW { n: ?n })))))))
+
+      TXT_BUILD -> ready when (and (!= @entity.rect null) (= @entity.phase "done"))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (p @config.palette))
+        (let ((W @r.w) (H @r.h))
+          (do
+            (set @entity.shapes [
+              { id: "txt:again", kind: "rect", x: 0, y: 0, w: @W, h: @H, d: "", fill: @p.bg, stroke: "", sw: 0, dash: false, op: 1, hit: true, anim: "" },
+              { id: "txt:ring", kind: "ellipse", x: (* @W 0.5), y: (* @H 0.24), w: 16, h: 16, d: "", fill: "", stroke: @p.gold, sw: 3, dash: false, op: 1, hit: false, anim: "" },
+              { id: "txt:core", kind: "ellipse", x: (* @W 0.5), y: (* @H 0.24), w: 5, h: 5, d: "", fill: @p.gold, stroke: "", sw: 0, dash: false, op: 1, hit: false, anim: "" }])
+            (set @entity.labels (array/concat
+              (array/map (array/range (array/len @config.lines)) (fn q (let ((ln (default (array/nth @config.lines @q) { rows: [], key: "", gloss: "", figure: "", bank: [] }))) { id: (str/concat "txt:done:" @q), text: (str/join (array/map @ln.rows (fn w (str/concat @w.pre @w.key @w.post))) " "), x: (* @W 0.1), y: (+ (* @H 0.36) (* @q 44)), w: (* @W 0.8), font: "500 20px monospace", color: @p.fg, align: "center" })))
+              [
+                { id: "txt:done:say", text: "Three words came back from memory. They return in four days, inside different sentences.", x: (* @W 0.2), y: (+ (* @H 0.36) 160), w: (* @W 0.6), font: "400 16px sans-serif", color: @p.muted, align: "center" },
+                { id: "txt:done:again", text: "Touch anywhere to read it again.", x: (* @W 0.2), y: (* @H 0.88), w: (* @W 0.6), font: "400 14px sans-serif", color: @p.ink, align: "center" }
+              ]))
+            (emit TXT_DRAW { n: ?n }))))
+
+      TXT_BUILD -> ready when (= @entity.rect null)
+
+      TXT_DRAW -> ready
+        (emit RASM_PAINT { origin: "", n: ?n, id: "stage", z: 1, texts: [], nodes: (array/concat
+          (array/map @entity.shapes (fn s (let ((sd : [number] (if @s.dash [4, 6] [])))
+            (if (= @s.kind "path")
+              (if (= @s.anim "flow")
+                { type: draw-shape, shape: "path", id: @s.id, anchor: "top-left", position: { x: 0, y: 0, z: 2 }, d: @s.d, fill: @s.fill, stroke: @s.stroke, strokeWidth: @s.sw, strokeDash: [5, 7], opacity: @s.op, hit: false, animation: { durationMs: 1500, loop: true, keyframes: [{ at: 0, strokeDashOffset: 0 }, { at: 1, strokeDashOffset: -24 }] } }
+                { type: draw-shape, shape: "path", id: @s.id, anchor: "top-left", position: { x: 0, y: 0, z: 2 }, d: @s.d, fill: @s.fill, stroke: @s.stroke, strokeWidth: @s.sw, strokeDash: @sd, opacity: @s.op, hit: false })
+              (if (= @s.kind "ellipse")
+                (if (= @s.anim "pulse")
+                  { type: draw-shape, shape: "ellipse", id: @s.id, anchor: "top-left", position: { x: @s.x, y: @s.y, z: 2 }, radiusX: @s.w, radiusY: @s.h, fill: @s.fill, stroke: @s.stroke, strokeWidth: @s.sw, opacity: 0, hit: false, animation: { durationMs: 1900, loop: true, startMs: 0, keyframes: [{ at: 0, radiusX: @s.w, radiusY: @s.h, opacity: 0.85, strokeWidth: 2 }, { at: 1, radiusX: (* @s.w 3), radiusY: (* @s.h 3), opacity: 0, strokeWidth: 0.5 }] } }
+                  (if (= @s.anim "breathe")
+                    { type: draw-shape, shape: "ellipse", id: @s.id, anchor: "top-left", position: { x: @s.x, y: @s.y, z: 2 }, radiusX: @s.w, radiusY: @s.h, fill: @s.fill, stroke: @s.stroke, strokeWidth: @s.sw, opacity: @s.op, hit: false, animation: { durationMs: 3400, loop: true, startMs: 0, keyframes: [{ at: 0, radiusX: @s.w, radiusY: @s.h, opacity: @s.op, strokeWidth: @s.sw }, { at: 0.5, radiusX: (* @s.w 1.25), radiusY: (* @s.h 1.25), opacity: (* @s.op 0.35), strokeWidth: @s.sw }, { at: 1, radiusX: @s.w, radiusY: @s.h, opacity: @s.op, strokeWidth: @s.sw }] } }
+                    { type: draw-shape, shape: "ellipse", id: @s.id, anchor: "top-left", position: { x: @s.x, y: @s.y, z: 2 }, radiusX: @s.w, radiusY: @s.h, fill: @s.fill, stroke: @s.stroke, strokeWidth: @s.sw, strokeDash: @sd, opacity: @s.op, hit: @s.hit }))
+                { type: draw-shape, shape: rect, id: @s.id, anchor: "top-left", position: { x: @s.x, y: @s.y, z: 2 }, width: @s.w, height: @s.h, fill: @s.fill, stroke: @s.stroke, strokeWidth: @s.sw, strokeDash: @sd, opacity: @s.op, corners: { radius: (let ((cr (if (> (math/min @s.w @s.h) 120) 0 (/ (math/min @s.w @s.h) 2)))) [@cr, @cr, @cr, @cr]), kind: "round" }, hit: @s.hit })))))
+          (array/map (array/filter @entity.labels (fn l (!= @l.text ""))) (fn l { type: draw-text, id: @l.id, text: @l.text, anchor: "top-left", position: { x: @l.x, y: @l.y, z: 6 }, align: @l.align, baseline: "top", color: @l.color, font: @l.font, width: @l.w, wrap: true, lineHeight: 1.35, hit: false }))) })
+    }
+
+    emits {
+      TXT_BUILD -> internal {
+        n : number!
+      }
+        @description "Lay the scene out from the prototype's state."
+        @tier "internal"
+      TXT_DRAW -> internal {
+        n : number!
+      }
+        @description "Turn the laid-out scene into canvas nodes."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+        origin : string
+      }
+        @description "Every node of the scene."
+        @tier "primary"
+    }
+
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      RASM_PAGE_ORIGINS { offsets : Map string RasmPoint! }
+        @description "Every origin's page offset: the placements this kflow-proto-text read are read again at the page."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the canvas rect and lay the scene out."
+      RASM_POINTER { kind : string!  id : string!  x : number!  y : number!  index : number }
+        @description "A press, drag or release on the scene."
+      Surface.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+    }
+
+    config {
+      palette : ProtoPalette = { bg: "#0E1736", surface: "#15214A", line: "#2B3A74", fg: "#ECE8DA", muted: "#A3AED6", gold: "#E9B84E", dim: "#8A7436", turq: "#4FCDBF", rose: "#F2819E", ink: "#7383BD" }
+        @label "Palette"
+        @description "The night palette: lapis ground, gold for known, turquoise for what to touch next, rose for fading."
+        @tier "presentation"
+      glyph : number = 0.6
+        @label "Glyph width"
+        @description "The width of one monospace character as a share of the type size; the sentence is laid out word by word from it."
+        @tier "presentation"
+      lines : [TextLine] = [
+        { rows: [{ pre: "Memories last longer", key: "", post: "" }, { pre: "when study is ", key: "spaced", post: " out." }], key: "spaced", gloss: "The same hour of study, bunched together or pulled apart. The bar is what is left a month later.", figure: "spread", bank: ["packed", "spaced", "repeated", "timed"] },
+        { rows: [{ pre: "Each return makes you", key: "", post: "" }, { pre: "", key: "rebuild", post: " the idea." }], key: "rebuild", gloss: "Coming back after a gap means pulling the idea out of memory again. Each pull adds a layer.", figure: "rings", bank: ["reread", "repeat", "rebuild", "recognise"] },
+        { rows: [{ pre: "So review just as", key: "", post: "" }, { pre: "you begin to ", key: "forget", post: "." }], key: "forget", gloss: "Too early and there is nothing to rebuild. Too late and it is gone. The moment is here.", figure: "fade", bank: ["forget", "finish", "focus", "sleep"] }
+      ]
+        @label "Lines"
+        @description "The mocked text: each sentence in rows with its lit word, the line and figure the word opens into, and the loose words offered in recall."
+        @tier "domain"
+    }
+  }
+
+  page "/proto-text" as KflowProtoTextPage -> Theme, Surface, Stage
+}

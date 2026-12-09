@@ -1,0 +1,328 @@
+app kflow-settings [
+  version: "1.0.0",
+  description: "kflow-settings — the learner's account and preferences: their name and email, and which AI model expands a path into levels and which explains a concept, saved to the learner's account and applied the moment a choice is made.",
+  locales: [en, ar, sl]
+]
+
+
+type SiteLanguage = { code : string!, label : string!, href : string! }
+type KflowNavEntry = { key : "home" | "create" | "import" | "companion" | "settings" | "course" | "mentor" | "courses"!, href : string!, icon : string! }
+
+type KflowModelChoice = { value : string!, label : string! }
+
+orbital KflowSettings {
+  uses Chrome from "kflow/kflow-chrome" {
+    config {
+      pathPrefix: @config.pathPrefix
+      pagePath: @config.pagePath
+      languages: @config.languages
+      nav: @config.nav
+    }
+  }
+
+  config {
+    pathPrefix : string = ""
+      @label "Language path prefix"
+      @description "Empty for English, /ar or /sl for the other languages; every in-app link and navigation is prefixed with it."
+    pagePath : string = "/settings"
+      @label "Current page"
+      @description "This page's path without the language prefix; marks the active navigation entry."
+    languages : [SiteLanguage] = [{ code: "en", label: "English", href: "/settings" }, { code: "ar", label: "العربية", href: "/ar/settings" }, { code: "sl", label: "Slovenščina", href: "/sl/settings" }]
+      @label "This page in each language"
+      @description "This page under each language prefix, listed in the app shell's language picker."
+    nav : [KflowNavEntry] = [{ key: "home", href: "/home", icon: "house" }, { key: "create", href: "/start", icon: "plus" }, { key: "import", href: "/import", icon: "upload" }, { key: "companion", href: "/companion", icon: "sparkles" }, { key: "settings", href: "/settings", icon: "settings" }]
+      @label "Menu"
+      @description "The app shell's menu entries, handed to kflow-chrome's nav; KFlow's own five by default."
+    models : [KflowModelChoice] = [{ value: "deepseek-v4-flash", label: "DeepSeek V4 Flash" }]
+      @label "Model choices"
+      @description "The models a learner may pick for expanding a path and for explaining a concept: each value is a model key the knowledge atoms offer (their modelOptions), each label the name shown."
+  }
+
+  expects page "/companion"
+  entity SettingsView [runtime] {
+    id : string!
+    expandModel : string = ""
+    explainModel : string = ""
+    pendingExpand : string = ""
+    pendingExplain : string = ""
+  }
+
+  trait SettingsLayout = Chrome.traits.KflowAppLayout -> SettingsView {
+    config {
+      contentTrait: @trait.SettingsBody
+      sidebarTrait: @trait.SettingsRecent
+      headerTrait: @trait.SettingsThemeMenu
+    }
+  }
+
+  trait SettingsRecent = Chrome.traits.KflowRecent { config { pickerTrait: @trait.SettingsLanguage } }
+  trait SettingsLanguage = Chrome.traits.KflowLanguagePicker {}
+  trait SettingsThemeMenu = Chrome.traits.KflowThemeMenu {}
+
+  trait SettingsRoute = Chrome.traits.KflowChromeRoute {
+  }
+
+
+  expects entity Learner [identity] {
+    id : string!
+    name : string
+    email : email
+    role : "learner" | "admin"
+  }
+
+  trait SettingsBody -> SettingsView [client] {
+    initial: loading
+
+    state loading {
+      INIT -> loading
+        (emit KNOWLEDGE_GET_PREFERENCES { key: (as (str/concat @config.callScope "|" @config.callName "|PREFS_LOADED") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+{ type: typography, content: (i18n/t "title"), variant: h1, weight: bold },
+{ type: divider },
+{ type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "aiModels"), variant: h3 },
+{ type: typography, content: (i18n/t "aiModelsHint"), variant: caption, color: muted },
+{ type: skeleton, variant: form, rows: 2 }
+] },
+{ type: divider },
+{ type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "account"), variant: h3 },
+{ type: typography, content: (i18n/t "accountHint"), variant: caption, color: muted },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (default @user.name ""), variant: body, weight: bold }, { type: typography, content: (default @user.email ""), variant: caption, color: muted }] }
+] }
+        ] }] })
+      PREFS_LOADED -> ready
+        (set @entity.expandModel ?expandModel)
+        (set @entity.explainModel ?explainModel)
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+{ type: typography, content: (i18n/t "title"), variant: h1, weight: bold },
+{ type: divider },
+{ type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "aiModels"), variant: h3 },
+{ type: typography, content: (i18n/t "aiModelsHint"), variant: caption, color: muted },
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: select, label: (i18n/t "expandModel"), options: @config.modelChoices, value: ?expandModel, action: SET_EXPAND },
+{ type: typography, content: (i18n/t "expandModelHint"), variant: caption, color: muted }
+] },
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: select, label: (i18n/t "explainModel"), options: @config.modelChoices, value: ?explainModel, action: SET_EXPLAIN },
+{ type: typography, content: (i18n/t "explainModelHint"), variant: caption, color: muted }
+] }
+] },
+{ type: divider },
+{ type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "account"), variant: h3 },
+{ type: typography, content: (i18n/t "accountHint"), variant: caption, color: muted },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (default @user.name ""), variant: body, weight: bold }, { type: typography, content: (default @user.email ""), variant: caption, color: muted }] }
+] }
+        ] }] })
+      PREFS_FAILED -> failed
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+          { type: typography, content: (i18n/t "title"), variant: h1, weight: bold },
+          { type: stack, direction: vertical, gap: sm, children: [{ type: alert, variant: error, message: (i18n/t "loadError") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "retry"), action: RETRY, variant: secondary, size: sm }] }] }
+        ] }] })
+    }
+
+    state failed {
+      INIT -> loading
+        (emit KNOWLEDGE_GET_PREFERENCES { key: (as (str/concat @config.callScope "|" @config.callName "|PREFS_LOADED") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+{ type: typography, content: (i18n/t "title"), variant: h1, weight: bold },
+{ type: divider },
+{ type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "aiModels"), variant: h3 },
+{ type: typography, content: (i18n/t "aiModelsHint"), variant: caption, color: muted },
+{ type: skeleton, variant: form, rows: 2 }
+] },
+{ type: divider },
+{ type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "account"), variant: h3 },
+{ type: typography, content: (i18n/t "accountHint"), variant: caption, color: muted },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (default @user.name ""), variant: body, weight: bold }, { type: typography, content: (default @user.email ""), variant: caption, color: muted }] }
+] }
+        ] }] })
+      RETRY -> loading
+        (emit KNOWLEDGE_GET_PREFERENCES { key: (as (str/concat @config.callScope "|" @config.callName "|PREFS_LOADED") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+{ type: typography, content: (i18n/t "title"), variant: h1, weight: bold },
+{ type: divider },
+{ type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "aiModels"), variant: h3 },
+{ type: typography, content: (i18n/t "aiModelsHint"), variant: caption, color: muted },
+{ type: skeleton, variant: form, rows: 2 }
+] },
+{ type: divider },
+{ type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "account"), variant: h3 },
+{ type: typography, content: (i18n/t "accountHint"), variant: caption, color: muted },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (default @user.name ""), variant: body, weight: bold }, { type: typography, content: (default @user.email ""), variant: caption, color: muted }] }
+] }
+        ] }] })
+    }
+
+    state ready {
+      INIT -> loading
+        (emit KNOWLEDGE_GET_PREFERENCES { key: (as (str/concat @config.callScope "|" @config.callName "|PREFS_LOADED") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+{ type: typography, content: (i18n/t "title"), variant: h1, weight: bold },
+{ type: divider },
+{ type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "aiModels"), variant: h3 },
+{ type: typography, content: (i18n/t "aiModelsHint"), variant: caption, color: muted },
+{ type: skeleton, variant: form, rows: 2 }
+] },
+{ type: divider },
+{ type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "account"), variant: h3 },
+{ type: typography, content: (i18n/t "accountHint"), variant: caption, color: muted },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (default @user.name ""), variant: body, weight: bold }, { type: typography, content: (default @user.email ""), variant: caption, color: muted }] }
+] }
+        ] }] })
+      SET_EXPAND -> ready
+        (set @entity.pendingExpand ?value)
+        (emit KNOWLEDGE_SET_PREFERENCES { expandModel: ?value, key: (as (str/concat @config.callScope "|" @config.callName "|EXPAND_SAVED") CallKey) })
+      EXPAND_SAVED -> ready
+        (set @entity.expandModel @entity.pendingExpand)
+        (notify success (i18n/t "saved"))
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+{ type: typography, content: (i18n/t "title"), variant: h1, weight: bold },
+{ type: divider },
+{ type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "aiModels"), variant: h3 },
+{ type: typography, content: (i18n/t "aiModelsHint"), variant: caption, color: muted },
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: select, label: (i18n/t "expandModel"), options: @config.modelChoices, value: @entity.pendingExpand, action: SET_EXPAND },
+{ type: typography, content: (i18n/t "expandModelHint"), variant: caption, color: muted }
+] },
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: select, label: (i18n/t "explainModel"), options: @config.modelChoices, value: @entity.explainModel, action: SET_EXPLAIN },
+{ type: typography, content: (i18n/t "explainModelHint"), variant: caption, color: muted }
+] }
+] },
+{ type: divider },
+{ type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "account"), variant: h3 },
+{ type: typography, content: (i18n/t "accountHint"), variant: caption, color: muted },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (default @user.name ""), variant: body, weight: bold }, { type: typography, content: (default @user.email ""), variant: caption, color: muted }] }
+] }
+        ] }] })
+      SET_EXPLAIN -> ready
+        (set @entity.pendingExplain ?value)
+        (emit KNOWLEDGE_SET_PREFERENCES { explainModel: ?value, key: (as (str/concat @config.callScope "|" @config.callName "|EXPLAIN_SAVED") CallKey) })
+      EXPLAIN_SAVED -> ready
+        (set @entity.explainModel @entity.pendingExplain)
+        (notify success (i18n/t "saved"))
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+{ type: typography, content: (i18n/t "title"), variant: h1, weight: bold },
+{ type: divider },
+{ type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "aiModels"), variant: h3 },
+{ type: typography, content: (i18n/t "aiModelsHint"), variant: caption, color: muted },
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: select, label: (i18n/t "expandModel"), options: @config.modelChoices, value: @entity.expandModel, action: SET_EXPAND },
+{ type: typography, content: (i18n/t "expandModelHint"), variant: caption, color: muted }
+] },
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: select, label: (i18n/t "explainModel"), options: @config.modelChoices, value: @entity.pendingExplain, action: SET_EXPLAIN },
+{ type: typography, content: (i18n/t "explainModelHint"), variant: caption, color: muted }
+] }
+] },
+{ type: divider },
+{ type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "account"), variant: h3 },
+{ type: typography, content: (i18n/t "accountHint"), variant: caption, color: muted },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (default @user.name ""), variant: body, weight: bold }, { type: typography, content: (default @user.email ""), variant: caption, color: muted }] }
+] }
+        ] }] })
+      SAVE_FAILED -> ready
+        (notify error (i18n/t "saveError"))
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+{ type: typography, content: (i18n/t "title"), variant: h1, weight: bold },
+{ type: divider },
+{ type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "aiModels"), variant: h3 },
+{ type: typography, content: (i18n/t "aiModelsHint"), variant: caption, color: muted },
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: select, label: (i18n/t "expandModel"), options: @config.modelChoices, value: @entity.expandModel, action: SET_EXPAND },
+{ type: typography, content: (i18n/t "expandModelHint"), variant: caption, color: muted }
+] },
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: select, label: (i18n/t "explainModel"), options: @config.modelChoices, value: @entity.explainModel, action: SET_EXPLAIN },
+{ type: typography, content: (i18n/t "explainModelHint"), variant: caption, color: muted }
+] }
+] },
+{ type: divider },
+{ type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "account"), variant: h3 },
+{ type: typography, content: (i18n/t "accountHint"), variant: caption, color: muted },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (default @user.name ""), variant: body, weight: bold }, { type: typography, content: (default @user.email ""), variant: caption, color: muted }] }
+] }
+        ] }] })
+    }
+
+    emits {
+      SET_EXPAND {
+        value : string!
+      }
+        @description "The learner picked the model that expands paths."
+        @tier "internal"
+      SET_EXPLAIN {
+        value : string!
+      }
+        @description "The learner picked the model that explains concepts."
+        @tier "internal"
+      KNOWLEDGE_GET_PREFERENCES -> external { key : CallKey }
+      KNOWLEDGE_SET_PREFERENCES -> external { expandModel : string, explainModel : string, key : CallKey }
+    }
+    listens {
+      *.KNOWLEDGE_SET_PREFERENCES_RESULT -> EXPLAIN_SAVED when (= ?key (str/concat @config.callScope "|" @config.callName "|EXPLAIN_SAVED"))
+      *.KNOWLEDGE_FAILED -> SAVE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|EXPLAIN_SAVED"))
+      *.KNOWLEDGE_SET_PREFERENCES_RESULT -> EXPAND_SAVED when (= ?key (str/concat @config.callScope "|" @config.callName "|EXPAND_SAVED"))
+      *.KNOWLEDGE_FAILED -> SAVE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|EXPAND_SAVED"))
+      *.KNOWLEDGE_GET_PREFERENCES_RESULT -> PREFS_LOADED when (= ?key (str/concat @config.callScope "|" @config.callName "|PREFS_LOADED"))
+      *.KNOWLEDGE_FAILED -> PREFS_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PREFS_LOADED"))
+      EXPAND_SAVED {
+        saved : boolean
+      }
+        @description "The expand model choice was saved."
+        @tier "internal"
+      EXPLAIN_SAVED {
+        saved : boolean
+      }
+        @description "The explain model choice was saved."
+        @tier "internal"
+      PREFS_FAILED {
+        error : string
+      }
+        @description "The preferences could not be loaded."
+        @tier "internal"
+      PREFS_LOADED {
+        expandModel : string!
+        explainModel : string!
+      }
+        @description "The learner's saved preferences arrived."
+        @tier "internal"
+      SAVE_FAILED {
+        error : string
+      }
+        @description "A preference could not be saved; the control reverts."
+        @tier "internal"
+    }
+    config {
+      modelChoices : [KflowModelChoice] = @config.models
+        @label "Model choices"
+        @description "The models offered in both model pickers."
+        @tier "policy"
+      callName : string = "SettingsBody"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+  }
+
+  page "/settings" as KflowSettingsPage -> SettingsLayout, SettingsBody, SettingsRecent, SettingsRoute, SettingsLanguage, SettingsThemeMenu
+}

@@ -1,0 +1,519 @@
+app kflow-ishraq [
+  version: "0.1.0",
+  description: "kflow-ishraq — a mocked, clickable prototype of KFlow drawn on one Rasm canvas, for design review. It reads no rows and calls no model: the path, the mastery of each concept, one lesson and three reviews are config. Three views. The sky is home and graph in one: concepts on orbits around the starting concept, each an orb that fills in with mastery (a point unseen, a dashed ring touched, a ring understood, a lit disc learned), rose and dashed when cooling, ringed in turquoise when ready, with one suggested next concept beckoning and tonight's choices beside it. The dive plays one lesson as six beats (commit, reveal, do, link, tell, check), one on stage at a time, and Another way changes the form of the current beat. Rekindle reviews the cooling concepts, each in a form different from last time, and lights them again."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
+type RasmPoint = { x : number!, y : number! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string? }
+type IshConcept = { i : number!, name : string!, level : number!, parent : number!, ax : number!, ay : number! }
+type IshForm = { name : string!, why : string!, prompt : string!, body : [string]!, options : [string]!, answer : number!, verdict : string!, open : boolean!, confidence : boolean! }
+type IshBeat = { name : string!, forms : [IshForm]! }
+type IshReview = { concept : number!, last : string!, forms : [IshForm]! }
+type IshPalette = { bg : string!, surface : string!, raised : string!, line : string!, fg : string!, muted : string!, gold : string!, dim : string!, turq : string!, rose : string!, ink : string! }
+type IshBox = { id : string!, x : number!, y : number!, w : number!, h : number!, fill : string!, stroke : string!, r : number!, hit : boolean!, dash : boolean! }
+type IshLabel = { id : string!, text : string!, x : number!, y : number!, w : number!, font : string!, color : string!, align : string! }
+type IshOrb = { id : string!, x : number!, y : number!, r : number!, m : number!, cool : boolean!, ready : boolean!, beckon : boolean!, hit : boolean! }
+type IshLine = { id : string!, x1 : number!, y1 : number!, x2 : number!, y2 : number!, color : string!, dash : boolean!, flow : boolean! }
+type IshRing = { id : string!, x : number!, y : number!, rx : number!, ry : number! }
+
+orbital KflowIshraq {
+  uses ThemeAtom from "std/behaviors/std-rasm-theme"
+  uses SurfaceAtom from "std/behaviors/std-rasm-surface"
+
+  entity IshraqRun [runtime] {
+    id : string!
+    heard : Map string RasmPlaced @description "Every placement this kflow-ishraq heard, by id, as placed (in its origin): read again at the page when an origin moves." = {}
+    pageOrigins : Map string RasmPoint @description "Every origin's page offset from the last RASM_PAGE_ORIGINS: a placed rect is on the page at its x and y plus its origin's offset." = {}
+    rect : RasmRect? @description "The canvas rect, null until placed." = null
+    view : string @description "sky, dive or rekindle." = "sky"
+    m : [number] @description "Mastery per concept, 0 to 3." = []
+    cool : [number] @description "1 when the concept is cooling." = []
+    last : number @description "The concept studied last." = 9
+    sel : number @description "The concept tapped on the sky, -1 for none." = -1
+    next : number @description "The suggested next concept, -1 for none." = -1
+    coolNow : [number] @description "The concepts cooling at the last sky paint." = []
+    note : string @description "What the guide line says instead of its default." = ""
+    target : number @description "The concept the dive is in." = -1
+    beat : number @description "The lesson beat on stage." = 0
+    form : number @description "The form of the beat or review on stage." = 0
+    nforms : number @description "How many forms the beat or review on stage has." = 1
+    pick : number @description "The option picked, -1 for none." = -1
+    conf : number @description "The confidence marked, -1 for none." = -1
+    rkList : [number] @description "The concepts of the review session." = []
+    rk : number @description "The review on stage." = 0
+    right : boolean @description "Whether the review answer on stage is right." = false
+    cardOn : boolean @description "Whether the view shows a question card." = false
+    kx : number = 0
+    ky : number = 0
+    kw : number = 0
+    kh : number = 0
+    cardTag : string = ""
+    cardTagColor : string = ""
+    cardTitle : string = ""
+    cardNext : string = ""
+    boxes : [IshBox] = []
+    labels : [IshLabel] = []
+    orbs : [IshOrb] = []
+    lines : [IshLine] = []
+    rings : [IshRing] = []
+    paints : number = 0
+  }
+
+  trait Theme = ThemeAtom.traits.RasmTheme {
+    config {
+      preset: "observatory"
+    }
+    listens {
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Surface.RASM_BOOT -> RASM_BOOT
+    }
+  }
+
+  trait Surface = SurfaceAtom.traits.RasmSurface {
+    config {
+      id: "rasm"
+      width: 1280
+      height: 800
+      rootChild: "stage"
+      rootRect: { x: 0, y: 0, w: 1280, h: 800 }
+      fill: true
+      margin: 0
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Stage.RASM_PAINT -> RASM_PAINT
+    }
+  }
+
+  trait Stage -> IshraqRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.m @config.mastery)
+        (set @entity.cool @config.cooling)
+      RASM_PLACE -> ready when (array/some (array/map ?placed (fn p (let ((o (object/get @entity.pageOrigins (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (= @p.id "stage")))
+        (set @entity.heard (array/reduce ?placed @entity.heard (fn acc p (object/set @acc @p.id @p))))
+        (set @entity.rect (let ((mine (array/find (array/map ?placed (fn p (let ((o (object/get @entity.pageOrigins (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (= @p.id "stage"))))) (if (= @mine null) @entity.rect @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ISH_BUILD { n: @entity.paints })
+      RASM_PAGE_ORIGINS -> ready when (array/some (array/map (object/values @entity.heard) (fn p (let ((o (object/get ?offsets (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (= @p.id "stage")))
+        (set @entity.pageOrigins ?offsets)
+        (set @entity.rect (let ((mine (array/find (array/map (object/values @entity.heard) (fn p (let ((o (object/get ?offsets (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (= @p.id "stage"))))) (if (= @mine null) @entity.rect @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ISH_BUILD { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some (array/map ?placed (fn p (let ((o (object/get @entity.pageOrigins (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (= @p.id "stage"))))
+        (set @entity.heard (array/reduce ?placed @entity.heard (fn acc p (object/set @acc @p.id @p))))
+      RASM_PAGE_ORIGINS -> ready when (not (array/some (array/map (object/values @entity.heard) (fn p (let ((o (object/get ?offsets (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (= @p.id "stage"))))
+        (set @entity.pageOrigins ?offsets)
+      RASM_POINTER -> ready when (= ?kind "up")
+        (let ((v @entity.view) (b @entity.beat) (k @entity.rk) (nx @entity.next) (sl @entity.sel) (rt @entity.right) (tg @entity.target) (n (array/len @entity.m))
+              (oi (default (array/findIndex [0, 1, 2, 3] (fn q (= (str/concat "card:opt:" @q) ?id))) -1))
+              (ci (default (array/findIndex [0, 1, 2] (fn q (= (str/concat "card:conf:" @q) ?id))) -1))
+              (ni (default (array/findIndex @config.concepts (fn c (= (str/concat "sky:node:" @c.i) ?id))) -1))
+              (rc (default (array/nth @entity.rkList @entity.rk) -1))
+              (rn (array/len @entity.rkList)))
+          (do
+            (when (>= @oi 0) (set @entity.pick @oi))
+            (when (>= @ci 0) (set @entity.conf @ci))
+            (when (= ?id "card:another") (do
+              (set @entity.form (math/mod (+ @entity.form 1) (math/max 1 @entity.nforms)))
+              (set @entity.pick -1)))
+            (when (or (= ?id "dive:back") (= ?id "rk:back")) (do
+              (set @entity.view "sky")
+              (set @entity.note "")))
+            (when (and (or (= ?id "sky:learn") (and (>= @ni 0) (= @ni @nx))) (>= @nx 0) (= @nx @config.lesson)) (do
+              (set @entity.view "dive")
+              (set @entity.target @nx)
+              (set @entity.beat 0)
+              (set @entity.form 0)
+              (set @entity.pick -1)
+              (set @entity.conf -1)
+              (set @entity.sel -1)
+              (set @entity.note "")))
+            (when (and (or (= ?id "sky:learn") (and (>= @ni 0) (= @ni @nx))) (>= @nx 0) (!= @nx @config.lesson))
+              (set @entity.note "Only the Spacing effect lesson is mocked in this prototype. Reset the mock to play it again."))
+            (when (and (>= @ni 0) (!= @ni @nx)) (do
+              (set @entity.sel (if (= @sl @ni) -1 @ni))
+              (set @entity.note "")))
+            (when (and (= ?id "sky:rekindle") (> (array/len @entity.coolNow) 0)) (do
+              (set @entity.view "rekindle")
+              (set @entity.rkList (array/take @entity.coolNow 3))
+              (set @entity.rk 0)
+              (set @entity.form 0)
+              (set @entity.pick -1)
+              (set @entity.sel -1)
+              (set @entity.note "")))
+            (when (= ?id "sky:week") (do
+              (set @entity.cool (array/map (array/range @n) (fn i (if (array/includes @config.weekCools @i) 1 (default (array/nth @entity.cool @i) 0)))))
+              (set @entity.sel -1)
+              (set @entity.note "A week passed. Three learned concepts cooled: their light faded to rose and their rings went back to dashes.")))
+            (when (= ?id "sky:wander")
+              (set @entity.note "Wander opens one side road a night: a concept your paths do not hold yet. It is not mocked in this prototype."))
+            (when (= ?id "sky:reset") (do
+              (set @entity.m @config.mastery)
+              (set @entity.cool @config.cooling)
+              (set @entity.last 9)
+              (set @entity.sel -1)
+              (set @entity.note "")))
+            (when (and (= ?id "card:next") (= @v "dive") (< @b 5)) (do
+              (set @entity.beat (+ @b 1))
+              (set @entity.form 0)
+              (set @entity.pick -1)
+              (set @entity.conf -1)))
+            (when (and (= ?id "card:next") (= @v "dive") (>= @b 5)) (do
+              (set @entity.m (array/map (array/range @n) (fn i (if (= @i @tg) 2 (default (array/nth @entity.m @i) 0)))))
+              (set @entity.last @tg)
+              (set @entity.view "sky")
+              (set @entity.note "Spacing effect is understood. Its ring is inked on your map, and the thread has moved on to the next concept.")))
+            (when (and (= ?id "card:next") (= @v "rekindle") @rt) (do
+              (set @entity.cool (array/map (array/range @n) (fn i (if (= @i @rc) 0 (default (array/nth @entity.cool @i) 0)))))
+              (set @entity.m (array/map (array/range @n) (fn i (if (= @i @rc) 3 (default (array/nth @entity.m @i) 0)))))))
+            (when (and (= ?id "card:next") (= @v "rekindle")) (do
+              (set @entity.form 0)
+              (set @entity.pick -1)))
+            (when (and (= ?id "card:next") (= @v "rekindle") (< (+ @k 1) @rn))
+              (set @entity.rk (+ @k 1)))
+            (when (and (= ?id "card:next") (= @v "rekindle") (>= (+ @k 1) @rn)) (do
+              (set @entity.view "sky")
+              (set @entity.note "The session is over. What you answered is lit again on your map, and what you missed stays rose and returns tomorrow in another form. There is no score and no streak.")))
+            (set @entity.paints (+ @entity.paints 1))
+            (emit ISH_BUILD { n: @entity.paints })))
+      RASM_POINTER -> ready when (!= ?kind "up")
+
+      ISH_BUILD -> ready when (and (!= @entity.rect null) (= @entity.view "sky"))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (cs @config.concepts) (p @config.palette) (ms @entity.m) (cl @entity.cool) (blank : IshConcept { i: -1, name: "", level: 0, parent: -1, ax: 0, ay: 0 }))
+        (let ((W @r.w) (H @r.h) (n (array/len @cs)))
+        (let ((cx (* @W 0.355)) (cy (* @H 0.5)) (ux (* @W 0.098)) (uy (* @H 0.12)) (k (math/clamp (/ @W 1124) 0.8 1.4)) (px (* @W 0.715)) (pw (* @W 0.262)) (py (* @H 0.07))
+              (rdy : [number] (array/filter (array/range @n) (fn i (let ((c (default (array/nth @cs @i) @blank))) (and (= (default (array/nth @ms @i) 0) 0) (>= @c.parent 0) (>= (default (array/nth @ms (math/max 0 @c.parent)) 0) 2))))))
+              (cooling : [number] (array/filter (array/range @n) (fn i (and (= (default (array/nth @cl @i) 0) 1) (>= (default (array/nth @ms @i) 0) 2)))))
+              (lit (array/len (array/filter @ms (fn q (>= @q 2))))))
+        (let ((nx (default (array/find @config.order (fn i (array/includes @rdy @i))) -1)) (nc (array/len @cooling))
+              (coolNames (str/join (array/map @cooling (fn i (let ((c (default (array/nth @cs @i) @blank))) @c.name))) ", ")))
+        (let ((nxc (default (array/nth @cs (math/max 0 @nx)) @blank)) (lc (default (array/nth @cs (math/max 0 @entity.last)) @blank)) (sc (default (array/nth @cs (math/max 0 @entity.sel)) @blank)))
+        (let ((nxp (default (array/nth @cs (math/max 0 @nxc.parent)) @blank)) (scp (default (array/nth @cs (math/max 0 @sc.parent)) @blank)) (sm (default (array/nth @ms (math/max 0 @entity.sel)) 0)))
+        (let ((thread : [IshLine] (if (>= @nx 0) [{ id: "sky:thread", x1: (+ @cx (* @lc.ax @ux)), y1: (+ @cy (* @lc.ay @uy)), x2: (+ @cx (* @nxc.ax @ux)), y2: (+ @cy (* @nxc.ay @uy)), color: @p.gold, dash: true, flow: true }] []))
+              (guide (if (!= @entity.note "") @entity.note
+                (if (>= @entity.sel 0)
+                  (str/concat @sc.name " is " (default (array/nth ["unseen", "touched", "understood", "learned"] @sm) "") (if (and (>= @sm 2) (= (default (array/nth @cl (math/max 0 @entity.sel)) 0) 1)) " and cooling. Rekindle brings it back in a form you have not seen for it lately." (if (array/includes @rdy @entity.sel) (str/concat " and ready, because you understand " @scp.name ".") (if (and (= @sm 0) (>= @sc.parent 0)) (str/concat ". It opens once you understand " @scp.name ".") "."))))
+                  (str/concat (if (> @nc 0) (str/concat "Cooling: " @coolNames ". ") "") (if (>= @nx 0) (str/concat "Next on your thread is " @nxc.name ", because you understand " @nxp.name ".") "Every concept on this path has been met."))))))
+          (do
+            (set @entity.next @nx)
+            (set @entity.coolNow @cooling)
+            (set @entity.cardOn false)
+            (set @entity.rings (array/map [1, 2, 3] (fn q { id: (str/concat "sky:orbit:" @q), x: @cx, y: @cy, rx: (* @q @ux), ry: (* @q @uy) })))
+            (set @entity.lines (array/concat (array/map (array/filter @cs (fn c (>= @c.parent 0))) (fn c (let ((q (default (array/nth @cs (math/max 0 @c.parent)) @blank))) { id: (str/concat "sky:edge:" @c.i), x1: (+ @cx (* @c.ax @ux)), y1: (+ @cy (* @c.ay @uy)), x2: (+ @cx (* @q.ax @ux)), y2: (+ @cy (* @q.ay @uy)), color: (if (and (>= (default (array/nth @ms @c.i) 0) 2) (>= (default (array/nth @ms (math/max 0 @q.i)) 0) 2)) @p.dim @p.line), dash: false, flow: false }))) @thread))
+            (set @entity.orbs (array/map @cs (fn c { id: (str/concat "sky:node:" @c.i), x: (+ @cx (* @c.ax @ux)), y: (+ @cy (* @c.ay @uy)), r: (* @k (if (= @c.level 0) 15 (if (= @c.level 1) 11 9))), m: (default (array/nth @ms @c.i) 0), cool: (= (default (array/nth @cl @c.i) 0) 1), ready: (array/includes @rdy @c.i), beckon: (= @c.i @nx), hit: true })))
+            (set @entity.boxes [
+              { id: "sky:rekindle", x: @px, y: (+ @py 38), w: @pw, h: 76, fill: @p.surface, stroke: (if (> @nc 0) @p.rose @p.line), r: 14, hit: (> @nc 0), dash: false },
+              { id: "sky:learn", x: @px, y: (+ @py 126), w: @pw, h: 76, fill: @p.surface, stroke: (if (>= @nx 0) @p.turq @p.line), r: 14, hit: (>= @nx 0), dash: false },
+              { id: "sky:wander", x: @px, y: (+ @py 214), w: @pw, h: 76, fill: @p.surface, stroke: @p.dim, r: 14, hit: true, dash: true },
+              { id: "sky:week", x: @px, y: (+ @py 318), w: @pw, h: 34, fill: @p.bg, stroke: @p.line, r: 17, hit: true, dash: false },
+              { id: "sky:reset", x: @px, y: (+ @py 360), w: @pw, h: 34, fill: @p.bg, stroke: @p.line, r: 17, hit: true, dash: false },
+              { id: "sky:gdot", x: 26, y: (- @H 41), w: 10, h: 10, fill: @p.bg, stroke: @p.turq, r: 5, hit: false, dash: false }])
+            (set @entity.labels (array/concat
+              (array/map (array/filter @cs (fn c (or (<= @c.level 1) (= @c.i @nx) (= @c.i @entity.sel) (= @c.i @entity.last) (and (= @c.level 2) (>= (default (array/nth @ms @c.i) 0) 1)))))
+                (fn c { id: (str/concat "sky:name:" @c.i), text: @c.name, x: (- (+ @cx (* @c.ax @ux)) 80), y: (+ (+ @cy (* @c.ay @uy)) (+ (* @k (if (= @c.level 0) 15 (if (= @c.level 1) 11 9))) 9)), w: 160, font: "500 12px sans-serif", color: (if (= @c.i @nx) @p.turq (if (= @c.i @entity.sel) @p.fg @p.muted)), align: "center" }))
+              [
+                { id: "sky:title", text: @config.pathTitle, x: 24, y: 16, w: (* @W 0.6), font: "700 22px sans-serif", color: @p.fg, align: "start" },
+                { id: "sky:stats", text: (str/concat @n " concepts, " @lit " understood or learned, " @nc " cooling"), x: 24, y: 46, w: (* @W 0.6), font: "400 13px sans-serif", color: @p.muted, align: "start" },
+                { id: "sky:tonight", text: "TONIGHT", x: @px, y: (+ @py 12), w: @pw, font: "600 12px monospace", color: @p.muted, align: "start" },
+                { id: "sky:rekindle:t", text: (if (> @nc 0) (str/concat "Rekindle " @nc) "Rekindle"), x: (+ @px 18), y: (+ @py 52), w: (- @pw 36), font: "600 17px sans-serif", color: (if (> @nc 0) @p.rose @p.muted), align: "start" },
+                { id: "sky:rekindle:s", text: (if (> @nc 0) (if (> @nc 2) (str/concat @nc " concepts are cooling") (str/concat @coolNames (if (> @nc 1) " are cooling" " is cooling"))) "Nothing is cooling tonight"), x: (+ @px 18), y: (+ @py 80), w: (- @pw 36), font: "400 13px sans-serif", color: @p.muted, align: "start" },
+                { id: "sky:learn:t", text: (if (>= @nx 0) (str/concat "Learn " @nxc.name) "Nothing left to learn"), x: (+ @px 18), y: (+ @py 140), w: (- @pw 36), font: "600 17px sans-serif", color: (if (>= @nx 0) @p.turq @p.muted), align: "start" },
+                { id: "sky:learn:s", text: (if (>= @nx 0) (str/concat "Ready, because you understand " @nxp.name) "Every concept on this path has been met"), x: (+ @px 18), y: (+ @py 168), w: (- @pw 36), font: "400 13px sans-serif", color: @p.muted, align: "start" },
+                { id: "sky:wander:t", text: "Wander", x: (+ @px 18), y: (+ @py 228), w: (- @pw 36), font: "600 17px sans-serif", color: @p.gold, align: "start" },
+                { id: "sky:wander:s", text: "One side road a night", x: (+ @px 18), y: (+ @py 256), w: (- @pw 36), font: "400 13px sans-serif", color: @p.muted, align: "start" },
+                { id: "sky:week:t", text: "Mock control: let a week pass", x: @px, y: (+ @py 327), w: @pw, font: "500 13px sans-serif", color: @p.muted, align: "center" },
+                { id: "sky:reset:t", text: "Mock control: reset", x: @px, y: (+ @py 369), w: @pw, font: "500 13px sans-serif", color: @p.muted, align: "center" },
+                { id: "sky:guide", text: @guide, x: 46, y: (- @H 46), w: (* @W 0.63), font: "400 14px sans-serif", color: @p.fg, align: "start" }
+              ]))
+            (emit ISH_CARD { n: ?n })))))))))
+
+      ISH_BUILD -> ready when (and (!= @entity.rect null) (= @entity.view "dive"))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (cs @config.concepts) (p @config.palette) (ms @entity.m) (blank : IshConcept { i: -1, name: "", level: 0, parent: -1, ax: 0, ay: 0 }))
+        (let ((W @r.w) (H @r.h) (c (default (array/nth @cs (math/max 0 @entity.target)) @blank)) (bt (default (array/nth @config.beats @entity.beat) { name: "", forms: [] })))
+        (let ((par (default (array/nth @cs (math/max 0 @c.parent)) @blank)) (kid (default (array/find @cs (fn q (= @q.parent @c.i))) @blank)) (bw (math/min 96 (/ (* @W 0.5) 6))))
+          (do
+            (set @entity.cardOn true)
+            (set @entity.kx (* @W 0.17))
+            (set @entity.ky 78)
+            (set @entity.kw (* @W 0.66))
+            (set @entity.kh (- @H 102))
+            (set @entity.cardTag (str/upper @bt.name))
+            (set @entity.cardTagColor @p.gold)
+            (set @entity.cardTitle "")
+            (set @entity.cardNext (if (< @entity.beat 5) "Continue" "Finish"))
+            (set @entity.rings [])
+            (set @entity.lines [{ id: "dive:edge", x1: (* @W 0.065), y1: (* @H 0.5), x2: (* @W 0.935), y2: (* @H 0.5), color: @p.line, dash: true, flow: true }])
+            (set @entity.orbs [
+              { id: "dive:par", x: (* @W 0.065), y: (* @H 0.5), r: 12, m: (default (array/nth @ms (math/max 0 @par.i)) 0), cool: false, ready: false, beckon: false, hit: false },
+              { id: "dive:kid", x: (* @W 0.935), y: (* @H 0.5), r: 12, m: (default (array/nth @ms (math/max 0 @kid.i)) 0), cool: false, ready: false, beckon: false, hit: false }])
+            (set @entity.boxes (array/concat
+              [{ id: "dive:back", x: 24, y: 20, w: 84, h: 34, fill: @p.bg, stroke: @p.line, r: 17, hit: true, dash: false }]
+              (array/map (array/range 6) (fn q { id: (str/concat "dive:beat:" @q), x: (+ (- (- @W 24) (* 6 @bw)) (* @q @bw)), y: 23, w: (- @bw 8), h: 28, fill: (if (= @q @entity.beat) @p.gold @p.bg), stroke: (if (<= @q @entity.beat) @p.gold @p.line), r: 14, hit: false, dash: (> @q @entity.beat) }))))
+            (set @entity.labels (array/concat
+              [
+                { id: "dive:back:t", text: "Sky", x: 24, y: 29, w: 84, font: "500 13px sans-serif", color: @p.fg, align: "center" },
+                { id: "dive:title", text: @c.name, x: 124, y: 22, w: (* @W 0.36), font: "700 22px sans-serif", color: @p.fg, align: "start" },
+                { id: "dive:par:a", text: "you came from", x: (- (* @W 0.065) 70), y: (+ (* @H 0.5) 24), w: 140, font: "400 11px sans-serif", color: @p.muted, align: "center" },
+                { id: "dive:par:t", text: @par.name, x: (- (* @W 0.065) 70), y: (+ (* @H 0.5) 40), w: 140, font: "500 12px sans-serif", color: @p.fg, align: "center" },
+                { id: "dive:kid:a", text: "this opens", x: (- (* @W 0.935) 70), y: (+ (* @H 0.5) 24), w: 140, font: "400 11px sans-serif", color: @p.muted, align: "center" },
+                { id: "dive:kid:t", text: @kid.name, x: (- (* @W 0.935) 70), y: (+ (* @H 0.5) 40), w: 140, font: "500 12px sans-serif", color: @p.fg, align: "center" }
+              ]
+              (array/map (array/range 6) (fn q (let ((qb (default (array/nth @config.beats @q) { name: "", forms: [] }))) { id: (str/concat "dive:beat:t:" @q), text: @qb.name, x: (+ (- (- @W 24) (* 6 @bw)) (* @q @bw)), y: 30, w: (- @bw 8), font: "600 11px sans-serif", color: (if (= @q @entity.beat) @p.bg (if (< @q @entity.beat) @p.gold @p.muted)), align: "center" })))))
+            (emit ISH_CARD { n: ?n })))))
+
+      ISH_BUILD -> ready when (and (!= @entity.rect null) (= @entity.view "rekindle"))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (cs @config.concepts) (p @config.palette) (blank : IshConcept { i: -1, name: "", level: 0, parent: -1, ax: 0, ay: 0 }) (rc (default (array/nth @entity.rkList @entity.rk) -1)) (rn (array/len @entity.rkList)))
+        (let ((W @r.w) (H @r.h) (c (default (array/nth @cs (math/max 0 @rc)) @blank)) (rv (default (array/find @config.reviews (fn q (= @q.concept @rc))) { concept: -1, last: "", forms: [] })))
+        (let ((rf (default (array/nth @rv.forms @entity.form) { name: "", why: "", prompt: "", body: [], options: [], answer: -1, verdict: "", open: true, confidence: false })))
+        (let ((ok (and (>= @entity.pick 0) (= @entity.pick @rf.answer))))
+          (do
+            (set @entity.right @ok)
+            (set @entity.cardOn true)
+            (set @entity.kx (* @W 0.2))
+            (set @entity.ky 78)
+            (set @entity.kw (* @W 0.6))
+            (set @entity.kh (- @H 112))
+            (set @entity.cardTag (if @ok "REKINDLED" (if (>= @entity.pick 0) "STILL COOLING. IT RETURNS TOMORROW IN ANOTHER FORM." (str/concat "COOLING, LAST SEEN AS " (str/upper @rv.last)))))
+            (set @entity.cardTagColor (if @ok @p.gold @p.rose))
+            (set @entity.cardTitle @c.name)
+            (set @entity.cardNext (if (< (+ @entity.rk 1) @rn) "Next" "Back to the sky"))
+            (set @entity.rings [])
+            (set @entity.lines [])
+            (set @entity.orbs [{ id: "rk:orb", x: (* @W 0.1), y: (* @H 0.5), r: 20, m: 3, cool: (not @ok), ready: false, beckon: false, hit: false }])
+            (set @entity.boxes [
+              { id: "rk:back", x: 24, y: 20, w: 84, h: 34, fill: @p.bg, stroke: @p.line, r: 17, hit: true, dash: false },
+              { id: "rk:ghost2", x: (+ (* @W 0.2) 22), y: 100, w: (- (* @W 0.6) 44), h: (- @H 112), fill: @p.bg, stroke: @p.line, r: 18, hit: false, dash: false },
+              { id: "rk:ghost1", x: (+ (* @W 0.2) 11), y: 89, w: (- (* @W 0.6) 22), h: (- @H 112), fill: @p.bg, stroke: @p.line, r: 18, hit: false, dash: false }])
+            (set @entity.labels [
+              { id: "rk:back:t", text: "Sky", x: 24, y: 29, w: 84, font: "500 13px sans-serif", color: @p.fg, align: "center" },
+              { id: "rk:title", text: "Rekindle", x: 124, y: 22, w: 300, font: "700 22px sans-serif", color: @p.fg, align: "start" },
+              { id: "rk:count", text: (str/concat (+ @entity.rk 1) " of " @rn), x: (- @W 224), y: 28, w: 200, font: "500 13px monospace", color: @p.muted, align: "end" },
+              { id: "rk:orb:t", text: (if @ok "lit again" "cooling"), x: (- (* @W 0.1) 70), y: (+ (* @H 0.5) 40), w: 140, font: "500 12px sans-serif", color: (if @ok @p.gold @p.rose), align: "center" }])
+            (emit ISH_CARD { n: ?n }))))))
+
+      ISH_BUILD -> ready when (= @entity.rect null)
+
+      ISH_CARD -> ready when @entity.cardOn
+        (let ((p @config.palette) (X @entity.kx) (Y @entity.ky) (CW @entity.kw) (CH @entity.kh) (pk @entity.pick)
+              (blankF : IshForm { name: "", why: "", prompt: "", body: [], options: [], answer: -1, verdict: "", open: true, confidence: false })
+              (forms : [IshForm] (if (= @entity.view "dive")
+                (let ((bt (default (array/nth @config.beats @entity.beat) { name: "", forms: [] }))) @bt.forms)
+                (let ((rv (default (array/find @config.reviews (fn q (= @q.concept (default (array/nth @entity.rkList @entity.rk) -1)))) { concept: -1, last: "", forms: [] }))) @rv.forms))))
+        (let ((f (default (array/nth @forms @entity.form) @blankF)) (nf (array/len @forms)) (titled (!= @entity.cardTitle "")))
+        (let ((no (array/len @f.options)) (pY (+ @Y (if @titled 112 74))) (ow (math/min (- @CW 56) 620)) (askConf (and @f.confidence (< @entity.conf 0))) (bY (- (+ @Y @CH) 54)))
+        (let ((oY (+ @pY 86)) (right (or @f.open (= @pk @f.answer))) (canNext (or (= @no 0) (>= @pk 0))))
+          (do
+            (set @entity.nforms @nf)
+            (set @entity.boxes (array/concat @entity.boxes (array/concat
+              [
+                { id: "card:body", x: @X, y: @Y, w: @CW, h: @CH, fill: @p.surface, stroke: @p.line, r: 18, hit: false, dash: false },
+                { id: "card:next", x: (- (+ @X @CW) 188), y: @bY, w: 160, h: 38, fill: (if @canNext @p.turq @p.surface), stroke: (if @canNext @p.turq @p.line), r: 19, hit: @canNext, dash: false },
+                { id: "card:another", x: (- (+ @X @CW) 360), y: @bY, w: 160, h: 38, fill: @p.surface, stroke: (if (> @nf 1) @p.gold @p.surface), r: 19, hit: (> @nf 1), dash: false }
+              ]
+              (if @askConf
+                (array/map [0, 1, 2] (fn q { id: (str/concat "card:conf:" @q), x: (+ (+ @X 28) (* @q 172)), y: @oY, w: 160, h: 40, fill: @p.raised, stroke: @p.line, r: 12, hit: true, dash: false }))
+                (array/map (array/range @no) (fn q { id: (str/concat "card:opt:" @q), x: (+ @X 28), y: (+ @oY (* @q 46)), w: @ow, h: 38, fill: (if (= @q @pk) (if @right @p.gold @p.rose) @p.raised), stroke: (if (and (>= @pk 0) (not @f.open) (= @q @f.answer)) @p.gold @p.line), r: 12, hit: (< @pk 0), dash: false }))))))
+            (set @entity.labels (array/concat @entity.labels (array/concat
+              [
+                { id: "card:tag", text: (str/concat @entity.cardTag (if (= @entity.view "dive") (str/concat ", " (str/upper @f.name)) "")), x: (+ @X 28), y: (+ @Y 22), w: (- @CW 56), font: "600 12px monospace", color: @entity.cardTagColor, align: "start" },
+                { id: "card:why", text: @f.why, x: (+ @X 28), y: (+ @Y 44), w: (- @CW 56), font: "400 13px sans-serif", color: @p.muted, align: "start" },
+                { id: "card:title", text: (if @titled (str/concat @entity.cardTitle ", as " (str/lower @f.name)) ""), x: (+ @X 28), y: (+ @Y 72), w: (- @CW 56), font: "700 22px sans-serif", color: @p.fg, align: "start" },
+                { id: "card:prompt", text: @f.prompt, x: (+ @X 28), y: @pY, w: (- @CW 56), font: "600 17px sans-serif", color: @p.fg, align: "start" },
+                { id: "card:conf:q", text: (if @askConf "Before you answer: how sure are you?" ""), x: (+ @X 28), y: (- @oY 26), w: (- @CW 56), font: "400 13px sans-serif", color: @p.muted, align: "start" },
+                { id: "card:verdict", text: (if (>= @pk 0) (str/concat (if @f.open "" (if @right "Right. " "Not quite. ")) @f.verdict (if @f.confidence (str/concat " You marked yourself as " (str/lower (default (array/nth @config.confidence (math/max 0 @entity.conf)) "")) ".") "")) ""), x: (+ @X 28), y: (+ (+ @oY (* @no 46)) 6), w: (- @CW 56), font: "400 14px sans-serif", color: (if @right @p.gold @p.rose), align: "start" },
+                { id: "card:next:t", text: @entity.cardNext, x: (- (+ @X @CW) 188), y: (+ @bY 11), w: 160, font: "600 14px sans-serif", color: (if @canNext @p.bg @p.muted), align: "center" },
+                { id: "card:another:t", text: (if (> @nf 1) "Another way" ""), x: (- (+ @X @CW) 360), y: (+ @bY 11), w: 160, font: "600 14px sans-serif", color: @p.gold, align: "center" }
+              ]
+              (array/concat
+                (array/map (array/range (array/len @f.body)) (fn q { id: (str/concat "card:para:" @q), text: (default (array/nth @f.body @q) ""), x: (+ @X 28), y: (+ (+ @pY 42) (* @q 62)), w: (- @CW 56), font: "400 15px sans-serif", color: @p.fg, align: "start" }))
+                (if @askConf
+                  (array/map [0, 1, 2] (fn q { id: (str/concat "card:conf:t:" @q), text: (default (array/nth @config.confidence @q) ""), x: (+ (+ @X 28) (* @q 172)), y: (+ @oY 12), w: 160, font: "500 14px sans-serif", color: @p.fg, align: "center" }))
+                  (array/map (array/range @no) (fn q { id: (str/concat "card:opt:t:" @q), text: (default (array/nth @f.options @q) ""), x: (+ @X 44), y: (+ (+ @oY (* @q 46)) 10), w: (- @ow 32), font: "500 14px sans-serif", color: (if (= @q @pk) @p.bg @p.fg), align: "start" })))))))
+            (emit ISH_DRAW { n: ?n }))))))
+      ISH_CARD -> ready when (not @entity.cardOn)
+        (emit ISH_DRAW { n: ?n })
+
+      ISH_DRAW -> ready
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (p @config.palette) (none : [node] []))
+          (emit RASM_PAINT { origin: "", n: ?n, id: "stage", z: 1, texts: [], nodes: (array/flatten [
+            [{ type: draw-shape, shape: rect, id: "ish:bg", anchor: "top-left", position: { x: 0, y: 0, z: 1 }, width: @r.w, height: @r.h, fill: @p.bg, stroke: "", hit: false }],
+            (array/map @entity.rings (fn g { type: draw-shape, shape: "ellipse", id: @g.id, anchor: "top-left", position: { x: @g.x, y: @g.y, z: 2 }, radiusX: @g.rx, radiusY: @g.ry, fill: "", stroke: @p.line, strokeWidth: 1, strokeDash: [1, 6], hit: false })),
+            (array/map @entity.lines (fn l (if @l.flow
+              { type: draw-shape, shape: "path", id: @l.id, anchor: "top-left", position: { x: 0, y: 0, z: 2 }, d: (str/concat "M " @l.x1 " " @l.y1 " L " @l.x2 " " @l.y2), fill: "", stroke: @l.color, strokeWidth: 1.5, strokeDash: [5, 7], hit: false, animation: { durationMs: 1600, loop: true, keyframes: [{ at: 0, strokeDashOffset: 0 }, { at: 1, strokeDashOffset: -24 }] } }
+              { type: draw-shape, shape: "path", id: @l.id, anchor: "top-left", position: { x: 0, y: 0, z: 2 }, d: (str/concat "M " @l.x1 " " @l.y1 " L " @l.x2 " " @l.y2), fill: "", stroke: @l.color, strokeWidth: 1, hit: false }))),
+            (array/flatten (array/map @entity.orbs (fn o (let ((col (if @o.cool @p.rose @p.gold)) (dash : [number] (if @o.cool [3, 3] [])))
+              (array/flatten [
+                [{ type: draw-shape, shape: "ellipse", id: @o.id, anchor: "top-left", position: { x: @o.x, y: @o.y, z: 3 }, radiusX: (* @o.r 1.9), fill: @p.bg, stroke: "", hit: @o.hit }],
+                (if @o.ready [{ type: draw-shape, shape: "ellipse", id: (str/concat @o.id ":rd"), anchor: "top-left", position: { x: @o.x, y: @o.y, z: 4 }, radiusX: (* @o.r 1.6), fill: "", stroke: @p.turq, strokeWidth: 1, opacity: 0.45, hit: false }] @none),
+                (if @o.beckon [{ type: draw-shape, shape: "ellipse", id: (str/concat @o.id ":bk"), anchor: "top-left", position: { x: @o.x, y: @o.y, z: 4 }, radiusX: (* @o.r 1.75), fill: "", stroke: @p.turq, strokeWidth: 2, opacity: 0, hit: false, animation: { durationMs: 1900, loop: true, startMs: 0, keyframes: [{ at: 0, radiusX: (* @o.r 1.75), opacity: 0.85, strokeWidth: 2 }, { at: 1, radiusX: (* @o.r 4.4), opacity: 0, strokeWidth: 0.5 }] } }] @none),
+                (if (= @o.m 0) [{ type: draw-shape, shape: "ellipse", id: (str/concat @o.id ":d"), anchor: "top-left", position: { x: @o.x, y: @o.y, z: 4 }, radiusX: 3, fill: @p.ink, stroke: "", hit: false }] @none),
+                (if (= @o.m 1) [{ type: draw-shape, shape: "ellipse", id: (str/concat @o.id ":r"), anchor: "top-left", position: { x: @o.x, y: @o.y, z: 4 }, radiusX: @o.r, fill: "", stroke: @p.ink, strokeWidth: 1.4, strokeDash: [3, 3], hit: false }] @none),
+                (if (= @o.m 2) [
+                  { type: draw-shape, shape: "ellipse", id: (str/concat @o.id ":r"), anchor: "top-left", position: { x: @o.x, y: @o.y, z: 4 }, radiusX: @o.r, fill: "", stroke: @col, strokeWidth: 2, strokeDash: @dash, hit: false },
+                  { type: draw-shape, shape: "ellipse", id: (str/concat @o.id ":d"), anchor: "top-left", position: { x: @o.x, y: @o.y, z: 4 }, radiusX: (* @o.r 0.3), fill: @col, stroke: "", hit: false }] @none),
+                (if (= @o.m 3) [
+                  { type: draw-shape, shape: "ellipse", id: (str/concat @o.id ":f"), anchor: "top-left", position: { x: @o.x, y: @o.y, z: 4 }, radiusX: @o.r, fill: @col, stroke: "", opacity: (if @o.cool 0.5 1), hit: false },
+                  (if @o.cool
+                    { type: draw-shape, shape: "ellipse", id: (str/concat @o.id ":h"), anchor: "top-left", position: { x: @o.x, y: @o.y, z: 4 }, radiusX: (* @o.r 1.5), fill: "", stroke: @col, strokeWidth: 1, strokeDash: [3, 3], opacity: 0.6, hit: false }
+                    { type: draw-shape, shape: "ellipse", id: (str/concat @o.id ":h"), anchor: "top-left", position: { x: @o.x, y: @o.y, z: 4 }, radiusX: (* @o.r 1.5), fill: "", stroke: @col, strokeWidth: 1, opacity: 0.5, hit: false, animation: { durationMs: 3600, loop: true, startMs: 0, keyframes: [{ at: 0, radiusX: (* @o.r 1.4), opacity: 0.55, strokeWidth: 1 }, { at: 0.5, radiusX: (* @o.r 1.7), opacity: 0.2, strokeWidth: 1 }, { at: 1, radiusX: (* @o.r 1.4), opacity: 0.55, strokeWidth: 1 }] } })] @none)
+              ]))))),
+            (array/map @entity.boxes (fn b (let ((bd : [number] (if @b.dash [4, 4] []))) { type: draw-shape, shape: rect, id: @b.id, anchor: "top-left", position: { x: @b.x, y: @b.y, z: 5 }, width: @b.w, height: @b.h, fill: @b.fill, stroke: @b.stroke, strokeWidth: 1.5, strokeDash: @bd, corners: { radius: [@b.r, @b.r, @b.r, @b.r], kind: "round" }, hit: @b.hit }))),
+            (array/map (array/filter @entity.labels (fn l (!= @l.text ""))) (fn l { type: draw-text, id: @l.id, text: @l.text, anchor: "top-left", position: { x: @l.x, y: @l.y, z: 6 }, align: @l.align, baseline: "top", color: @l.color, font: @l.font, width: @l.w, wrap: true, lineHeight: 1.4, hit: false }))
+          ]) }))
+    }
+
+    emits {
+      ISH_BUILD -> internal {
+        n : number!
+      }
+        @description "Lay the current view out from the prototype's state."
+        @tier "internal"
+      ISH_CARD -> internal {
+        n : number!
+      }
+        @description "Add the question card of the dive or the review to the laid-out view."
+        @tier "internal"
+      ISH_DRAW -> internal {
+        n : number!
+      }
+        @description "Turn the laid-out view into canvas nodes."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+        origin : string
+      }
+        @description "Every node of the current view."
+        @tier "primary"
+    }
+
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      RASM_PAGE_ORIGINS { offsets : Map string RasmPoint! }
+        @description "Every origin's page offset: the placements this kflow-ishraq read are read again at the page."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the canvas rect and lay the view out."
+      RASM_POINTER { kind : string!  id : string!  x : number!  y : number!  index : number }
+        @description "A press released on a hit region moves the prototype."
+      Surface.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+    }
+
+    config {
+      pathTitle : string = "How memory works"
+        @label "Path title"
+        @description "The mocked path's name."
+        @tier "domain"
+      lesson : number = 10
+        @label "Mocked lesson"
+        @description "The concept whose lesson `beats` holds."
+        @tier "domain"
+      order : [number] = [10, 13, 8, 18, 19, 16, 21, 15, 22, 17, 20]
+        @label "Suggestion order"
+        @description "The order ready concepts are suggested in."
+        @tier "domain"
+      weekCools : [number] = [2, 12, 14]
+        @label "Week cools"
+        @description "The concepts the mock week cools."
+        @tier "domain"
+      mastery : [number] = [3, 3, 3, 2, 2, 2, 2, 1, 0, 2, 0, 1, 3, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0]
+        @label "Mastery"
+        @description "The starting mastery of each concept, 0 to 3."
+        @tier "domain"
+      cooling : [number] = [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]
+        @label "Cooling"
+        @description "1 for each concept that starts cooling."
+        @tier "domain"
+      confidence : [string] = ["Guessing", "Fairly sure", "Certain"]
+        @label "Confidence marks"
+        @description "The three marks a learner can give before a check."
+        @tier "domain"
+      palette : IshPalette = { bg: "#0E1736", surface: "#15214A", raised: "#1D2C60", line: "#2B3A74", fg: "#ECE8DA", muted: "#A3AED6", gold: "#E9B84E", dim: "#8A7436", turq: "#4FCDBF", rose: "#F2819E", ink: "#7383BD" }
+        @label "Palette"
+        @description "The night palette: lapis ground, gold for known, turquoise for ready, rose for cooling."
+        @tier "presentation"
+      concepts : [IshConcept] = [
+        { i: 0, name: "Memory", level: 0, parent: -1, ax: 0.000, ay: 0.000 },
+        { i: 1, name: "Encoding", level: 1, parent: 0, ax: 0.000, ay: -1.000 },
+        { i: 2, name: "Storage", level: 1, parent: 0, ax: 0.951, ay: -0.309 },
+        { i: 3, name: "Retrieval", level: 1, parent: 0, ax: 0.588, ay: 0.809 },
+        { i: 4, name: "Forgetting", level: 1, parent: 0, ax: -0.588, ay: 0.809 },
+        { i: 5, name: "Attention", level: 1, parent: 0, ax: -0.951, ay: -0.309 },
+        { i: 6, name: "Dual coding", level: 2, parent: 1, ax: 0.684, ay: -1.879 },
+        { i: 7, name: "Consolidation", level: 2, parent: 2, ax: 1.732, ay: -1.000 },
+        { i: 8, name: "Sleep", level: 2, parent: 2, ax: 1.970, ay: 0.347 },
+        { i: 9, name: "Retrieval practice", level: 2, parent: 3, ax: 1.286, ay: 1.532 },
+        { i: 10, name: "Spacing effect", level: 2, parent: 3, ax: 0.000, ay: 2.000 },
+        { i: 11, name: "Forgetting curve", level: 2, parent: 4, ax: -1.286, ay: 1.532 },
+        { i: 12, name: "Working memory", level: 2, parent: 5, ax: -1.970, ay: 0.347 },
+        { i: 13, name: "Mind wandering", level: 2, parent: 5, ax: -1.732, ay: -1.000 },
+        { i: 14, name: "Chunking", level: 2, parent: 1, ax: -0.684, ay: -1.879 },
+        { i: 15, name: "Schemas", level: 3, parent: 14, ax: -0.521, ay: -2.954 },
+        { i: 16, name: "Signaling", level: 3, parent: 6, ax: 1.721, ay: -2.457 },
+        { i: 17, name: "Replay", level: 3, parent: 8, ax: 2.954, ay: -0.521 },
+        { i: 18, name: "Pretesting", level: 3, parent: 9, ax: 2.457, ay: 1.721 },
+        { i: 19, name: "Interleaving", level: 3, parent: 10, ax: 0.521, ay: 2.954 },
+        { i: 20, name: "Interference", level: 3, parent: 11, ax: -1.721, ay: 2.457 },
+        { i: 21, name: "Cognitive load", level: 3, parent: 12, ax: -2.954, ay: 0.521 },
+        { i: 22, name: "Interpolated tests", level: 3, parent: 13, ax: -2.457, ay: -1.721 }
+      ]
+        @label "Concepts"
+        @description "The mocked path: each concept's level, parent and place on its orbit."
+        @tier "domain"
+      beats : [IshBeat] = [
+        { name: "Commit", forms: [
+          { name: "Predict", why: "First meeting, so it opens with a guess before anything is explained.", prompt: "Two students study the same list for one hour in total. Ali does it in one sitting. Sara does four 15-minute sittings across a week. Who remembers more a month later?", body: [], options: ["Ali, with the single sitting", "Sara, with the four sittings", "About the same"], answer: 1, verdict: "Sara, and usually by a wide margin. The reading that follows says why.", open: false, confidence: false },
+          { name: "Estimate", why: "Another way: the same question as a quantity.", prompt: "You have one hour to learn 40 words for a test next month. Into how many sittings should you split it?", body: [], options: ["One", "Two", "Four or more"], answer: 2, verdict: "Four or more. For a test a month away, gaps of several days between sittings work best.", open: false, confidence: false }
+        ] },
+        { name: "Reveal", forms: [
+          { name: "Read", why: "A short read. Three ideas, and nothing moves beside the text.", prompt: "Why spacing works", body: ["Each time you return to an idea after a gap, you have to rebuild it from memory. That effort is what strengthens it.", "Cramming feels better because the idea is still in mind, so rereading it is easy. Easy is the problem: nothing is being rebuilt.", "The best gap grows with how long you need to remember. For a test in a month, leave days between sittings."], options: [], answer: -1, verdict: "", open: true, confidence: false }
+        ] },
+        { name: "Do", forms: [
+          { name: "Choose a plan", why: "The instrument the lesson generator picked for this concept.", prompt: "Tap the plan that leaves the most in memory after a month.", body: [], options: ["Monday: 60 minutes", "Monday 30, Tuesday 30", "Monday 15, Thursday 15, next Monday 15, next Friday 15"], answer: 2, verdict: "The widest gaps win for a distant test. KFlow sets its review dates the same way.", open: false, confidence: false },
+          { name: "Classify", why: "Another way: sort an example instead of choosing a plan.", prompt: "Spacing or cramming? I reread the chapter three times the night before.", body: [], options: ["Spacing", "Cramming"], answer: 1, verdict: "Cramming. Three passes with no gap between them count as one sitting.", open: false, confidence: false },
+          { name: "Scenario", why: "Another way: decide inside a small story.", prompt: "Your exam is in 10 days and you have 3 free hours. What do you do tonight?", body: [], options: ["All 3 hours tonight", "1 hour tonight, then 1 on day 4 and 1 on day 8", "Wait until day 9"], answer: 1, verdict: "One hour now and two later sittings. Starting tonight matters: the first gap can only begin after the first sitting.", open: false, confidence: false }
+        ] },
+        { name: "Link", forms: [
+          { name: "Draw the link", why: "Building the map teaches more than reading it.", prompt: "Which concept on your map does spacing lean on?", body: [], options: ["Retrieval practice", "Dual coding", "Chunking"], answer: 0, verdict: "Retrieval practice. Every spaced sitting is a retrieval, so the two are joined on your map.", open: false, confidence: false }
+        ] },
+        { name: "Tell", forms: [
+          { name: "Tell it back", why: "Saying it yourself is a stronger test than recognising it.", prompt: "Pick the sentence closest to how you would explain spacing to a friend.", body: [], options: ["Study less at a time but more often, and let yourself forget a little in between.", "Spread your sittings out so each one makes you rebuild the idea.", "Come back to it just as it starts to fade."], answer: 0, verdict: "Kept as your note. In the full version you write this yourself. Typing is not mocked here.", open: true, confidence: false }
+        ] },
+        { name: "Check", forms: [
+          { name: "One question", why: "One question a level up. You mark how sure you are first, so you learn how well you judge yourself.", prompt: "A friend has a test tomorrow morning. Does spacing still help tonight?", body: [], options: ["Yes: split tonight into short sittings with breaks", "No: spacing only works across days"], answer: 0, verdict: "Even short gaps inside one evening beat one unbroken block, though days apart is better when there is time.", open: false, confidence: true }
+        ] }
+      ]
+        @label "Lesson beats"
+        @description "The mocked lesson: six beats, each with one or more forms of the same content."
+        @tier "domain"
+      reviews : [IshReview] = [
+        { concept: 2, last: "a stepper", forms: [
+          { name: "An ordering", why: "Last time this was a stepper, so tonight it is an ordering.", prompt: "Which order does a memory go through?", body: [], options: ["Encoding, consolidation, retrieval", "Retrieval, encoding, consolidation", "Consolidation, encoding, retrieval"], answer: 0, verdict: "Encoded first, made stable by consolidation, and only then retrieved.", open: false, confidence: false },
+          { name: "A scenario", why: "Another way: the same idea inside a small story.", prompt: "You studied until 2 a.m. and slept four hours. What most likely happened to tonight's material?", body: [], options: ["It was stored as usual", "Less of it was consolidated", "It was erased"], answer: 1, verdict: "Consolidation leans on sleep, so a short night keeps less.", open: false, confidence: false }
+        ] },
+        { concept: 12, last: "a prediction", forms: [
+          { name: "A comparison", why: "Shown with its sibling Chunking, because the two are easy to confuse.", prompt: "Which one is the limit, and which is the way around it?", body: [], options: ["Working memory is the limit. Chunking is the way around it.", "Chunking is the limit. Working memory is the way around it."], answer: 0, verdict: "Working memory holds only a few items. Chunking makes each item bigger.", open: false, confidence: false },
+          { name: "An estimate", why: "Another way: the same concept as a quantity.", prompt: "About how many unrelated items can working memory hold at once?", body: [], options: ["About 4", "About 12", "About 30"], answer: 0, verdict: "About four, by current estimates.", open: false, confidence: false }
+        ] },
+        { concept: 14, last: "a diagram", forms: [
+          { name: "A sorting question", why: "Last time this was a diagram, so tonight it is a sorting question.", prompt: "A chess master glances at a board for five seconds. To her, a castled king position is:", body: [], options: ["One chunk", "Six separate pieces"], answer: 0, verdict: "One chunk. Experience binds familiar patterns into single units.", open: false, confidence: false },
+          { name: "An explanation", why: "Another way: pick the explanation.", prompt: "Which sentence explains a chunk best?", body: [], options: ["A group of items the mind handles as one", "A very short memory", "A list of exactly seven things"], answer: 0, verdict: "A chunk is a group handled as one unit, whatever its size.", open: false, confidence: false }
+        ] }
+      ]
+        @label "Reviews"
+        @description "The mocked reviews: per cooling concept, the form it was last seen in and two forms it can return in."
+        @tier "domain"
+    }
+  }
+
+  page "/ishraq" as KflowIshraqPage -> Theme, Surface, Stage
+}

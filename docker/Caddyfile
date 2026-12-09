@@ -1,0 +1,30 @@
+# The sign-in issuer's public routes, as on the Almadar box: each /v1 route is one kflow-auth hook.
+{
+	admin off
+	auto_https off
+}
+
+(issuer_hook) {
+	handle {args[0]} {
+		rewrite * /api/hooks/{args[1]}
+		reverse_proxy kflow-auth:3000
+	}
+}
+
+:3001 {
+	route {
+		@jwks path /.well-known/jwks.json
+		handle @jwks {
+			method POST
+			rewrite * /api/hooks/jwks
+			reverse_proxy kflow-auth:3000
+		}
+		import issuer_hook /v1/password/sign-up password-sign-up
+		import issuer_hook /v1/password/sign-in password-sign-in
+		import issuer_hook /v1/refresh refresh
+		import issuer_hook /v1/sign-out sign-out
+		handle {
+			respond 404
+		}
+	}
+}

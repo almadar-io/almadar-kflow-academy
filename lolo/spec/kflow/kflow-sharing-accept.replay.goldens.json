@@ -1,0 +1,105 @@
+{
+  "atom": "kflow/atoms/kflow-sharing.lolo",
+  "trait": "SharingAccept",
+  "note": "kflow-sharing ACCEPT: the shared package is imported into the student's own paths, each concept keeping the source it was made from, so a lesson keyed on the source (a drawing reference) finds its material in the copy.",
+  "cases": [
+    {
+      "id": "an-accepted-course-imports-each-concept-with-its-source-ref",
+      "steps": [
+        {
+          "identity": {
+            "id": "u2",
+            "role": "learner"
+          },
+          "event": "ACCEPT_COURSE_LOADED",
+          "from": "accepting",
+          "entity": {
+            "id": "x"
+          },
+          "payload": {
+            "data": {
+              "id": "sc1",
+              "package": "{\"title\":\"Heads\",\"description\":\"D\",\"modules\":[{\"title\":\"M\",\"concepts\":[{\"name\":\"Head 1\",\"description\":\"\",\"lesson\":\"Draw it.\",\"layer\":0,\"sourceRef\":\"commons:7\"}]}]}"
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "KNOWLEDGE_IMPORT_ITEMS",
+                "payload": {
+                  "title": "Heads",
+                  "items": [
+                    {
+                      "ref": "c-Head 1",
+                      "targetEntity": "Concept",
+                      "title": "Head 1",
+                      "parentRef": "goal",
+                      "content": "Draw it.",
+                      "sourceRef": "commons:7"
+                    },
+                    {
+                      "ref": "goal",
+                      "targetEntity": "LearningGoal",
+                      "title": "Heads",
+                      "parentRef": "",
+                      "content": "D"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-package-published-before-source-refs-imports-them-empty",
+      "steps": [
+        {
+          "identity": {
+            "id": "u2",
+            "role": "learner"
+          },
+          "event": "ACCEPT_COURSE_LOADED",
+          "from": "accepting",
+          "entity": {
+            "id": "x"
+          },
+          "payload": {
+            "data": {
+              "id": "sc1",
+              "package": "{\"title\":\"Heads\",\"description\":\"D\",\"modules\":[{\"title\":\"M\",\"concepts\":[{\"name\":\"Head 1\",\"description\":\"\",\"lesson\":\"Draw it.\",\"layer\":0}]}]}"
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "KNOWLEDGE_IMPORT_ITEMS",
+                "payload": {
+                  "title": "Heads",
+                  "items": [
+                    {
+                      "ref": "c-Head 1",
+                      "targetEntity": "Concept",
+                      "title": "Head 1",
+                      "parentRef": "goal",
+                      "content": "Draw it.",
+                      "sourceRef": ""
+                    },
+                    {
+                      "ref": "goal",
+                      "targetEntity": "LearningGoal",
+                      "title": "Heads",
+                      "parentRef": "",
+                      "content": "D"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,716 @@
+{
+ "atom": "knowledge/atoms/knowledge-social.lolo",
+ "trait": "SocialFacade",
+ "note": "knowledge-social SocialFacade takes each ask on a row keyed by the viewer and the call key, and answers and fails under that key. A re-ask on the same row while it runs waits in the row's queue.",
+ "cases": [
+  {
+   "id": "a-bad-node-key-is-refused-under-the-callers-key",
+   "config": {},
+   "steps": [
+    {
+     "event": "KNOWLEDGE_TOUCH_NODE",
+     "from": "idle",
+     "entity": {
+      "id": "anonymous|Dash|T1",
+      "callKey": ""
+     },
+     "payload": {
+      "nodeKey": "bad",
+      "key": "Dash|T1"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_FAILED",
+        "payload": {
+         "action": "touchNode",
+         "code": "VALIDATION_ERROR",
+         "error": "nodeKey: nodeKey must be concept:<id> or path:<id>",
+         "key": "Dash|T1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-answer-goes-out-under-the-callers-key",
+   "config": {},
+   "steps": [
+    {
+     "event": "SocialTouched",
+     "from": "working",
+     "entity": {
+      "id": "u1|Dash|T1",
+      "op": "touchNode",
+      "callKey": "Dash|T1",
+      "queue": []
+     },
+     "payload": {
+      "askKey": "u1|Dash|T1"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_TOUCH_NODE_RESULT",
+        "payload": {
+         "touched": true,
+         "key": "Dash|T1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failure-goes-out-under-the-callers-key",
+   "config": {},
+   "steps": [
+    {
+     "event": "SocialFail",
+     "from": "idle",
+     "entity": {
+      "id": "u1|Dash|T1",
+      "op": "peers",
+      "callKey": "Dash|T1",
+      "queue": []
+     },
+     "payload": {
+      "code": "SERVICE_ERROR",
+      "message": "store down"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_FAILED",
+        "payload": {
+         "action": "peers",
+         "code": "SERVICE_ERROR",
+         "error": "store down",
+         "key": "Dash|T1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-re-ask-during-a-run-waits-in-the-rows-queue",
+   "config": {},
+   "steps": [
+    {
+     "event": "KNOWLEDGE_PEERS",
+     "from": "working",
+     "entity": {
+      "id": "u1|Dash|T1",
+      "op": "peers",
+      "callKey": "Dash|T1",
+      "queue": []
+     },
+     "payload": {
+      "nodeKey": "concept:go",
+      "key": "Dash|T1"
+     },
+     "expect": {
+      "state": "working",
+      "emitCounts": {
+       "KNOWLEDGE_FAILED": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-with-an-empty-queue-the-run-ends-quietly",
+   "config": {},
+   "steps": [
+    {
+     "event": "SocialNext",
+     "from": "idle",
+     "entity": {
+      "id": "u1|Dash|T1",
+      "op": "peers",
+      "callKey": "Dash|T1",
+      "queue": []
+     },
+     "payload": {},
+     "expect": {
+      "state": "idle",
+      "emitCounts": {
+       "SocialStart": 0,
+       "KNOWLEDGE_FAILED": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-open-ask-carries-the-rows-id-as-askKey",
+   "config": {},
+   "steps": [
+    {
+     "event": "SocialStart",
+     "from": "working",
+     "entity": {
+      "id": "u1|Dash|T1",
+      "callKey": "Dash|T1",
+      "queue": [],
+      "op": "openConnection",
+      "peerRef": "p",
+      "originKind": "concept",
+      "canonicalId": "go"
+     },
+     "payload": {},
+     "expect": {
+      "state": "working",
+      "emits": [
+       {
+        "event": "SOCIAL_OPEN",
+        "payload": {
+         "askKey": "u1|Dash|T1",
+         "peerRef": "p",
+         "originKind": "concept",
+         "originId": "go"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-view-ask-carries-the-rows-id-as-askKey",
+   "config": {},
+   "steps": [
+    {
+     "event": "SocialStart",
+     "from": "working",
+     "entity": {
+      "id": "u1|Dash|T1",
+      "callKey": "Dash|T1",
+      "queue": [],
+      "op": "connection",
+      "connectionId": "c1"
+     },
+     "payload": {},
+     "expect": {
+      "state": "working",
+      "emits": [
+       {
+        "event": "SOCIAL_VIEW",
+        "payload": {
+         "askKey": "u1|Dash|T1",
+         "connectionId": "c1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-badge-ask-carries-the-rows-id-as-askKey",
+   "config": {},
+   "steps": [
+    {
+     "event": "SocialStart",
+     "from": "working",
+     "entity": {
+      "id": "u1|Dash|T1",
+      "callKey": "Dash|T1",
+      "queue": [],
+      "op": "setActiveBadge",
+      "connectionId": "c1",
+      "badgeId": "b1"
+     },
+     "payload": {},
+     "expect": {
+      "state": "working",
+      "emits": [
+       {
+        "event": "SOCIAL_SET_BADGE",
+        "payload": {
+         "askKey": "u1|Dash|T1",
+         "connectionId": "c1",
+         "badgeId": "b1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-send-ask-carries-the-rows-id-as-askKey",
+   "config": {},
+   "steps": [
+    {
+     "event": "SocialStart",
+     "from": "working",
+     "entity": {
+      "id": "u1|Dash|T1",
+      "callKey": "Dash|T1",
+      "queue": [],
+      "op": "sendMessage",
+      "connectionId": "c1",
+      "content": "hi",
+      "badgeId": ""
+     },
+     "payload": {},
+     "expect": {
+      "state": "working",
+      "emits": [
+       {
+        "event": "SOCIAL_SEND",
+        "payload": {
+         "askKey": "u1|Dash|T1",
+         "connectionId": "c1",
+         "content": "hi"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-touch-ask-carries-the-rows-id-as-askKey",
+   "config": {},
+   "steps": [
+    {
+     "event": "SocialSetReady",
+     "from": "working",
+     "entity": {
+      "id": "u1|Dash|T1",
+      "callKey": "Dash|T1",
+      "queue": [],
+      "op": "touchNode",
+      "nodeKey": "concept:go"
+     },
+     "payload": {},
+     "expect": {
+      "state": "working",
+      "emits": [
+       {
+        "event": "SOCIAL_TOUCH",
+        "payload": {
+         "askKey": "u1|Dash|T1",
+         "nodeKey": "concept:go"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-opened-answer-with-the-rows-key-steps-the-row",
+   "config": {},
+   "steps": [
+    {
+     "event": "SocialOpened",
+     "from": "working",
+     "entity": {
+      "id": "u1|Dash|T1",
+      "callKey": "Dash|T1",
+      "queue": [],
+      "op": "openConnection"
+     },
+     "payload": {
+      "askKey": "u1|Dash|T1",
+      "connectionId": "c1"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_OPEN_CONNECTION_RESULT",
+        "payload": {
+         "connectionId": "c1",
+         "key": "Dash|T1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-badge-set-answer-with-the-rows-key-steps-the-row",
+   "config": {},
+   "steps": [
+    {
+     "event": "SocialBadgeSet",
+     "from": "working",
+     "entity": {
+      "id": "u1|Dash|T1",
+      "callKey": "Dash|T1",
+      "queue": [],
+      "op": "setActiveBadge"
+     },
+     "payload": {
+      "askKey": "u1|Dash|T1",
+      "connectionId": "c1"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_SET_ACTIVE_BADGE_RESULT",
+        "payload": {
+         "saved": true,
+         "key": "Dash|T1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-sent-answer-with-the-rows-key-steps-the-row",
+   "config": {},
+   "steps": [
+    {
+     "event": "SocialSent",
+     "from": "working",
+     "entity": {
+      "id": "u1|Dash|T1",
+      "callKey": "Dash|T1",
+      "queue": [],
+      "op": "sendMessage"
+     },
+     "payload": {
+      "askKey": "u1|Dash|T1",
+      "messageId": "m1"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_SEND_MESSAGE_RESULT",
+        "payload": {
+         "messageId": "m1",
+         "key": "Dash|T1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-rejected-connection-with-the-rows-key-fails-the-row",
+   "config": {},
+   "steps": [
+    {
+     "event": "SocialConnectionRejected",
+     "from": "working",
+     "entity": {
+      "id": "u1|Dash|T1",
+      "callKey": "Dash|T1",
+      "queue": [],
+      "op": "connection"
+     },
+     "payload": {
+      "askKey": "u1|Dash|T1",
+      "reason": "not-found"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "SocialFail",
+        "payload": {
+         "code": "SERVICE_ERROR",
+         "message": "Connection not found"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-std-failure-with-the-rows-key-fails-the-row",
+   "config": {},
+   "steps": [
+    {
+     "event": "SocialStdFailed",
+     "from": "working",
+     "entity": {
+      "id": "u1|Dash|T1",
+      "callKey": "Dash|T1",
+      "queue": [],
+      "op": "peers"
+     },
+     "payload": {
+      "askKey": "u1|Dash|T1",
+      "error": "down"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "SocialFail",
+        "payload": {
+         "code": "SERVICE_ERROR",
+         "message": "down"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-rejected-touch-with-the-rows-key-fails-the-row",
+   "config": {},
+   "steps": [
+    {
+     "event": "SocialRejected",
+     "from": "working",
+     "entity": {
+      "id": "u1|Dash|T1",
+      "callKey": "Dash|T1",
+      "queue": [],
+      "op": "touchNode"
+     },
+     "payload": {
+      "askKey": "u1|Dash|T1",
+      "reason": "bad-node-key"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "SocialFail",
+        "payload": {
+         "code": "VALIDATION_ERROR",
+         "message": "nodeKey: nodeKey must be concept:<id> or path:<id>"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-send-with-a-badge-still-carries-the-badge",
+   "config": {},
+   "steps": [
+    {
+     "event": "SocialStart",
+     "from": "working",
+     "entity": {
+      "id": "u1|Dash|T1",
+      "callKey": "Dash|T1",
+      "queue": [],
+      "op": "sendMessage",
+      "connectionId": "c1",
+      "content": "hi",
+      "badgeId": "b1"
+     },
+     "payload": {},
+     "expect": {
+      "state": "working",
+      "emits": [
+       {
+        "event": "SOCIAL_SEND",
+        "payload": {
+         "askKey": "u1|Dash|T1",
+         "connectionId": "c1",
+         "content": "hi",
+         "badgeId": "b1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-peers-answer-with-the-rows-key-steps-the-row",
+   "config": {},
+   "steps": [
+    {
+     "event": "SocialPeersListed",
+     "from": "working",
+     "entity": {
+      "id": "u1|Dash|T1",
+      "callKey": "Dash|T1",
+      "queue": [],
+      "op": "peers"
+     },
+     "payload": {
+      "askKey": "u1|Dash|T1",
+      "peers": []
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_PEERS_RESULT",
+        "payload": {
+         "peers": [],
+         "key": "Dash|T1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-viewed-answer-with-the-rows-key-steps-the-row",
+   "config": {},
+   "steps": [
+    {
+     "event": "SocialViewed",
+     "from": "working",
+     "entity": {
+      "id": "u1|Dash|T1",
+      "callKey": "Dash|T1",
+      "queue": [],
+      "op": "connection"
+     },
+     "payload": {
+      "askKey": "u1|Dash|T1",
+      "connectionId": "c1",
+      "status": "active",
+      "peerHandle": "h",
+      "originKind": "concept",
+      "originLabel": "Go",
+      "badges": [],
+      "messages": []
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_CONNECTION_RESULT",
+        "payload": {
+         "status": "active",
+         "peerHandle": "h",
+         "originKind": "concept",
+         "originLabel": "Go",
+         "badges": [],
+         "messages": [],
+         "key": "Dash|T1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-named-open-ask-carries-the-pair-and-the-rows-id",
+   "config": {},
+   "steps": [
+    {
+     "event": "SocialStart",
+     "from": "working",
+     "entity": {
+      "id": "u1|Mentor|e1",
+      "callKey": "Mentor|e1",
+      "queue": [],
+      "op": "openNamedConnection",
+      "peerId": "u2",
+      "memberName": "Haytham",
+      "peerName": "Osama",
+      "topic": "Stage 2",
+      "originKind": "enrollment",
+      "canonicalId": "e1"
+     },
+     "payload": {},
+     "expect": {
+      "state": "working",
+      "emits": [
+       {
+        "event": "SOCIAL_OPEN_NAMED",
+        "payload": {
+         "askKey": "u1|Mentor|e1",
+         "peerId": "u2",
+         "memberName": "Haytham",
+         "peerName": "Osama",
+         "topic": "Stage 2",
+         "originKind": "enrollment",
+         "originId": "e1"
+        }
+       }
+      ],
+      "emitCounts": {
+       "SOCIAL_OPEN": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-anonymous-open-ask-never-sends-a-named-open",
+   "config": {},
+   "steps": [
+    {
+     "event": "SocialStart",
+     "from": "working",
+     "entity": {
+      "id": "u1|Dash|T1",
+      "callKey": "Dash|T1",
+      "queue": [],
+      "op": "openConnection",
+      "peerRef": "p",
+      "originKind": "concept",
+      "canonicalId": "go"
+     },
+     "payload": {},
+     "expect": {
+      "state": "working",
+      "emitCounts": {
+       "SOCIAL_OPEN_NAMED": 0,
+       "SOCIAL_OPEN": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-named-open-during-a-run-waits-in-the-rows-queue",
+   "config": {},
+   "steps": [
+    {
+     "event": "KNOWLEDGE_OPEN_NAMED_CONNECTION",
+     "from": "working",
+     "entity": {
+      "id": "u1|Mentor|e1",
+      "op": "peers",
+      "callKey": "Dash|T1",
+      "queue": []
+     },
+     "payload": {
+      "peerId": "u2",
+      "memberName": "Haytham",
+      "peerName": "Osama",
+      "topic": "Stage 2",
+      "originKind": "enrollment",
+      "originId": "e1",
+      "key": "Mentor|e1"
+     },
+     "expect": {
+      "state": "working",
+      "emitCounts": {
+       "SOCIAL_OPEN_NAMED": 0,
+       "KNOWLEDGE_FAILED": 0
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

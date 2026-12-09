@@ -1,0 +1,240 @@
+app knowledge-paths-front [
+  version: "1.0.0",
+  description: "knowledge-paths-front — the per-visitor front of knowledge-paths: it takes the path requests one at a time, forwards each to the workers and answers under the key the request came with.",
+]
+type KnowledgeConceptView = { id : string!, name : string!, description : string!, layer : number!, isSeed : boolean!, sequence : number!, prerequisites : [string]!, parents : [string]!, masteryLevel : number!, hasLesson : boolean!, canonicalKey : string!, routeKey : string!, activationResponse : string }
+type KnowledgeLayerView = { layerNumber : number!, goal : string!, review : string!, concepts : [KnowledgeConceptView]! }
+type PathClusterView = { id : string!, name : string!, size : number! }
+type PathListItem = { id : string!, title : string!, description : string!, conceptCount : number!, levelCount : number!, learnedCount : number!, seedConcept : string!, clusterId : string!, createdAt : number!, updatedAt : number!, icon : string, iconTone : string }
+type PathSimilarityEdge = { source : string!, target : string!, weight : number! }
+type PathSharedEdge = { source : string!, target : string!, weight : number!, shared : [string]!, linked : boolean! }
+type FrontAsk_KNOWLEDGE_CONCEPTS_BY_LAYER = { event : "KNOWLEDGE_CONCEPTS_BY_LAYER"!, key : CallKey!, req : FrontReq_KNOWLEDGE_CONCEPTS_BY_LAYER!, page : string? }
+type FrontAsk_KNOWLEDGE_LIST_PATHS = { event : "KNOWLEDGE_LIST_PATHS"!, key : CallKey!, req : FrontReq_KNOWLEDGE_LIST_PATHS!, page : string? }
+type FrontAsk_KNOWLEDGE_DELETE_PATH = { event : "KNOWLEDGE_DELETE_PATH"!, key : CallKey!, req : FrontReq_KNOWLEDGE_DELETE_PATH!, page : string? }
+type PathsFrontAsk = FrontAsk_KNOWLEDGE_CONCEPTS_BY_LAYER | FrontAsk_KNOWLEDGE_LIST_PATHS | FrontAsk_KNOWLEDGE_DELETE_PATH
+type FrontReq_KNOWLEDGE_CONCEPTS_BY_LAYER = { graphId : string! }
+type FrontReq_KNOWLEDGE_LIST_PATHS = { search : string?, sort : string?, clusterId : string?, page : number?, limit : number? }
+type FrontReq_KNOWLEDGE_DELETE_PATH = { graphId : string! }
+orbital KnowledgePathsFrontOrbital {
+  entity PathsFrontRun [runtime] {
+    id : string!
+    key : CallKey
+    cancelled : boolean = false
+    event : string = ""
+    backlog : [PathsFrontAsk] = []
+    currentPage : string = ""
+  }
+
+  trait PathsFront -> PathsFrontRun [client] {
+    @description "Takes the atom's requests one at a time and answers each with the key it came with: a request that arrives while another runs waits its turn, and the answer, the failure and the progress of the running one are sent out under its key so a caller hears only its own."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      FrontRoute -> idle
+        (set @entity.currentPage ?page)
+      KNOWLEDGE_CANCEL -> idle
+      KNOWLEDGE_CONCEPTS_BY_LAYER -> idle when (= ?graphId null)
+        (emit KNOWLEDGE_FAILED { action: "conceptsByLayer", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_CONCEPTS_BY_LAYER -> busy when (not (= ?graphId null))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "conceptsByLayer")
+        (emit FWD_KNOWLEDGE_CONCEPTS_BY_LAYER { graphId: ?graphId })
+      KNOWLEDGE_LIST_PATHS -> busy
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "listPaths")
+        (emit FWD_KNOWLEDGE_LIST_PATHS { search: ?search, sort: ?sort, clusterId: ?clusterId, page: ?page, limit: ?limit })
+      KNOWLEDGE_PATH_MAP -> busy
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "pathMap")
+        (emit FWD_KNOWLEDGE_PATH_MAP {})
+      KNOWLEDGE_DELETE_PATH -> idle when (= ?graphId null)
+        (emit KNOWLEDGE_FAILED { action: "deletePath", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_DELETE_PATH -> busy when (not (= ?graphId null))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "deletePath")
+        (emit FWD_KNOWLEDGE_DELETE_PATH { graphId: ?graphId })
+      FrontNext -> idle when (= (array/len @entity.backlog) 0)
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_CONCEPTS_BY_LAYER") (!= (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_CONCEPTS_BY_LAYER) null))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_CONCEPTS_BY_LAYER)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "conceptsByLayer")
+            (emit FWD_KNOWLEDGE_CONCEPTS_BY_LAYER { graphId: (object/get (object/get @ask req) graphId) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_LIST_PATHS") (!= (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_LIST_PATHS) null))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_LIST_PATHS)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "listPaths")
+            (emit FWD_KNOWLEDGE_LIST_PATHS { search: (object/get (object/get @ask req) search null), sort: (object/get (object/get @ask req) sort null), clusterId: (object/get (object/get @ask req) clusterId null), page: (object/get (object/get @ask req) page null), limit: (object/get (object/get @ask req) limit null) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_PATH_MAP"))
+        (set @entity.key (object/get (array/first @entity.backlog) key))
+        (set @entity.cancelled false)
+        (set @entity.event "pathMap")
+        (emit FWD_KNOWLEDGE_PATH_MAP {})
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_DELETE_PATH") (!= (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_DELETE_PATH) null))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_DELETE_PATH)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "deletePath")
+            (emit FWD_KNOWLEDGE_DELETE_PATH { graphId: (object/get (object/get @ask req) graphId) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+    }
+
+    state busy for 1500s {
+      INIT -> busy
+      FrontRoute -> busy
+        (set @entity.currentPage ?page)
+        (emit FrontDrop { left: (array/len @entity.backlog) })
+      FrontDrop -> busy when (array/some @entity.backlog (fn a (let ((p (object/get @a page null))) (and (!= @p null) (!= @p @entity.currentPage)))))
+        (let ((at (array/findIndex @entity.backlog (fn a (let ((p (object/get @a page null))) (and (!= @p null) (!= @p @entity.currentPage)))))))
+          (do (emit KNOWLEDGE_CANCELLED { key: (object/get (default (array/nth @entity.backlog @at) { event: "KNOWLEDGE_PATH_MAP", key: "", req: {} }) key "") })
+            (set @entity.backlog (array/concat (array/take @entity.backlog @at) (array/drop @entity.backlog (+ @at 1))))
+            (emit FrontDrop { left: (array/len @entity.backlog) })))
+      FrontDrop -> busy when (not (array/some @entity.backlog (fn a (let ((p (object/get @a page null))) (and (!= @p null) (!= @p @entity.currentPage))))))
+      KNOWLEDGE_CONCEPTS_BY_LAYER -> busy when (= ?graphId null)
+        (emit KNOWLEDGE_FAILED { action: "conceptsByLayer", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_CONCEPTS_BY_LAYER -> busy when (not (= ?graphId null))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_CONCEPTS_BY_LAYER", key: ?key, req: { graphId: ?graphId }, page: (if (= ?pageBound true) @entity.currentPage null) }))
+      KNOWLEDGE_LIST_PATHS -> busy
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_LIST_PATHS", key: ?key, req: { search: ?search, sort: ?sort, clusterId: ?clusterId, page: ?page, limit: ?limit }, page: (if (= ?pageBound true) @entity.currentPage null) }))
+      KNOWLEDGE_PATH_MAP -> busy
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_PATH_MAP", key: ?key, req: {}, page: (if (= ?pageBound true) @entity.currentPage null) }))
+      KNOWLEDGE_DELETE_PATH -> busy when (= ?graphId null)
+        (emit KNOWLEDGE_FAILED { action: "deletePath", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_DELETE_PATH -> busy when (not (= ?graphId null))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_DELETE_PATH", key: ?key, req: { graphId: ?graphId } }))
+      Done_KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT { graphId: ?graphId, title: ?title, goal: ?goal, seedConcept: ?seedConcept, layers: ?layers, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      ;; no key means no ask in flight, so there is no caller to answer and the queue moves on
+      Done_KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Done_KNOWLEDGE_LIST_PATHS_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_LIST_PATHS_RESULT { items: ?items, total: ?total, page: ?page, totalPages: ?totalPages, clusters: ?clusters, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_LIST_PATHS_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_LIST_PATHS_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Done_KNOWLEDGE_PATH_MAP_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_PATH_MAP_RESULT { paths: ?paths, similarity: ?similarity, sharedConcepts: ?sharedConcepts, clusters: ?clusters, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_PATH_MAP_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_PATH_MAP_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Done_KNOWLEDGE_DELETE_PATH_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_DELETE_PATH_RESULT { deleted: ?deleted, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_DELETE_PATH_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_DELETE_PATH_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Fail_Paths -> busy when (!= ?action @entity.event)
+      Fail_Paths -> idle when (and (and (= ?action @entity.event) (not @entity.cancelled)) (!= @entity.key null))
+        (emit KNOWLEDGE_FAILED { action: ?action, error: ?error, code: ?code, key: @entity.key })
+        (emit FrontNext)
+      Fail_Paths -> idle when (and (and (= ?action @entity.event) @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Fail_Paths -> idle when (= @entity.key null)
+        (emit FrontNext)
+      KNOWLEDGE_CANCEL -> busy when (= ?key @entity.key)
+        (set @entity.cancelled true)
+      KNOWLEDGE_CANCEL -> busy when (and (!= ?key @entity.key) (array/some @entity.backlog (fn a (= (object/get @a key "") ?key))))
+        (set @entity.backlog (array/filter @entity.backlog (fn a (!= (object/get @a key "") ?key))))
+        (emit KNOWLEDGE_CANCELLED { key: ?key })
+      KNOWLEDGE_CANCEL -> busy when (and (!= ?key @entity.key) (not (array/some @entity.backlog (fn a (= (object/get @a key "") ?key)))))
+      TIMEOUT -> idle when (!= @entity.key null)
+        (emit KNOWLEDGE_FAILED { action: @entity.event, code: "SERVICE_ERROR", error: "The request was not answered in time", key: @entity.key })
+        (emit FrontNext)
+      TIMEOUT -> idle when (= @entity.key null)
+        (emit FrontNext)
+    }
+
+    emits {
+      KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT -> external { graphId : string!, title : string!, goal : string!, seedConcept : string!, layers : [KnowledgeLayerView]!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_LIST_PATHS_RESULT -> external { items : [PathListItem]!, total : number!, page : number!, totalPages : number!, clusters : [PathClusterView]!, key : CallKey, search : string, sort : string, clusterId : string }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_PATH_MAP_RESULT -> external { paths : [PathListItem]!, similarity : [PathSimilarityEdge]!, sharedConcepts : [PathSharedEdge]!, clusters : [PathClusterView]!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_DELETE_PATH_RESULT -> external { deleted : boolean!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_FAILED -> external { action : string!, error : string!, code : string!, key : CallKey }
+        @description "The request failed: the action, a code (VALIDATION_ERROR, AUTH_ERROR, SERVICE_ERROR), the reason and the key the request came with."
+        @tier "primary"
+      FWD_KNOWLEDGE_CONCEPTS_BY_LAYER -> external { graphId : string! }
+      FWD_KNOWLEDGE_LIST_PATHS -> external { search : string?, sort : string?, clusterId : string?, page : number?, limit : number? }
+      FWD_KNOWLEDGE_PATH_MAP -> external { }
+      FWD_KNOWLEDGE_DELETE_PATH -> external { graphId : string! }
+      KNOWLEDGE_CANCELLED -> external { key : CallKey! }
+        @description "A request was cancelled before its answer was sent: the key it came with. The model step already running is not stopped; its answer is dropped."
+        @tier "secondary"
+      FrontNext
+      FrontDrop { left : number! }
+    }
+
+    listens {
+      FrontRoute { page : string! }
+        @description "A route mount named the page it opened (the $MOUNT payload): waiting page-bound asks of another page are cancelled."
+        @tier "internal"
+      $MOUNT -> FrontRoute
+      *.KNOWLEDGE_CANCEL -> KNOWLEDGE_CANCEL
+      KNOWLEDGE_CANCEL -> input { key : CallKey! }
+        @description "Cancel the request that came with this key: if it waits it is removed, if it runs its answer is dropped."
+        @tier "secondary"
+      *.KNOWLEDGE_CONCEPTS_BY_LAYER -> KNOWLEDGE_CONCEPTS_BY_LAYER
+      KNOWLEDGE_CONCEPTS_BY_LAYER -> input { graphId : string!, key : CallKey!, pageBound : boolean? }
+        @description "Read a path's levels and the concepts in them."
+        @synonyms "concepts by layer, path levels, list concepts"
+        @tier "domain"
+      *.KNOWLEDGE_LIST_PATHS -> KNOWLEDGE_LIST_PATHS
+      KNOWLEDGE_LIST_PATHS -> input { search : string?, sort : string?, clusterId : string?, page : number?, limit : number?, key : CallKey!, pageBound : boolean? }
+        @description "List the learner's paths, optionally searched by meaning, sorted and paged."
+        @synonyms "my paths, learning paths, list paths"
+        @tier "domain"
+      *.KNOWLEDGE_PATH_MAP -> KNOWLEDGE_PATH_MAP
+      KNOWLEDGE_PATH_MAP -> input { key : CallKey!, pageBound : boolean? }
+        @description "Map how the learner's paths relate."
+        @synonyms "knowledge map, path map"
+        @tier "domain"
+      *.KNOWLEDGE_DELETE_PATH -> KNOWLEDGE_DELETE_PATH
+      KNOWLEDGE_DELETE_PATH -> input { graphId : string!, key : CallKey! }
+        @description "Delete a path and everything kept on it."
+        @synonyms "delete path, remove path"
+        @tier "domain"
+      *.KNOWLEDGE_CONCEPTS_BY_LAYER_ANSWERED -> Done_KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT
+      Done_KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT { graphId : string!, title : string!, goal : string!, seedConcept : string!, layers : [KnowledgeLayerView]! }
+      *.KNOWLEDGE_LIST_PATHS_ANSWERED -> Done_KNOWLEDGE_LIST_PATHS_RESULT
+      Done_KNOWLEDGE_LIST_PATHS_RESULT { items : [PathListItem]!, total : number!, page : number!, totalPages : number!, clusters : [PathClusterView]! }
+      *.KNOWLEDGE_PATH_MAP_ANSWERED -> Done_KNOWLEDGE_PATH_MAP_RESULT
+      Done_KNOWLEDGE_PATH_MAP_RESULT { paths : [PathListItem]!, similarity : [PathSimilarityEdge]!, sharedConcepts : [PathSharedEdge]!, clusters : [PathClusterView]! }
+      *.KNOWLEDGE_DELETE_PATH_ANSWERED -> Done_KNOWLEDGE_DELETE_PATH_RESULT
+      Done_KNOWLEDGE_DELETE_PATH_RESULT { deleted : boolean! }
+      *.KNOWLEDGE_ASK_FAILED -> Fail_Paths
+      Fail_Paths { action : string!, error : string!, code : string! }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+ "atom": "kflow/atoms/kflow-site-chrome.lolo",
+ "trait": "KflowSiteSignedIn",
+ "note": "The KFlow family's public pages (KFlow's landing, Nata's home) send a viewer who is already signed in to the signed-in home instead of showing the landing with a Sign in button.",
+ "cases": [
+  {
+   "id": "a-signed-in-viewer-is-sent-to-the-signed-in-home",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    { "event": "INIT", "from": "idle", "payload": {}, "identity": { "id": "u1", "name": "u1", "email": "u1@x.io", "role": "learner" }, "session": "s1",
+      "expect": { "fired": true, "state": "idle", "effects": [ { "type": "navigate" } ] } }
+   ]
+  },
+  {
+   "id": "control-an-anonymous-visitor-stays-on-the-landing",
+   "config": {},
+   "defaults": [],
+   "steps": [
+    { "event": "INIT", "from": "idle", "payload": {}, "expect": { "fired": true, "state": "idle", "effects": [] } }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,493 @@
+{
+  "atom": "knowledge/atoms/knowledge-courses.lolo",
+  "trait": "CourseManager",
+  "note": "knowledge-courses CourseManager takes each ask on a row keyed by the viewer and the call key, remembers the key on the row and answers or fails under it; an ask that arrives during a run waits in that row's queue.",
+  "cases": [
+    {
+      "id": "a-list-answer-goes-out-under-the-callers-key",
+      "steps": [
+        {
+          "event": "CourseDone",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "op": "listCourses",
+            "callKey": "k1",
+            "courseViews": [
+              {
+                "id": "course-a",
+                "graphId": "g1",
+                "title": "A"
+              }
+            ]
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "KNOWLEDGE_LIST_COURSES_RESULT",
+                "payload": {
+                  "key": "k1",
+                  "courses": [
+                    {
+                      "id": "course-a",
+                      "graphId": "g1",
+                      "title": "A"
+                    }
+                  ]
+                }
+              },
+              {
+                "event": "CourseNext"
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-delete-answer-goes-out-under-the-callers-key",
+      "steps": [
+        {
+          "event": "CourseDone",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "op": "deleteCourse",
+            "callKey": "k2"
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "KNOWLEDGE_DELETE_COURSE_RESULT",
+                "payload": {
+                  "key": "k2",
+                  "deleted": true
+                }
+              },
+              {
+                "event": "CourseNext"
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-failure-goes-out-under-the-callers-key",
+      "steps": [
+        {
+          "event": "CourseFail",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "op": "courseDetail",
+            "callKey": "k3"
+          },
+          "payload": {
+            "code": "SERVICE_ERROR",
+            "message": "Course x not found in path g1"
+          },
+          "expect": {
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "KNOWLEDGE_FAILED",
+                "payload": {
+                  "action": "courseDetail",
+                  "code": "SERVICE_ERROR",
+                  "error": "Course x not found in path g1",
+                  "key": "k3"
+                }
+              },
+              {
+                "event": "CourseNext"
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-re-ask-during-a-run-waits-in-the-queue",
+      "steps": [
+        {
+          "event": "KNOWLEDGE_COURSE_DETAIL",
+          "from": "checking",
+          "entity": {
+            "id": "r",
+            "op": "listCourses",
+            "callKey": "k1"
+          },
+          "payload": {
+            "graphId": "g1",
+            "courseId": "course-a",
+            "key": "k1"
+          },
+          "expect": {
+            "state": "checking",
+            "exactEmits": []
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "control-an-empty-queue-after-an-answer-ends-at-rest",
+      "steps": [
+        {
+          "event": "CourseNext",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "callKey": "k1",
+            "queue": []
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "exactEmits": []
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-learners-course-list-asks-only-for-their-own-courses",
+      "note": "CourseManager runs as a program-session step, where a fetch is not scoped by @read (EXEC-FIELD-3), so the list states the owner scope itself (G-CROSS-1033).",
+      "steps": [
+        {
+          "from": "checking",
+          "entity": {
+            "id": "r",
+            "graphId": ""
+          },
+          "identity": {
+            "id": "learner-a",
+            "role": "learner"
+          },
+          "event": "CourseStart",
+          "payload": {},
+          "expect": {
+            "state": "checking",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "KnowledgeCourse",
+                "arg1": {
+                  "filter": [
+                    "or",
+                    [
+                      "=",
+                      [
+                        "object/get",
+                        "@entity",
+                        "ownerId"
+                      ],
+                      "@user.id"
+                    ],
+                    [
+                      "=",
+                      "@user.role",
+                      "admin"
+                    ]
+                  ],
+                  "orderBy": "updatedAt:desc",
+                  "limit": 1000,
+                  "emit": {
+                    "success": "CourseRowsLoaded",
+                    "failure": "CourseStoreFailed"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-paths-course-list-first-checks-the-path-is-the-callers",
+      "steps": [
+        {
+          "from": "checking",
+          "entity": {
+            "id": "r",
+            "graphId": "g1"
+          },
+          "identity": {
+            "id": "learner-a",
+            "role": "learner"
+          },
+          "event": "CourseStart",
+          "payload": {},
+          "expect": {
+            "state": "checking",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "KnowledgePath",
+                "arg1": {
+                  "filter": [
+                    "and",
+                    [
+                      "=",
+                      [
+                        "object/get",
+                        "@entity",
+                        "id"
+                      ],
+                      "@entity.graphId"
+                    ],
+                    [
+                      "=",
+                      [
+                        "object/get",
+                        "@entity",
+                        "ownerId"
+                      ],
+                      "@user.id"
+                    ]
+                  ],
+                  "limit": 1,
+                  "emit": {
+                    "success": "CourseOwnerChecked",
+                    "failure": "CourseStoreFailed"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-course-package-carries-each-concepts-source-ref",
+      "config": {},
+      "steps": [
+        {
+          "event": "CourseBuild",
+          "from": "checking",
+          "entity": {
+            "id": "k",
+            "op": "coursePackage",
+            "graphId": "g1",
+            "courseId": "course-A",
+            "missing": "",
+            "course": {
+              "id": "course-A",
+              "graphId": "g1",
+              "title": "A",
+              "description": "D",
+              "modules": [
+                {
+                  "title": "M",
+                  "conceptRefs": [
+                    {
+                      "nodeId": "c1",
+                      "sourceGraphId": "g1"
+                    }
+                  ]
+                }
+              ],
+              "publishStatus": "published"
+            },
+            "rows": [
+              {
+                "id": "g1:c1",
+                "graphId": "g1",
+                "nodeId": "c1",
+                "nodeType": "Concept",
+                "name": "Head 1",
+                "layer": 0,
+                "sequence": 0,
+                "depth": 0,
+                "dependencyIds": [],
+                "dependencyClosure": [],
+                "properties": {
+                  "id": "c1",
+                  "description": "",
+                  "sourceRef": "commons:7"
+                },
+                "embeddedText": "",
+                "createdAt": "",
+                "updatedAt": ""
+              },
+              {
+                "id": "g1:lesson-c1",
+                "graphId": "g1",
+                "nodeId": "lesson-c1",
+                "nodeType": "Lesson",
+                "name": "",
+                "layer": 0,
+                "sequence": 0,
+                "depth": 0,
+                "dependencyIds": [],
+                "dependencyClosure": [],
+                "properties": {
+                  "id": "lesson-c1",
+                  "content": "Draw it."
+                },
+                "embeddedText": "",
+                "createdAt": "",
+                "updatedAt": ""
+              }
+            ],
+            "edges": [
+              {
+                "id": "e1",
+                "graphId": "g1",
+                "relId": "r",
+                "source": "c1",
+                "target": "lesson-c1",
+                "edgeType": "hasLesson",
+                "direction": "out",
+                "strength": 1,
+                "createdAt": ""
+              }
+            ]
+          },
+          "payload": {},
+          "expect": {
+            "entity": {
+              "pack": {
+                "title": "A",
+                "description": "D",
+                "modules": [
+                  {
+                    "title": "M",
+                    "concepts": [
+                      {
+                        "name": "Head 1",
+                        "description": "",
+                        "lesson": "Draw it.",
+                        "layer": 0,
+                        "sourceRef": "commons:7"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-concept-with-no-source-ref-packs-it-empty",
+      "config": {},
+      "steps": [
+        {
+          "event": "CourseBuild",
+          "from": "checking",
+          "entity": {
+            "id": "k",
+            "op": "coursePackage",
+            "graphId": "g1",
+            "courseId": "course-A",
+            "missing": "",
+            "course": {
+              "id": "course-A",
+              "graphId": "g1",
+              "title": "A",
+              "description": "D",
+              "modules": [
+                {
+                  "title": "M",
+                  "conceptRefs": [
+                    {
+                      "nodeId": "c1",
+                      "sourceGraphId": "g1"
+                    }
+                  ]
+                }
+              ],
+              "publishStatus": "published"
+            },
+            "rows": [
+              {
+                "id": "g1:c1",
+                "graphId": "g1",
+                "nodeId": "c1",
+                "nodeType": "Concept",
+                "name": "Head 1",
+                "layer": 0,
+                "sequence": 0,
+                "depth": 0,
+                "dependencyIds": [],
+                "dependencyClosure": [],
+                "properties": {
+                  "id": "c1",
+                  "description": ""
+                },
+                "embeddedText": "",
+                "createdAt": "",
+                "updatedAt": ""
+              },
+              {
+                "id": "g1:lesson-c1",
+                "graphId": "g1",
+                "nodeId": "lesson-c1",
+                "nodeType": "Lesson",
+                "name": "",
+                "layer": 0,
+                "sequence": 0,
+                "depth": 0,
+                "dependencyIds": [],
+                "dependencyClosure": [],
+                "properties": {
+                  "id": "lesson-c1",
+                  "content": "Draw it."
+                },
+                "embeddedText": "",
+                "createdAt": "",
+                "updatedAt": ""
+              }
+            ],
+            "edges": [
+              {
+                "id": "e1",
+                "graphId": "g1",
+                "relId": "r",
+                "source": "c1",
+                "target": "lesson-c1",
+                "edgeType": "hasLesson",
+                "direction": "out",
+                "strength": 1,
+                "createdAt": ""
+              }
+            ]
+          },
+          "payload": {},
+          "expect": {
+            "entity": {
+              "pack": {
+                "title": "A",
+                "description": "D",
+                "modules": [
+                  {
+                    "title": "M",
+                    "concepts": [
+                      {
+                        "name": "Head 1",
+                        "description": "",
+                        "lesson": "Draw it.",
+                        "layer": 0,
+                        "sourceRef": ""
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

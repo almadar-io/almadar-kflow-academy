@@ -1,0 +1,402 @@
+app std-bio-cell [
+  version: "2.0.0",
+  description: "Eukaryotic cell-structure lab — a config-declared organelle roster the learner tours with Prev/Next; the selected organelle highlights and its function is narrated, and a progress readout tracks the tour. A plantMode knob adds chloroplast, cell wall, and central vacuole. The Step/Run-Pause/Reset transport and the step clock come from the std-learn-transport atom (BioCellTransport); the tour-advance logic lives in the sibling BioCellSim trait, which transitions directly on the transport's LEARN_STEP (advances to the next organelle — the same computation the tick used to run, and the same as Next), LEARN_RESET (reseeds the tour to the first organelle, clearing visited history and tour-complete), and LEARN_UPDATED (full-shell repaint) broadcasts — delivered by the same bare-event cascade the lab routers use — and owns the full-shell scene render (the transport strip is embedded via @trait.BioCellTransport — one render authority per shared entity); Prev and Next remain as their own domain buttons for manual bidirectional stepping. The tour cycles indefinitely, wrapping past the last organelle back to the first — done stays false always, there is no rest/completion condition to detect; tourComplete is a separate domain flag marking when every organelle has been visited at least once, but stepping continues past that point. Standalone by default; behind a lab router set matchMode and it renders only when MODE_SELECTED matches."
+]
+orbital BioCellEngineOrbital {
+  type CellOrganelle = {
+    id : string!
+    x : number!
+    y : number!
+    radius : number!
+    color : string
+    label : string
+    kind : "cell" | "organelle" | "molecule" | "organism"
+    role : string
+  }
+
+  type BioNodeCellStructure = {
+    id : string
+    x : number!
+    y : number!
+    radius : number
+    color : string
+    label : string
+    kind : "cell" | "organelle" | "molecule" | "organism"
+    state : "default" | "highlight" | "muted"
+  }
+
+  type BioEdgeCellStructure = {
+    from : string!
+    to : string!
+    color : string
+    label : string
+  }
+
+  type BioCompartmentCellStructure = {
+    x : number!
+    y : number!
+    width : number!
+    height : number!
+    label : string
+    color : string
+    lineWidth : number
+  }
+
+  entity BioCellState [runtime, shared] {
+    id : string!
+    active : boolean = false
+    title : string
+    running : boolean = false
+    steps : int = 0
+    elapsedMs : number = 0
+    done : boolean = false
+    organelles : [CellOrganelle] = []
+    edges : [BioEdgeCellStructure]
+    selectedIndex : number = 0
+    selectedId : string = ""
+    visitedIds : [string] = []
+    tourComplete : boolean = false
+    narration : string = ""
+  }
+
+  uses LearnTransport from "std/behaviors/std-learn-transport"
+
+  trait BioCellTransport = LearnTransport.traits.LearnTransportSim -> BioCellState {
+    config {
+      summary: "A cell's organelles and what each one does."
+      title: "Cell Structure Explorer"
+      stepIntervalMs: 600
+    }
+    listens {
+      BioCellSim.TOGGLE_RUN -> TOGGLE_RUN
+      BioCellSim.STEP -> STEP
+      BioCellSim.RESET -> RESET
+      SPEED_SET {
+        speed : number
+      }
+      MODE_SELECTED {
+        mode : string
+      }
+    }
+  }
+
+  trait BioCellSim -> @rebindable BioCellState [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle when (== @config.matchMode "")
+        (set @entity.done false)
+        (set @entity.organelles (if @config.plantMode (array/concat @config.plantOrganelles @config.coreOrganelles) @config.coreOrganelles))
+        (set @entity.edges (if @config.plantMode (array/concat @config.plantEdges @config.coreEdges) @config.coreEdges))
+        (set @entity.selectedIndex 0)
+        (set @entity.selectedId (object/get (default (array/nth @entity.organelles 0) { id: "", x: 0, y: 0, radius: 0 }) id))
+        (set @entity.visitedIds [(object/get (default (array/nth @entity.organelles 0) { id: "", x: 0, y: 0, radius: 0 }) id)])
+        (set @entity.tourComplete false)
+        (set @entity.narration (str/concat (default (object/get (default (array/nth @entity.organelles 0) { id: "", x: 0, y: 0, radius: 0 }) label) "") " — " (default (object/get (default (array/nth @entity.organelles 0) { id: "", x: 0, y: 0, radius: 0 }) role) "")))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.BioCellTransport,
+                { type: stack, direction: horizontal, gap: sm, children: [
+                    { type: button, action: PREV, label: "Prev", variant: secondary },
+                    { type: button, action: NEXT, label: "Next", variant: primary }
+                  ] },
+                { type: biology-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor,
+                  nodes: (array/map (array/filter @entity.organelles (fn n (!= (object/get @n id) "membrane"))) (fn n { id: (object/get @n id), x: (object/get @n x), y: (object/get @n y), radius: (if (== (object/get @n id) @entity.selectedId) (* (object/get @n radius) 1.4) (object/get @n radius)), color: (object/get @n color), label: (object/get @n label), kind: (object/get @n kind), state: (if (== (object/get @n id) @entity.selectedId) "highlight" "default") })),
+                  edges: @entity.edges,
+                  compartments: (array/map (array/filter @entity.organelles (fn n (== (object/get @n id) "membrane"))) (fn n { x: (object/get @n x), y: (object/get @n y), width: (* (object/get @n radius) 2), height: (* (object/get @n radius) 2), label: (object/get @n label), color: (object/get @n color), stroke: (if (== @entity.selectedId "membrane") "bold" "normal") }))
+                },
+                { type: typography, variant: body, content: @entity.narration },
+                { type: typography, variant: caption, content: (str/concat "Explored " (str/concat "" (array/len @entity.visitedIds)) " of " (str/concat "" (array/len @entity.organelles)) (if @entity.tourComplete " — tour complete!" "")) }
+              ] }
+          ]
+        })
+        (emit CELL_UPDATED { id: @entity.selectedId, label: (default (object/get (default (array/nth @entity.organelles 0) { id: "", x: 0, y: 0, radius: 0 }) label) ""), role: (default (object/get (default (array/nth @entity.organelles 0) { id: "", x: 0, y: 0, radius: 0 }) role) ""), tourComplete: false, narration: @entity.narration })
+
+      MODE_SELECTED -> idle when (and (not (== @config.matchMode "")) (not (== ?mode @config.matchMode)))
+        (render-ui main null)
+
+      MODE_SELECTED -> idle when (== ?mode @config.matchMode)
+        (set @entity.done false)
+        (set @entity.organelles (if @config.plantMode (array/concat @config.plantOrganelles @config.coreOrganelles) @config.coreOrganelles))
+        (set @entity.edges (if @config.plantMode (array/concat @config.plantEdges @config.coreEdges) @config.coreEdges))
+        (set @entity.selectedIndex 0)
+        (set @entity.selectedId (object/get (default (array/nth @entity.organelles 0) { id: "", x: 0, y: 0, radius: 0 }) id))
+        (set @entity.visitedIds [(object/get (default (array/nth @entity.organelles 0) { id: "", x: 0, y: 0, radius: 0 }) id)])
+        (set @entity.tourComplete false)
+        (set @entity.narration (str/concat (default (object/get (default (array/nth @entity.organelles 0) { id: "", x: 0, y: 0, radius: 0 }) label) "") " — " (default (object/get (default (array/nth @entity.organelles 0) { id: "", x: 0, y: 0, radius: 0 }) role) "")))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.BioCellTransport,
+                { type: stack, direction: horizontal, gap: sm, children: [
+                    { type: button, action: PREV, label: "Prev", variant: secondary },
+                    { type: button, action: NEXT, label: "Next", variant: primary }
+                  ] },
+                { type: biology-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor,
+                  nodes: (array/map (array/filter @entity.organelles (fn n (!= (object/get @n id) "membrane"))) (fn n { id: (object/get @n id), x: (object/get @n x), y: (object/get @n y), radius: (if (== (object/get @n id) @entity.selectedId) (* (object/get @n radius) 1.4) (object/get @n radius)), color: (object/get @n color), label: (object/get @n label), kind: (object/get @n kind), state: (if (== (object/get @n id) @entity.selectedId) "highlight" "default") })),
+                  edges: @entity.edges,
+                  compartments: (array/map (array/filter @entity.organelles (fn n (== (object/get @n id) "membrane"))) (fn n { x: (object/get @n x), y: (object/get @n y), width: (* (object/get @n radius) 2), height: (* (object/get @n radius) 2), label: (object/get @n label), color: (object/get @n color), stroke: (if (== @entity.selectedId "membrane") "bold" "normal") }))
+                },
+                { type: typography, variant: body, content: @entity.narration },
+                { type: typography, variant: caption, content: (str/concat "Explored " (str/concat "" (array/len @entity.visitedIds)) " of " (str/concat "" (array/len @entity.organelles)) (if @entity.tourComplete " — tour complete!" "")) }
+              ] }
+          ]
+        })
+        (emit CELL_UPDATED { id: @entity.selectedId, label: (default (object/get (default (array/nth @entity.organelles 0) { id: "", x: 0, y: 0, radius: 0 }) label) ""), role: (default (object/get (default (array/nth @entity.organelles 0) { id: "", x: 0, y: 0, radius: 0 }) role) ""), tourComplete: false, narration: @entity.narration })
+
+      NEXT -> idle when (== @entity.active true)
+        (set @entity.selectedIndex (default (math/mod (+ @entity.selectedIndex 1) (array/len @entity.organelles)) 0))
+        (set @entity.selectedId (object/get (default (array/nth @entity.organelles @entity.selectedIndex) { id: "", x: 0, y: 0, radius: 0 }) id))
+        (set @entity.visitedIds (if (array/includes @entity.visitedIds @entity.selectedId) @entity.visitedIds (array/append @entity.visitedIds @entity.selectedId)))
+        (set @entity.tourComplete (== (array/len @entity.visitedIds) (array/len @entity.organelles)))
+        (set @entity.narration (str/concat (default (object/get (default (array/nth @entity.organelles @entity.selectedIndex) { id: "", x: 0, y: 0, radius: 0 }) label) "") " — " (default (object/get (default (array/nth @entity.organelles @entity.selectedIndex) { id: "", x: 0, y: 0, radius: 0 }) role) "")))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.BioCellTransport,
+                { type: stack, direction: horizontal, gap: sm, children: [
+                    { type: button, action: PREV, label: "Prev", variant: secondary },
+                    { type: button, action: NEXT, label: "Next", variant: primary }
+                  ] },
+                { type: biology-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor,
+                  nodes: (array/map (array/filter @entity.organelles (fn n (!= (object/get @n id) "membrane"))) (fn n { id: (object/get @n id), x: (object/get @n x), y: (object/get @n y), radius: (if (== (object/get @n id) @entity.selectedId) (* (object/get @n radius) 1.4) (object/get @n radius)), color: (object/get @n color), label: (object/get @n label), kind: (object/get @n kind), state: (if (== (object/get @n id) @entity.selectedId) "highlight" "default") })),
+                  edges: @entity.edges,
+                  compartments: (array/map (array/filter @entity.organelles (fn n (== (object/get @n id) "membrane"))) (fn n { x: (object/get @n x), y: (object/get @n y), width: (* (object/get @n radius) 2), height: (* (object/get @n radius) 2), label: (object/get @n label), color: (object/get @n color), stroke: (if (== @entity.selectedId "membrane") "bold" "normal") }))
+                },
+                { type: typography, variant: body, content: @entity.narration },
+                { type: typography, variant: caption, content: (str/concat "Explored " (str/concat "" (array/len @entity.visitedIds)) " of " (str/concat "" (array/len @entity.organelles)) (if @entity.tourComplete " — tour complete!" "")) }
+              ] }
+          ]
+        })
+        (emit CELL_UPDATED { id: @entity.selectedId, label: (default (object/get (default (array/nth @entity.organelles @entity.selectedIndex) { id: "", x: 0, y: 0, radius: 0 }) label) ""), role: (default (object/get (default (array/nth @entity.organelles @entity.selectedIndex) { id: "", x: 0, y: 0, radius: 0 }) role) ""), tourComplete: @entity.tourComplete, narration: @entity.narration })
+
+      PREV -> idle when (== @entity.active true)
+        (set @entity.selectedIndex (if (== @entity.selectedIndex 0) (- (array/len @entity.organelles) 1) (- @entity.selectedIndex 1)))
+        (set @entity.selectedId (object/get (default (array/nth @entity.organelles @entity.selectedIndex) { id: "", x: 0, y: 0, radius: 0 }) id))
+        (set @entity.visitedIds (if (array/includes @entity.visitedIds @entity.selectedId) @entity.visitedIds (array/append @entity.visitedIds @entity.selectedId)))
+        (set @entity.tourComplete (== (array/len @entity.visitedIds) (array/len @entity.organelles)))
+        (set @entity.narration (str/concat (default (object/get (default (array/nth @entity.organelles @entity.selectedIndex) { id: "", x: 0, y: 0, radius: 0 }) label) "") " — " (default (object/get (default (array/nth @entity.organelles @entity.selectedIndex) { id: "", x: 0, y: 0, radius: 0 }) role) "")))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.BioCellTransport,
+                { type: stack, direction: horizontal, gap: sm, children: [
+                    { type: button, action: PREV, label: "Prev", variant: secondary },
+                    { type: button, action: NEXT, label: "Next", variant: primary }
+                  ] },
+                { type: biology-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor,
+                  nodes: (array/map (array/filter @entity.organelles (fn n (!= (object/get @n id) "membrane"))) (fn n { id: (object/get @n id), x: (object/get @n x), y: (object/get @n y), radius: (if (== (object/get @n id) @entity.selectedId) (* (object/get @n radius) 1.4) (object/get @n radius)), color: (object/get @n color), label: (object/get @n label), kind: (object/get @n kind), state: (if (== (object/get @n id) @entity.selectedId) "highlight" "default") })),
+                  edges: @entity.edges,
+                  compartments: (array/map (array/filter @entity.organelles (fn n (== (object/get @n id) "membrane"))) (fn n { x: (object/get @n x), y: (object/get @n y), width: (* (object/get @n radius) 2), height: (* (object/get @n radius) 2), label: (object/get @n label), color: (object/get @n color), stroke: (if (== @entity.selectedId "membrane") "bold" "normal") }))
+                },
+                { type: typography, variant: body, content: @entity.narration },
+                { type: typography, variant: caption, content: (str/concat "Explored " (str/concat "" (array/len @entity.visitedIds)) " of " (str/concat "" (array/len @entity.organelles)) (if @entity.tourComplete " — tour complete!" "")) }
+              ] }
+          ]
+        })
+        (emit CELL_UPDATED { id: @entity.selectedId, label: (default (object/get (default (array/nth @entity.organelles @entity.selectedIndex) { id: "", x: 0, y: 0, radius: 0 }) label) ""), role: (default (object/get (default (array/nth @entity.organelles @entity.selectedIndex) { id: "", x: 0, y: 0, radius: 0 }) role) ""), tourComplete: @entity.tourComplete, narration: @entity.narration })
+
+      LEARN_STEP -> idle when (and (== @entity.active true) (not (== @entity.done true)))
+        (set @entity.selectedIndex (default (math/mod (+ @entity.selectedIndex 1) (array/len @entity.organelles)) 0))
+        (set @entity.selectedId (object/get (default (array/nth @entity.organelles @entity.selectedIndex) { id: "", x: 0, y: 0, radius: 0 }) id))
+        (set @entity.visitedIds (if (array/includes @entity.visitedIds @entity.selectedId) @entity.visitedIds (array/append @entity.visitedIds @entity.selectedId)))
+        (set @entity.tourComplete (== (array/len @entity.visitedIds) (array/len @entity.organelles)))
+        (set @entity.narration (str/concat (default (object/get (default (array/nth @entity.organelles @entity.selectedIndex) { id: "", x: 0, y: 0, radius: 0 }) label) "") " — " (default (object/get (default (array/nth @entity.organelles @entity.selectedIndex) { id: "", x: 0, y: 0, radius: 0 }) role) "")))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.BioCellTransport,
+                { type: stack, direction: horizontal, gap: sm, children: [
+                    { type: button, action: PREV, label: "Prev", variant: secondary },
+                    { type: button, action: NEXT, label: "Next", variant: primary }
+                  ] },
+                { type: biology-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor,
+                  nodes: (array/map (array/filter @entity.organelles (fn n (!= (object/get @n id) "membrane"))) (fn n { id: (object/get @n id), x: (object/get @n x), y: (object/get @n y), radius: (if (== (object/get @n id) @entity.selectedId) (* (object/get @n radius) 1.4) (object/get @n radius)), color: (object/get @n color), label: (object/get @n label), kind: (object/get @n kind), state: (if (== (object/get @n id) @entity.selectedId) "highlight" "default") })),
+                  edges: @entity.edges,
+                  compartments: (array/map (array/filter @entity.organelles (fn n (== (object/get @n id) "membrane"))) (fn n { x: (object/get @n x), y: (object/get @n y), width: (* (object/get @n radius) 2), height: (* (object/get @n radius) 2), label: (object/get @n label), color: (object/get @n color), stroke: (if (== @entity.selectedId "membrane") "bold" "normal") }))
+                },
+                { type: typography, variant: body, content: @entity.narration },
+                { type: typography, variant: caption, content: (str/concat "Explored " (str/concat "" (array/len @entity.visitedIds)) " of " (str/concat "" (array/len @entity.organelles)) (if @entity.tourComplete " — tour complete!" "")) }
+              ] }
+          ]
+        })
+        (emit CELL_UPDATED { id: @entity.selectedId, label: (default (object/get (default (array/nth @entity.organelles @entity.selectedIndex) { id: "", x: 0, y: 0, radius: 0 }) label) ""), role: (default (object/get (default (array/nth @entity.organelles @entity.selectedIndex) { id: "", x: 0, y: 0, radius: 0 }) role) ""), tourComplete: @entity.tourComplete, narration: @entity.narration })
+
+      LEARN_RESET -> idle when (== @entity.active true)
+        (set @entity.done false)
+        (set @entity.selectedIndex 0)
+        (set @entity.selectedId (object/get (default (array/nth @entity.organelles 0) { id: "", x: 0, y: 0, radius: 0 }) id))
+        (set @entity.visitedIds [(object/get (default (array/nth @entity.organelles 0) { id: "", x: 0, y: 0, radius: 0 }) id)])
+        (set @entity.tourComplete false)
+        (set @entity.narration (str/concat (default (object/get (default (array/nth @entity.organelles 0) { id: "", x: 0, y: 0, radius: 0 }) label) "") " — " (default (object/get (default (array/nth @entity.organelles 0) { id: "", x: 0, y: 0, radius: 0 }) role) "")))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.BioCellTransport,
+                { type: stack, direction: horizontal, gap: sm, children: [
+                    { type: button, action: PREV, label: "Prev", variant: secondary },
+                    { type: button, action: NEXT, label: "Next", variant: primary }
+                  ] },
+                { type: biology-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor,
+                  nodes: (array/map (array/filter @entity.organelles (fn n (!= (object/get @n id) "membrane"))) (fn n { id: (object/get @n id), x: (object/get @n x), y: (object/get @n y), radius: (if (== (object/get @n id) @entity.selectedId) (* (object/get @n radius) 1.4) (object/get @n radius)), color: (object/get @n color), label: (object/get @n label), kind: (object/get @n kind), state: (if (== (object/get @n id) @entity.selectedId) "highlight" "default") })),
+                  edges: @entity.edges,
+                  compartments: (array/map (array/filter @entity.organelles (fn n (== (object/get @n id) "membrane"))) (fn n { x: (object/get @n x), y: (object/get @n y), width: (* (object/get @n radius) 2), height: (* (object/get @n radius) 2), label: (object/get @n label), color: (object/get @n color), stroke: (if (== @entity.selectedId "membrane") "bold" "normal") }))
+                },
+                { type: typography, variant: body, content: @entity.narration },
+                { type: typography, variant: caption, content: (str/concat "Explored " (str/concat "" (array/len @entity.visitedIds)) " of " (str/concat "" (array/len @entity.organelles)) (if @entity.tourComplete " — tour complete!" "")) }
+              ] }
+          ]
+        })
+        (emit CELL_UPDATED { id: @entity.selectedId, label: (default (object/get (default (array/nth @entity.organelles 0) { id: "", x: 0, y: 0, radius: 0 }) label) ""), role: (default (object/get (default (array/nth @entity.organelles 0) { id: "", x: 0, y: 0, radius: 0 }) role) ""), tourComplete: false, narration: @entity.narration })
+
+      LEARN_UPDATED -> idle when (== @entity.active true)
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.BioCellTransport,
+                { type: stack, direction: horizontal, gap: sm, children: [
+                    { type: button, action: PREV, label: "Prev", variant: secondary },
+                    { type: button, action: NEXT, label: "Next", variant: primary }
+                  ] },
+                { type: biology-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor,
+                  nodes: (array/map (array/filter @entity.organelles (fn n (!= (object/get @n id) "membrane"))) (fn n { id: (object/get @n id), x: (object/get @n x), y: (object/get @n y), radius: (if (== (object/get @n id) @entity.selectedId) (* (object/get @n radius) 1.4) (object/get @n radius)), color: (object/get @n color), label: (object/get @n label), kind: (object/get @n kind), state: (if (== (object/get @n id) @entity.selectedId) "highlight" "default") })),
+                  edges: @entity.edges,
+                  compartments: (array/map (array/filter @entity.organelles (fn n (== (object/get @n id) "membrane"))) (fn n { x: (object/get @n x), y: (object/get @n y), width: (* (object/get @n radius) 2), height: (* (object/get @n radius) 2), label: (object/get @n label), color: (object/get @n color), stroke: (if (== @entity.selectedId "membrane") "bold" "normal") }))
+                },
+                { type: typography, variant: body, content: @entity.narration },
+                { type: typography, variant: caption, content: (str/concat "Explored " (str/concat "" (array/len @entity.visitedIds)) " of " (str/concat "" (array/len @entity.organelles)) (if @entity.tourComplete " — tour complete!" "")) }
+              ] }
+          ]
+        })
+    }
+
+    listens {
+      BioCellTransport.LEARN_RESET -> LEARN_RESET
+      BioCellTransport.LEARN_STEP -> LEARN_STEP
+      BioCellTransport.LEARN_UPDATED -> LEARN_UPDATED
+      MODE_SELECTED {
+        mode : string
+      }
+        @description "Lab router broadcast naming the active mode; this instrument renders when the mode equals matchMode, otherwise renders null."
+        @tier "domain"
+      LEARN_STEP {
+        steps : int
+      }
+        @description "One step of the transport clock or Step button (from the composed std-learn-transport trait); advances the tour to the next organelle, same as Next."
+        @tier "domain"
+      LEARN_RESET {
+      }
+        @description "Transport Reset broadcast (from the composed std-learn-transport trait); reseeds the tour to the first organelle, clearing visited history and tour-complete."
+        @tier "domain"
+      LEARN_UPDATED {
+        running : boolean
+        steps : int
+      }
+        @description "Transport state broadcast on load and Run/Pause toggle (from the composed std-learn-transport trait); repaints the full shell so the strip's Run/Pause label and step caption stay fresh."
+        @tier "domain"
+    }
+
+    emits {
+      CELL_UPDATED -> external {
+        id : string
+        label : string
+        role : string
+        tourComplete : boolean
+        narration : string
+      }
+        @description "Fires on INIT/MODE_SELECTED/Prev/Next/transport step/transport reset with the currently selected organelle's id, label, and function text, plus whether every organelle has now been visited — a composed listener (readout, quiz) can subscribe; a harmless no-op when the atom runs standalone."
+        @synonyms "select, choose, organelle, explore, tour, pick"
+        @tier "domain"
+      RESET {
+      }
+        @tier "presentation"
+      STEP {
+      }
+        @tier "presentation"
+      TOGGLE_RUN {
+      }
+        @tier "presentation"
+    }
+
+    config {
+      matchMode : string = ""
+        @label "Match Mode"
+        @description "When composed behind a lab router, the MODE_SELECTED mode value this instrument responds to. Empty string means standalone — render immediately on INIT."
+        @tier "presentation"
+      plantMode : boolean = false
+        @label "Plant Mode"
+        @description "When true, adds the chloroplast, cell wall, and central vacuole to the tour alongside the shared animal/plant organelles."
+        @synonyms "plant cell, chloroplast, cell wall, vacuole"
+        @tier "domain"
+      coreOrganelles : [CellOrganelle] = [
+        { id: "membrane", x: 300, y: 200, radius: 160, color: "ink", label: "Cell Membrane", kind: cell, role: "Selectively permeable barrier that controls what enters and exits the cell." },
+        { id: "cytoplasm", x: 240, y: 195, radius: 10, color: "series-1", label: "Cytoplasm", kind: organelle, role: "Gel-like fluid filling the cell where organelles are suspended and metabolic reactions occur." },
+        { id: "nucleus", x: 320, y: 180, radius: 46, color: "series-2", label: "Nucleus", kind: cell, role: "Houses the cell's DNA and directs protein synthesis and cell division." },
+        { id: "mitochondrion", x: 185, y: 145, radius: 20, color: "series-3", label: "Mitochondrion", kind: organelle, role: "The powerhouse of the cell — converts nutrients into ATP through cellular respiration." },
+        { id: "ribosomes", x: 425, y: 145, radius: 9, color: "series-4", label: "Ribosomes", kind: organelle, role: "Read messenger RNA and assemble amino acids into proteins." },
+        { id: "roughER", x: 190, y: 265, radius: 26, color: "series-5", label: "Rough ER", kind: organelle, role: "Ribosome-studded membrane network that folds and processes proteins destined for export." },
+        { id: "smoothER", x: 410, y: 265, radius: 22, color: "series-6", label: "Smooth ER", kind: organelle, role: "Synthesizes lipids and detoxifies harmful compounds; lacks ribosomes." },
+        { id: "golgi", x: 320, y: 318, radius: 17, color: "series-7", label: "Golgi Apparatus", kind: organelle, role: "Packages, modifies, and ships proteins and lipids to their destinations." },
+        { id: "lysosome", x: 445, y: 205, radius: 11, color: "series-8", label: "Lysosome", kind: organelle, role: "Contains digestive enzymes that break down waste, debris, and worn-out organelles." }
+      ]
+        @label "Core Organelles"
+        @description "The shared animal/plant organelle roster the tour steps through: membrane, cytoplasm, nucleus, mitochondrion, ribosomes, rough ER, smooth ER, Golgi apparatus, lysosome. The membrane entry renders as a biology-canvas compartment (cell boundary ellipse) instead of a node."
+        @tier "domain"
+      plantOrganelles : [CellOrganelle] = [
+        { id: "cellWall", x: 300, y: 200, radius: 178, color: "ink", label: "Cell Wall", kind: cell, role: "Rigid outer layer found in plant cells that provides structural support and protection." },
+        { id: "chloroplast", x: 300, y: 338, radius: 15, color: "series-1", label: "Chloroplast", kind: organelle, role: "Captures light energy and converts it into sugars through photosynthesis." },
+        { id: "vacuole", x: 250, y: 230, radius: 28, color: "series-3", label: "Central Vacuole", kind: organelle, role: "Large fluid-filled sac that maintains turgor pressure and stores water, nutrients, and waste." }
+      ]
+        @label "Plant Organelles"
+        @description "Appended to the tour when plantMode is true: cell wall, chloroplast, central vacuole."
+        @tier "domain"
+      coreEdges : [BioEdgeCellStructure] = [
+        { from: "mitochondrion", to: "nucleus", color: "guide", label: "" },
+        { from: "ribosomes", to: "nucleus", color: "guide", label: "" },
+        { from: "roughER", to: "nucleus", color: "guide", label: "" },
+        { from: "smoothER", to: "nucleus", color: "guide", label: "" },
+        { from: "golgi", to: "nucleus", color: "guide", label: "" },
+        { from: "lysosome", to: "nucleus", color: "guide", label: "" }
+      ]
+        @label "Core Edges"
+        @description "Faint tethers linking each core organelle to the nucleus."
+        @tier "presentation"
+      plantEdges : [BioEdgeCellStructure] = [
+        { from: "chloroplast", to: "nucleus", color: "guide", label: "" },
+        { from: "vacuole", to: "nucleus", color: "guide", label: "" }
+      ]
+        @label "Plant Edges"
+        @description "Faint tethers linking the plant-only organelles to the nucleus."
+        @tier "presentation"
+      width : number = 600
+        @label "Width"
+        @description "Canvas width in pixels."
+        @tier "presentation"
+      height : number = 400
+        @label "Height"
+        @description "Canvas height in pixels."
+        @tier "presentation"
+      backgroundColor : string = ""
+        @label "Background Color"
+        @description "Canvas background color."
+        @tier "presentation"
+    }
+  }
+
+  page "/bio-cell" as BioCellEnginePage -> BioCellTransport, BioCellSim
+}

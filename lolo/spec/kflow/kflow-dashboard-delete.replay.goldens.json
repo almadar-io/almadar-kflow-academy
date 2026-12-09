@@ -1,0 +1,19 @@
+{
+ "atom": "kflow/atoms/kflow-dashboard.lolo",
+ "trait": "PathDeleteConfirm",
+ "note": "kflow-dashboard: a path card's Delete opens the confirmation naming the path (G-CROSS-894): DashboardGrid passes the card row the confirmation needs.",
+ "cases": [
+  {
+   "id": "a-card-delete-request-with-its-row-opens-the-confirmation",
+   "steps": [
+    {
+     "event": "DELETE_REQUESTED",
+     "from": "idle",
+     "entity": { "id": "singleton", "name": "", "pendingId": "" },
+     "payload": { "id": "p1", "row": { "id": "p1", "name": "Stacks and Queues", "title": "Stacks and Queues", "icon": "", "summary": "1 concepts", "progress": null } },
+     "expect": { "fired": true, "state": "confirming", "entity": { "pendingId": "p1", "name": "Stacks and Queues" } }
+    }
+   ]
+  }
+ ]
+}

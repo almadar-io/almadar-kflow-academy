@@ -1,0 +1,88 @@
+{
+ "atom": "knowledge/atoms/knowledge-mastery.lolo",
+ "trait": "MasteryTracker",
+ "note": "knowledge-mastery MasteryTracker echoes the asker's askKey on MASTERY_RECORDED and MASTERY_FAILED.",
+ "cases": [
+  {
+   "id": "a-saved-mastery-answers-under-the-askers-key",
+   "steps": [
+    {
+     "event": "MasteryStored",
+     "payload": {},
+     "from": "saving",
+     "entity": { "id": "l:g:i", "reqAskKey": "row-1", "reqGroup": "g", "reqItem": "i", "resultLevel": 2, "resultScheduled": false },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "MASTERY_RECORDED", "payload": { "askKey": "row-1", "groupId": "g", "itemId": "i", "masteryLevel": 2 } }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-failed-save-answers-under-the-askers-key",
+   "steps": [
+    {
+     "event": "MasteryFailed",
+     "payload": { "error": "store down" },
+     "from": "saving",
+     "entity": { "id": "l:g:i", "reqAskKey": "row-2", "reqGroup": "g", "reqItem": "i" },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "MASTERY_FAILED", "payload": { "askKey": "row-2", "error": "store down", "groupId": "g", "itemId": "i" } }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-failed-read-answers-under-the-askers-key",
+   "steps": [
+    {
+     "event": "MasteryFailed",
+     "payload": { "error": "store down" },
+     "from": "loading",
+     "entity": { "id": "l:g:i", "reqAskKey": "row-3", "reqGroup": "g", "reqItem": "i" },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "MASTERY_FAILED", "payload": { "askKey": "row-3", "error": "store down", "groupId": "g", "itemId": "i" } }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-an-ask-without-a-key-is-answered-under-the-trackers-own-key",
+   "steps": [
+    {
+     "event": "MASTERY_MARK_LEARNED",
+     "payload": { "learnerId": "l", "groupId": "g", "itemId": "i", "learned": true },
+     "from": "idle",
+     "entity": { "id": "m", "reqSeq": 2 },
+     "expect": {
+      "state": "loading"
+     }
+    },
+    {
+     "event": "MasteryFailed",
+     "payload": { "error": "store down" },
+     "from": "loading",
+     "entity": { "id": "m", "reqAskKey": "mastery-l-3", "reqGroup": "g", "reqItem": "i" },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "MASTERY_FAILED", "payload": { "askKey": "mastery-l-3", "error": "store down", "groupId": "g", "itemId": "i" } }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  }
+ ]
+}

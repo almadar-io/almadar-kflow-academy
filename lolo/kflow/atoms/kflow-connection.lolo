@@ -1,0 +1,408 @@
+app kflow-connection [
+  version: "1.0.0",
+  description: "kflow-connection — one anonymous discussion with a peer: the topic it is about, topic badges (one active), the message thread with flagged messages marked and the moderation reason shown, a composer, read-only once archived, and refreshed every 15 seconds while the page is open.",
+  locales: [en, ar, sl]
+]
+;; Consumers: place this page's atom as-is (route `/connections/:id`); kflow-peers navigates here as `/connections/<id>` after Connect.
+
+type ConnectionBadge = { id: string!, label: string!, kind: "subtopic" | "friction", active: boolean }
+;; The social service omits a false flag: an absent active, fromViewer or flagged reads as false, and an absent moderationReason shows no reason.
+type ThreadRow = { id : string!, content : string, sender : string, senderName : string, createdAt : instant, flagNote : string }
+type ThreadMessage = { id: string!, fromViewer: boolean, content: string, createdAt: instant, flagged: boolean, moderationReason: string }
+
+type SiteLanguage = { code : string!, label : string!, href : string! }
+type KflowNavEntry = { key : "home" | "create" | "import" | "companion" | "settings" | "course" | "mentor" | "courses"!, href : string!, icon : string! }
+
+orbital KflowConnection {
+  uses Chrome from "kflow/kflow-chrome" {
+    config {
+      pathPrefix: @config.pathPrefix
+      pagePath: @config.pagePath
+      languages: @config.languages
+      nav: @config.nav
+    }
+  }
+
+  config {
+    pathPrefix : string = ""
+      @label "Language path prefix"
+      @description "Empty for English, /ar or /sl for the other languages; every in-app link and navigation is prefixed with it."
+    pagePath : string = "/connections/:id"
+      @label "Current page"
+      @description "The page's path."
+    languages : [SiteLanguage] = [{ code: "en", label: "English", href: "/connections/:id" }, { code: "ar", label: "العربية", href: "/ar/connections/:id" }, { code: "sl", label: "Slovenščina", href: "/sl/connections/:id" }]
+      @label "This page in each language"
+      @description "This page under each language prefix, listed in the app shell's language picker."
+    nav : [KflowNavEntry] = [{ key: "home", href: "/home", icon: "house" }, { key: "create", href: "/start", icon: "plus" }, { key: "import", href: "/import", icon: "upload" }, { key: "companion", href: "/companion", icon: "sparkles" }, { key: "settings", href: "/settings", icon: "settings" }]
+      @label "Menu"
+      @description "The app shell's menu entries, handed to kflow-chrome's nav; KFlow's own five by default."
+  }
+
+  uses DetailShell from "std/behaviors/std-detail-layout"
+
+  expects page "/settings"
+  expects page "/companion"
+  entity ConnectionThread [runtime] {
+    id : string!
+    connectionId : string = ""
+    peerHandle : string = ""
+    originKind : string = ""
+    originLabel : string = ""
+    badges : [ConnectionBadge] = []
+    messages : [ThreadMessage] = []
+    activeBadgeId : string = ""
+    quote : string = ""
+    quoteSeq : number = 0
+  }
+
+  entity ThreadClock [runtime] {
+    id : string!
+  }
+
+  trait ConnectionLayout = Chrome.traits.KflowAppLayout {
+    config {
+      contentTrait: @trait.ConnectionDetailLayout
+      sidebarTrait: @trait.ConnectionRecent
+      headerTrait: @trait.ConnectionThemeMenu
+    }
+  }
+
+  trait ConnectionDetailLayout = DetailShell.traits.DetailLayout {
+    config {
+      contentTrait: @trait.ConnectionDiscussion
+      backLabel: (i18n/t "connection.back")
+    }
+  }
+
+  trait ConnectionRecent = Chrome.traits.KflowRecent { config { pickerTrait: @trait.ConnectionLanguage } }
+  trait ConnectionLanguage = Chrome.traits.KflowLanguagePicker {}
+  trait ConnectionThemeMenu = Chrome.traits.KflowThemeMenu {}
+
+  trait ConnectionRoute = Chrome.traits.KflowChromeRoute {
+  }
+
+  trait ThreadPoller -> ThreadClock [client] {
+    initial: running
+
+    state running {
+      INIT -> running
+    }
+
+    ticks {
+      poll every 15s
+        (emit THREAD_POLL { })
+    }
+
+    emits {
+      THREAD_POLL -> external {
+      }
+        @description "Fifteen seconds passed while the discussion page is open; the thread re-reads its messages."
+        @tier "internal"
+    }
+  }
+
+  trait ConnectionDiscussion -> ConnectionThread [client] {
+    initial: loading
+
+    state loading {
+      INIT -> loading
+        (set @entity.connectionId (default ?id ""))
+        (render-ui main { type: container, size: md, children: [
+          { type: stack, direction: vertical, gap: md, children: [
+            { type: page-header, title: "", isLoading: true },
+            { type: skeleton, variant: text, rows: 6 }
+          ] }
+        ] })
+        (when (validate/required @entity.connectionId)
+          (emit KNOWLEDGE_CONNECTION { connectionId: @entity.connectionId, key: (as (str/concat @config.callScope "|" @config.callName "|THREAD_LOADED") CallKey) }))
+      THREAD_LOADED -> active when (== ?status "active")
+        (set @entity.peerHandle ?peerHandle)
+        (set @entity.originKind ?originKind)
+        (set @entity.originLabel ?originLabel)
+        (set @entity.badges ?badges)
+        (set @entity.activeBadgeId (let ((hd (array/first ?badges)) (act (array/first (array/filter ?badges (fn b (default (object/get @b active) false)))))) (let ((headId (if (== @hd null) "" (default (object/get @hd id) "")))) (if (== @act null) @headId (default (object/get @act id) @headId)))))
+        (set @entity.messages ?messages)
+        (render-ui main { type: container, size: md, className: "h-full min-h-0 flex-1", children: [
+          { type: stack, direction: vertical, gap: md, className: "h-full min-h-0", children: [
+          { type: page-header, title: @entity.peerHandle, subtitle: (i18n/t "connection.discussing" { topic: @entity.originLabel }) },
+          { type: stack, direction: horizontal, gap: xs, wrap: true, aria-label: (i18n/t "connection.topics"), children: (array/map @entity.badges (fn b { type: button, size: sm, variant: (if (default (object/get @b active) false) secondary ghost), icon: (if (== (object/get @b kind) "friction") alert-triangle tag), label: (object/get @b label), action: SELECT_BADGE, actionPayload: { badgeId: (object/get @b id) } })) },
+          { type: data-list, variant: message, itemClickEvent: MESSAGE_QUOTE, senderField: sender, senderLabelField: senderName, currentUser: "me", gap: sm, className: "flex-1 min-h-0 overflow-y-auto", emptyIcon: message-circle, emptyMessage: (i18n/t "connection.startDiscussion" { topic: @entity.originLabel }), entity: (array/map @entity.messages (fn m { id: (object/get @m id), content: (object/get @m content), sender: (if (default (object/get @m fromViewer) false) "me" "peer"), senderName: @entity.peerHandle, createdAt: (object/get @m createdAt), flagNote: (if (default (object/get @m flagged) false) (if (!= (default (object/get @m moderationReason) "") "") (i18n/t "connection.flaggedReason" { reason: (default (object/get @m moderationReason) "") }) (i18n/t "connection.flaggedOffTopic")) "") })), fields: [
+            { name: content, variant: body },
+            { name: flagNote, variant: caption },
+            { name: createdAt, format: date }
+          ] },
+          { type: chat-bar, placeholder: (i18n/t "connection.composerPlaceholder"), sendEvent: SEND, focusRequest: { id: @entity.quoteSeq, text: @entity.quote } }
+        ] }] })
+      THREAD_LOADED -> archived when (== ?status "archived")
+        (set @entity.peerHandle ?peerHandle)
+        (set @entity.originKind ?originKind)
+        (set @entity.originLabel ?originLabel)
+        (set @entity.badges ?badges)
+        (set @entity.activeBadgeId (let ((hd (array/first ?badges)) (act (array/first (array/filter ?badges (fn b (default (object/get @b active) false)))))) (let ((headId (if (== @hd null) "" (default (object/get @hd id) "")))) (if (== @act null) @headId (default (object/get @act id) @headId)))))
+        (set @entity.messages ?messages)
+        (render-ui main { type: container, size: md, className: "h-full min-h-0 flex-1", children: [
+          { type: stack, direction: vertical, gap: md, className: "h-full min-h-0", children: [
+          { type: page-header, title: @entity.peerHandle, subtitle: (i18n/t "connection.discussing" { topic: @entity.originLabel }), status: { label: (i18n/t "connection.archived"), variant: info } },
+          { type: stack, direction: horizontal, gap: xs, wrap: true, aria-label: (i18n/t "connection.topics"), children: (array/map @entity.badges (fn b { type: badge, variant: (if (default (object/get @b active) false) primary neutral), label: (object/get @b label), icon: (if (== (object/get @b kind) "friction") alert-triangle tag) })) },
+          { type: data-list, variant: message, itemClickEvent: MESSAGE_QUOTE, senderField: sender, senderLabelField: senderName, currentUser: "me", gap: sm, className: "flex-1 min-h-0 overflow-y-auto", emptyIcon: message-circle, emptyMessage: (i18n/t "connection.startDiscussion" { topic: @entity.originLabel }), entity: (array/map @entity.messages (fn m { id: (object/get @m id), content: (object/get @m content), sender: (if (default (object/get @m fromViewer) false) "me" "peer"), senderName: @entity.peerHandle, createdAt: (object/get @m createdAt), flagNote: (if (default (object/get @m flagged) false) (if (!= (default (object/get @m moderationReason) "") "") (i18n/t "connection.flaggedReason" { reason: (default (object/get @m moderationReason) "") }) (i18n/t "connection.flaggedOffTopic")) "") })), fields: [
+            { name: content, variant: body },
+            { name: flagNote, variant: caption },
+            { name: createdAt, format: date }
+          ] },
+          { type: alert, variant: info, message: (i18n/t "connection.archivedNotice") }
+        ] }] })
+      THREAD_FAILED -> failed
+        (render-ui main { type: container, size: md, children: [
+          { type: empty-state, icon: alert-triangle, title: (i18n/t "connection.loadFailed"), message: ?error, actionLabel: (i18n/t "connection.retry"), actionEvent: RETRY }
+        ] })
+    }
+
+    state active {
+      INIT -> loading
+        (set @entity.connectionId (default ?id ""))
+        (render-ui main { type: container, size: md, children: [
+          { type: stack, direction: vertical, gap: md, children: [
+            { type: page-header, title: "", isLoading: true },
+            { type: skeleton, variant: text, rows: 6 }
+          ] }
+        ] })
+        (when (validate/required @entity.connectionId)
+          (emit KNOWLEDGE_CONNECTION { connectionId: @entity.connectionId, key: (as (str/concat @config.callScope "|" @config.callName "|THREAD_LOADED") CallKey) }))
+      THREAD_POLL -> active
+        (emit KNOWLEDGE_CONNECTION { connectionId: @entity.connectionId, key: (as (str/concat @config.callScope "|" @config.callName "|THREAD_LOADED") CallKey) })
+      THREAD_LOADED -> active when (== ?status "active")
+        (set @entity.peerHandle ?peerHandle)
+        (set @entity.originKind ?originKind)
+        (set @entity.originLabel ?originLabel)
+        (set @entity.badges ?badges)
+        (set @entity.activeBadgeId (let ((hd (array/first ?badges)) (act (array/first (array/filter ?badges (fn b (default (object/get @b active) false)))))) (let ((headId (if (== @hd null) "" (default (object/get @hd id) "")))) (if (== @act null) @headId (default (object/get @act id) @headId)))))
+        (set @entity.messages ?messages)
+        (render-ui main { type: container, size: md, className: "h-full min-h-0 flex-1", children: [
+          { type: stack, direction: vertical, gap: md, className: "h-full min-h-0", children: [
+          { type: page-header, title: @entity.peerHandle, subtitle: (i18n/t "connection.discussing" { topic: @entity.originLabel }) },
+          { type: stack, direction: horizontal, gap: xs, wrap: true, aria-label: (i18n/t "connection.topics"), children: (array/map @entity.badges (fn b { type: button, size: sm, variant: (if (default (object/get @b active) false) secondary ghost), icon: (if (== (object/get @b kind) "friction") alert-triangle tag), label: (object/get @b label), action: SELECT_BADGE, actionPayload: { badgeId: (object/get @b id) } })) },
+          { type: data-list, variant: message, itemClickEvent: MESSAGE_QUOTE, senderField: sender, senderLabelField: senderName, currentUser: "me", gap: sm, className: "flex-1 min-h-0 overflow-y-auto", emptyIcon: message-circle, emptyMessage: (i18n/t "connection.startDiscussion" { topic: @entity.originLabel }), entity: (array/map @entity.messages (fn m { id: (object/get @m id), content: (object/get @m content), sender: (if (default (object/get @m fromViewer) false) "me" "peer"), senderName: @entity.peerHandle, createdAt: (object/get @m createdAt), flagNote: (if (default (object/get @m flagged) false) (if (!= (default (object/get @m moderationReason) "") "") (i18n/t "connection.flaggedReason" { reason: (default (object/get @m moderationReason) "") }) (i18n/t "connection.flaggedOffTopic")) "") })), fields: [
+            { name: content, variant: body },
+            { name: flagNote, variant: caption },
+            { name: createdAt, format: date }
+          ] },
+          { type: chat-bar, placeholder: (i18n/t "connection.composerPlaceholder"), sendEvent: SEND, focusRequest: { id: @entity.quoteSeq, text: @entity.quote } }
+        ] }] })
+      THREAD_LOADED -> archived when (== ?status "archived")
+        (set @entity.peerHandle ?peerHandle)
+        (set @entity.originKind ?originKind)
+        (set @entity.originLabel ?originLabel)
+        (set @entity.badges ?badges)
+        (set @entity.activeBadgeId (let ((hd (array/first ?badges)) (act (array/first (array/filter ?badges (fn b (default (object/get @b active) false)))))) (let ((headId (if (== @hd null) "" (default (object/get @hd id) "")))) (if (== @act null) @headId (default (object/get @act id) @headId)))))
+        (set @entity.messages ?messages)
+        (render-ui main { type: container, size: md, className: "h-full min-h-0 flex-1", children: [
+          { type: stack, direction: vertical, gap: md, className: "h-full min-h-0", children: [
+          { type: page-header, title: @entity.peerHandle, subtitle: (i18n/t "connection.discussing" { topic: @entity.originLabel }), status: { label: (i18n/t "connection.archived"), variant: info } },
+          { type: stack, direction: horizontal, gap: xs, wrap: true, aria-label: (i18n/t "connection.topics"), children: (array/map @entity.badges (fn b { type: badge, variant: (if (default (object/get @b active) false) primary neutral), label: (object/get @b label), icon: (if (== (object/get @b kind) "friction") alert-triangle tag) })) },
+          { type: data-list, variant: message, itemClickEvent: MESSAGE_QUOTE, senderField: sender, senderLabelField: senderName, currentUser: "me", gap: sm, className: "flex-1 min-h-0 overflow-y-auto", emptyIcon: message-circle, emptyMessage: (i18n/t "connection.startDiscussion" { topic: @entity.originLabel }), entity: (array/map @entity.messages (fn m { id: (object/get @m id), content: (object/get @m content), sender: (if (default (object/get @m fromViewer) false) "me" "peer"), senderName: @entity.peerHandle, createdAt: (object/get @m createdAt), flagNote: (if (default (object/get @m flagged) false) (if (!= (default (object/get @m moderationReason) "") "") (i18n/t "connection.flaggedReason" { reason: (default (object/get @m moderationReason) "") }) (i18n/t "connection.flaggedOffTopic")) "") })), fields: [
+            { name: content, variant: body },
+            { name: flagNote, variant: caption },
+            { name: createdAt, format: date }
+          ] },
+          { type: alert, variant: info, message: (i18n/t "connection.archivedNotice") }
+        ] }] })
+      THREAD_FAILED -> active
+        (render-ui toast { type: alert, variant: warning, message: (i18n/t "connection.refreshFailed") })
+      POLL_FAILED -> active
+        (render-ui toast { type: alert, variant: warning, message: (i18n/t "connection.refreshFailed") })
+      SELECT_BADGE -> active
+        (set @entity.activeBadgeId ?badgeId)
+        (set @entity.badges (array/map @entity.badges (fn b (object/set @b "active" (== (object/get @b id) ?badgeId)))))
+        (render-ui main { type: container, size: md, className: "h-full min-h-0 flex-1", children: [
+          { type: stack, direction: vertical, gap: md, className: "h-full min-h-0", children: [
+          { type: page-header, title: @entity.peerHandle, subtitle: (i18n/t "connection.discussing" { topic: @entity.originLabel }) },
+          { type: stack, direction: horizontal, gap: xs, wrap: true, aria-label: (i18n/t "connection.topics"), children: (array/map @entity.badges (fn b { type: button, size: sm, variant: (if (default (object/get @b active) false) secondary ghost), icon: (if (== (object/get @b kind) "friction") alert-triangle tag), label: (object/get @b label), action: SELECT_BADGE, actionPayload: { badgeId: (object/get @b id) } })) },
+          { type: data-list, variant: message, itemClickEvent: MESSAGE_QUOTE, senderField: sender, senderLabelField: senderName, currentUser: "me", gap: sm, className: "flex-1 min-h-0 overflow-y-auto", emptyIcon: message-circle, emptyMessage: (i18n/t "connection.startDiscussion" { topic: @entity.originLabel }), entity: (array/map @entity.messages (fn m { id: (object/get @m id), content: (object/get @m content), sender: (if (default (object/get @m fromViewer) false) "me" "peer"), senderName: @entity.peerHandle, createdAt: (object/get @m createdAt), flagNote: (if (default (object/get @m flagged) false) (if (!= (default (object/get @m moderationReason) "") "") (i18n/t "connection.flaggedReason" { reason: (default (object/get @m moderationReason) "") }) (i18n/t "connection.flaggedOffTopic")) "") })), fields: [
+            { name: content, variant: body },
+            { name: flagNote, variant: caption },
+            { name: createdAt, format: date }
+          ] },
+          { type: chat-bar, placeholder: (i18n/t "connection.composerPlaceholder"), sendEvent: SEND, focusRequest: { id: @entity.quoteSeq, text: @entity.quote } }
+        ] }] })
+        (emit KNOWLEDGE_SET_ACTIVE_BADGE { connectionId: @entity.connectionId, badgeId: ?badgeId, key: (as (str/concat @config.callScope "|" @config.callName "|BADGE_SAVED") CallKey) })
+      BADGE_SAVED -> active
+        (emit KNOWLEDGE_CONNECTION { connectionId: @entity.connectionId, key: (as (str/concat @config.callScope "|" @config.callName "|THREAD_LOADED") CallKey) })
+      BADGE_FAILED -> active
+        (render-ui toast { type: alert, variant: error, message: (i18n/t "connection.badgeFailed") })
+        (emit KNOWLEDGE_CONNECTION { connectionId: @entity.connectionId, key: (as (str/concat @config.callScope "|" @config.callName "|THREAD_LOADED") CallKey) })
+      SEND -> active when (!= (default ?message "") "")
+        (set @entity.messages (array/append @entity.messages { id: "pending", fromViewer: true, content: ?message, createdAt: @now, flagged: false, moderationReason: "" }))
+        (render-ui main { type: container, size: md, className: "h-full min-h-0 flex-1", children: [
+          { type: stack, direction: vertical, gap: md, className: "h-full min-h-0", children: [
+          { type: page-header, title: @entity.peerHandle, subtitle: (i18n/t "connection.discussing" { topic: @entity.originLabel }) },
+          { type: stack, direction: horizontal, gap: xs, wrap: true, aria-label: (i18n/t "connection.topics"), children: (array/map @entity.badges (fn b { type: button, size: sm, variant: (if (default (object/get @b active) false) secondary ghost), icon: (if (== (object/get @b kind) "friction") alert-triangle tag), label: (object/get @b label), action: SELECT_BADGE, actionPayload: { badgeId: (object/get @b id) } })) },
+          { type: data-list, variant: message, itemClickEvent: MESSAGE_QUOTE, senderField: sender, senderLabelField: senderName, currentUser: "me", gap: sm, className: "flex-1 min-h-0 overflow-y-auto", emptyIcon: message-circle, emptyMessage: (i18n/t "connection.startDiscussion" { topic: @entity.originLabel }), entity: (array/map @entity.messages (fn m { id: (object/get @m id), content: (object/get @m content), sender: (if (default (object/get @m fromViewer) false) "me" "peer"), senderName: @entity.peerHandle, createdAt: (object/get @m createdAt), flagNote: (if (default (object/get @m flagged) false) (if (!= (default (object/get @m moderationReason) "") "") (i18n/t "connection.flaggedReason" { reason: (default (object/get @m moderationReason) "") }) (i18n/t "connection.flaggedOffTopic")) "") })), fields: [
+            { name: content, variant: body },
+            { name: flagNote, variant: caption },
+            { name: createdAt, format: date }
+          ] },
+          { type: chat-bar, placeholder: (i18n/t "connection.composerPlaceholder"), sendEvent: SEND, focusRequest: { id: @entity.quoteSeq, text: @entity.quote } }
+        ] }] })
+        (emit KNOWLEDGE_SEND_MESSAGE { connectionId: @entity.connectionId, content: ?message, activeBadgeId: @entity.activeBadgeId, key: (as (str/concat @config.callScope "|" @config.callName "|MESSAGE_SENT") CallKey) })
+      MESSAGE_SENT -> active
+        (emit KNOWLEDGE_CONNECTION { connectionId: @entity.connectionId, key: (as (str/concat @config.callScope "|" @config.callName "|THREAD_LOADED") CallKey) })
+      SEND_FAILED -> active
+        (set @entity.messages (array/filter @entity.messages (fn m (!= (object/get @m id) "pending"))))
+        (render-ui main { type: container, size: md, className: "h-full min-h-0 flex-1", children: [
+          { type: stack, direction: vertical, gap: md, className: "h-full min-h-0", children: [
+          { type: page-header, title: @entity.peerHandle, subtitle: (i18n/t "connection.discussing" { topic: @entity.originLabel }) },
+          { type: stack, direction: horizontal, gap: xs, wrap: true, aria-label: (i18n/t "connection.topics"), children: (array/map @entity.badges (fn b { type: button, size: sm, variant: (if (default (object/get @b active) false) secondary ghost), icon: (if (== (object/get @b kind) "friction") alert-triangle tag), label: (object/get @b label), action: SELECT_BADGE, actionPayload: { badgeId: (object/get @b id) } })) },
+          { type: data-list, variant: message, itemClickEvent: MESSAGE_QUOTE, senderField: sender, senderLabelField: senderName, currentUser: "me", gap: sm, className: "flex-1 min-h-0 overflow-y-auto", emptyIcon: message-circle, emptyMessage: (i18n/t "connection.startDiscussion" { topic: @entity.originLabel }), entity: (array/map @entity.messages (fn m { id: (object/get @m id), content: (object/get @m content), sender: (if (default (object/get @m fromViewer) false) "me" "peer"), senderName: @entity.peerHandle, createdAt: (object/get @m createdAt), flagNote: (if (default (object/get @m flagged) false) (if (!= (default (object/get @m moderationReason) "") "") (i18n/t "connection.flaggedReason" { reason: (default (object/get @m moderationReason) "") }) (i18n/t "connection.flaggedOffTopic")) "") })), fields: [
+            { name: content, variant: body },
+            { name: flagNote, variant: caption },
+            { name: createdAt, format: date }
+          ] },
+          { type: chat-bar, placeholder: (i18n/t "connection.composerPlaceholder"), sendEvent: SEND, focusRequest: { id: @entity.quoteSeq, text: @entity.quote } }
+        ] }] })
+        (render-ui toast { type: alert, variant: error, message: (i18n/t "connection.sendFailed") })
+      MESSAGE_QUOTE -> active
+        (set @entity.quote (str/concat "> " (default ?row.content "") "\n\n"))
+        (set @entity.quoteSeq (+ @entity.quoteSeq 1))
+        (render-ui main { type: container, size: md, className: "h-full min-h-0 flex-1", children: [
+          { type: stack, direction: vertical, gap: md, className: "h-full min-h-0", children: [
+          { type: page-header, title: @entity.peerHandle, subtitle: (i18n/t "connection.discussing" { topic: @entity.originLabel }) },
+          { type: stack, direction: horizontal, gap: xs, wrap: true, aria-label: (i18n/t "connection.topics"), children: (array/map @entity.badges (fn b { type: button, size: sm, variant: (if (default (object/get @b active) false) secondary ghost), icon: (if (== (object/get @b kind) "friction") alert-triangle tag), label: (object/get @b label), action: SELECT_BADGE, actionPayload: { badgeId: (object/get @b id) } })) },
+          { type: data-list, variant: message, itemClickEvent: MESSAGE_QUOTE, senderField: sender, senderLabelField: senderName, currentUser: "me", gap: sm, className: "flex-1 min-h-0 overflow-y-auto", emptyIcon: message-circle, emptyMessage: (i18n/t "connection.startDiscussion" { topic: @entity.originLabel }), entity: (array/map @entity.messages (fn m { id: (object/get @m id), content: (object/get @m content), sender: (if (default (object/get @m fromViewer) false) "me" "peer"), senderName: @entity.peerHandle, createdAt: (object/get @m createdAt), flagNote: (if (default (object/get @m flagged) false) (if (!= (default (object/get @m moderationReason) "") "") (i18n/t "connection.flaggedReason" { reason: (default (object/get @m moderationReason) "") }) (i18n/t "connection.flaggedOffTopic")) "") })), fields: [
+            { name: content, variant: body },
+            { name: flagNote, variant: caption },
+            { name: createdAt, format: date }
+          ] },
+          { type: chat-bar, placeholder: (i18n/t "connection.composerPlaceholder"), sendEvent: SEND, focusRequest: { id: @entity.quoteSeq, text: @entity.quote } }
+        ] }] })
+    }
+
+    state archived {
+      INIT -> loading
+        (set @entity.connectionId (default ?id ""))
+        (render-ui main { type: container, size: md, children: [
+          { type: stack, direction: vertical, gap: md, children: [
+            { type: page-header, title: "", isLoading: true },
+            { type: skeleton, variant: text, rows: 6 }
+          ] }
+        ] })
+        (when (validate/required @entity.connectionId)
+          (emit KNOWLEDGE_CONNECTION { connectionId: @entity.connectionId, key: (as (str/concat @config.callScope "|" @config.callName "|THREAD_LOADED") CallKey) }))
+      MESSAGE_QUOTE -> archived
+        (notify info (i18n/t "connection.archivedNotice"))
+    }
+
+    state failed {
+      INIT -> loading
+        (set @entity.connectionId (default ?id ""))
+        (render-ui main { type: container, size: md, children: [
+          { type: stack, direction: vertical, gap: md, children: [
+            { type: page-header, title: "", isLoading: true },
+            { type: skeleton, variant: text, rows: 6 }
+          ] }
+        ] })
+        (when (validate/required @entity.connectionId)
+          (emit KNOWLEDGE_CONNECTION { connectionId: @entity.connectionId, key: (as (str/concat @config.callScope "|" @config.callName "|THREAD_LOADED") CallKey) }))
+      RETRY -> loading
+        (render-ui main { type: container, size: md, children: [
+          { type: stack, direction: vertical, gap: md, children: [
+            { type: page-header, title: "", isLoading: true },
+            { type: skeleton, variant: text, rows: 6 }
+          ] }
+        ] })
+        (emit KNOWLEDGE_CONNECTION { connectionId: @entity.connectionId, key: (as (str/concat @config.callScope "|" @config.callName "|THREAD_LOADED") CallKey) })
+    }
+
+    emits {
+      SELECT_BADGE -> external {
+        badgeId : string!
+      }
+        @description "The learner picked a topic badge."
+        @tier "internal"
+      SEND -> external {
+        message : string
+      }
+        @description "The learner sent a message from the composer."
+        @tier "internal"
+      RETRY -> external {
+      }
+        @description "The learner asked to reload a discussion that failed to load."
+        @tier "internal"
+      KNOWLEDGE_CONNECTION -> external { connectionId : string!, key : CallKey }
+      KNOWLEDGE_SEND_MESSAGE -> external { connectionId : string!, content : string!, activeBadgeId : string, key : CallKey }
+      KNOWLEDGE_SET_ACTIVE_BADGE -> external { connectionId : string!, badgeId : string!, key : CallKey }
+    }
+
+    listens {
+      ThreadPoller.THREAD_POLL -> THREAD_POLL
+      MESSAGE_QUOTE {
+        id : string!
+        row : ThreadRow!
+      }
+        @description "A message row was clicked; an open discussion quotes it into the composer."
+        @tier "presentation"
+      INIT {
+        id : string
+      }
+        @description "Opens the connection named by the route's id."
+      *.KNOWLEDGE_CONNECTION_RESULT -> THREAD_LOADED when (= ?key (str/concat @config.callScope "|" @config.callName "|THREAD_LOADED"))
+      *.KNOWLEDGE_FAILED -> THREAD_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|THREAD_LOADED"))
+      *.KNOWLEDGE_SEND_MESSAGE_RESULT -> MESSAGE_SENT when (= ?key (str/concat @config.callScope "|" @config.callName "|MESSAGE_SENT"))
+      *.KNOWLEDGE_FAILED -> SEND_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|MESSAGE_SENT"))
+      *.KNOWLEDGE_SET_ACTIVE_BADGE_RESULT -> BADGE_SAVED when (= ?key (str/concat @config.callScope "|" @config.callName "|BADGE_SAVED"))
+      *.KNOWLEDGE_FAILED -> BADGE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|BADGE_SAVED"))
+      *.KNOWLEDGE_FAILED -> POLL_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|THREAD_LOADED"))
+      BADGE_FAILED {
+        error : string
+      }
+        @description "The chosen topic could not be saved."
+        @tier "internal"
+      BADGE_SAVED {
+        saved : boolean
+      }
+        @description "The chosen topic was saved."
+        @tier "internal"
+      MESSAGE_SENT {
+        messageId : string
+      }
+        @description "The message was stored."
+        @tier "internal"
+      POLL_FAILED {
+        error : string
+      }
+        @description "A background refresh of the discussion failed."
+        @tier "internal"
+      SEND_FAILED {
+        error : string
+      }
+        @description "The message could not be stored."
+        @tier "internal"
+      THREAD_FAILED {
+        error : string
+      }
+        @description "The discussion could not be loaded."
+        @tier "internal"
+      THREAD_LOADED {
+        status : string!
+        peerHandle : string!
+        originKind : string
+        originLabel : string
+        badges : [ConnectionBadge]!
+        messages : [ThreadMessage]
+      }
+        @description "The discussion arrived."
+        @tier "internal"
+    }
+    config {
+      callName : string = "ConnectionDiscussion"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+  }
+
+  page "/connections/:id" as KflowConnectionPage -> ConnectionLayout, ConnectionDetailLayout, ConnectionDiscussion, ConnectionRecent, ConnectionRoute, ThreadPoller, ConnectionLanguage, ConnectionThemeMenu
+}

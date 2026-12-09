@@ -1,0 +1,446 @@
+app std-physics-pendulum [
+  version: "2.0.0",
+  description: "Pendulum engine — swings a bob about a fixed pivot via rigid-length projection, substepped for smooth motion, and renders a physics-canvas with a pivot fixture, a rod, an angle marker measured from vertical, a bob trail, and labeled tension/gravity vectors. The Step/Run-Pause/Reset transport and the step clock come from the std-learn-transport atom (PendulumTransport); the swing lives in the sibling PendulumSim trait, which transitions directly on the transport's LEARN_STEP (applies one substepped rigid-length projection pass), LEARN_RESET (reseeds bodies, trails, vectors, angles, and readouts from config), and LEARN_UPDATED (full-shell repaint) broadcasts — delivered by the same bare-event cascade the lab routers use — and owns the full-shell scene render (the transport strip is embedded via @trait.PendulumTransport — one render authority per shared entity); a pendulum never reaches rest in this model, so done stays false-only. Standalone by default; behind a lab router set matchMode and it renders only when MODE_SELECTED matches."
+]
+orbital PendulumEngineOrbital {
+  type PendulumBody = {
+    id : string!
+    x : number!
+    y : number!
+    radius : number
+    color : string
+    label : string
+    vx : number
+    vy : number
+    fx : number
+    fy : number
+  }
+  type PendulumPoint = {
+    x : number!
+    y : number!
+  }
+  type PendulumTrail = {
+    id : string
+    points : [PendulumPoint]!
+    color : string?
+  }
+  type PendulumVector = {
+    body : string
+    dx : number!
+    dy : number!
+    color : string
+    label : string
+  }
+  type PendulumAngle = {
+    x : number!
+    y : number!
+    from : number!
+    to : number!
+    radius : number
+    color : string
+    label : string
+  }
+  type PendulumSceneObject = {
+    kind : "pivot"!
+    x : number
+    y : number
+    label : string
+  }
+  type PendulumConstraint = {
+    from : string!
+    to : string!
+    kind : string
+    color : string
+  }
+  type PendulumReadout = {
+    label : string!
+    value : string!
+    color : string
+  }
+
+  entity PendulumState [runtime, shared] {
+    id : string!
+    active : boolean = false
+    title : string
+    running : boolean = false
+    steps : int = 0
+    elapsedMs : number = 0
+    done : boolean = false
+    bodies : [PendulumBody] = []
+    trails : [PendulumTrail] = []
+    vectors : [PendulumVector]
+    angles : [PendulumAngle]
+    sceneObjects : [PendulumSceneObject]
+    constraints : [PendulumConstraint]
+    readouts : [PendulumReadout] = []
+    narration : string = ""
+  }
+
+  uses LearnTransport from "std/behaviors/std-learn-transport"
+
+  trait PendulumTransport = LearnTransport.traits.LearnTransportSim -> PendulumState {
+    config {
+      title: "Pendulum"
+      summary: "A bob swings from a pivot under tension and gravity."
+      stepIntervalMs: 500
+    }
+    listens {
+      PendulumSim.TOGGLE_RUN -> TOGGLE_RUN
+      PendulumSim.STEP -> STEP
+      PendulumSim.RESET -> RESET
+      SPEED_SET {
+        speed : number
+      }
+      MODE_SELECTED {
+        mode : string
+      }
+    }
+  }
+
+  trait PendulumSim -> @rebindable PendulumState [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle when (== @config.matchMode "")
+        (set @entity.done false)
+        (let (
+            (pivotX (* @config.width @config.pivotXFrac))
+            (pivotY (* @config.height @config.pivotYFrac))
+            (configBob : PendulumBody (default (array/nth @config.bodies 0) { id: "", x: 0, y: 0 }))
+            (bobId (object/get @configBob id))
+            (bobX (object/get @configBob x))
+            (bobY (object/get @configBob y))
+            (dx (- @bobX @pivotX))
+            (dy (- @bobY @pivotY))
+            (dist (math/hypot @dx @dy))
+            (bearingDeg (math/rad-deg (math/atan2 @dy @dx)))
+            (thetaFromVertical (- @bearingDeg 90))
+            (thetaLabel (str/concat (str/concat "" (math/round @thetaFromVertical 1)) "°"))
+            (tMag (* @config.gravity (* @config.vectorScale (math/cos (math/deg-rad @thetaFromVertical)))))
+            (ux (default (/ (* -1 @dx) @dist) 0))
+            (uy (default (/ (* -1 @dy) @dist) 0))
+          )
+          (do
+            (set @entity.sceneObjects [ { kind: "pivot", x: @pivotX, y: @pivotY, label: "pivot" } ])
+            (set @entity.bodies (array/concat [ { id: "pivot", x: @pivotX, y: @pivotY, radius: 6, color: "ink", label: "", vx: 0, vy: 0, fx: 0, fy: 0 } ] [ @configBob ]))
+            (set @entity.constraints [ { from: "pivot", to: @bobId, kind: "rod", color: "ink" } ])
+            (set @entity.trails [ { id: @bobId, points: [ { x: @bobX, y: @bobY } ], color: (object/get @configBob color) } ])
+            (set @entity.vectors [
+              { body: @bobId, dx: 0, dy: (* @config.gravity @config.vectorScale), color: "series-5", label: "mg" },
+              { body: @bobId, dx: (* @ux @tMag), dy: (* @uy @tMag), color: "series-6", label: "T" }
+            ])
+            (set @entity.angles [ { x: @pivotX, y: @pivotY, from: 90, to: @bearingDeg, radius: 24, color: "series-2", label: @thetaLabel } ])
+            (set @entity.readouts [ { label: "θ", value: @thetaLabel } ])
+            (set @entity.narration (str/concat "ready — bob at " (str/concat @thetaLabel " from vertical; press Step or Run to swing")))))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.PendulumTransport,
+                { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, constraints: @entity.constraints, sceneObjects: @entity.sceneObjects, trails: @entity.trails, vectors: @entity.vectors, angles: @entity.angles, showVelocity: @config.showVelocity, showForces: false, velocityScale: @config.velocityScale, readouts: @entity.readouts },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+        (emit PENDULUM_UPDATED { bodies: @entity.bodies, trails: @entity.trails, readouts: @entity.readouts, narration: @entity.narration })
+
+      MODE_SELECTED -> idle when (and (not (== @config.matchMode "")) (not (== ?mode @config.matchMode)))
+        (render-ui main null)
+
+      MODE_SELECTED -> idle when (== ?mode @config.matchMode)
+        (set @entity.done false)
+        (let (
+            (pivotX (* @config.width @config.pivotXFrac))
+            (pivotY (* @config.height @config.pivotYFrac))
+            (configBob : PendulumBody (default (array/nth @config.bodies 0) { id: "", x: 0, y: 0 }))
+            (bobId (object/get @configBob id))
+            (bobX (object/get @configBob x))
+            (bobY (object/get @configBob y))
+            (dx (- @bobX @pivotX))
+            (dy (- @bobY @pivotY))
+            (dist (math/hypot @dx @dy))
+            (bearingDeg (math/rad-deg (math/atan2 @dy @dx)))
+            (thetaFromVertical (- @bearingDeg 90))
+            (thetaLabel (str/concat (str/concat "" (math/round @thetaFromVertical 1)) "°"))
+            (tMag (* @config.gravity (* @config.vectorScale (math/cos (math/deg-rad @thetaFromVertical)))))
+            (ux (default (/ (* -1 @dx) @dist) 0))
+            (uy (default (/ (* -1 @dy) @dist) 0))
+          )
+          (do
+            (set @entity.sceneObjects [ { kind: "pivot", x: @pivotX, y: @pivotY, label: "pivot" } ])
+            (set @entity.bodies (array/concat [ { id: "pivot", x: @pivotX, y: @pivotY, radius: 6, color: "ink", label: "", vx: 0, vy: 0, fx: 0, fy: 0 } ] [ @configBob ]))
+            (set @entity.constraints [ { from: "pivot", to: @bobId, kind: "rod", color: "ink" } ])
+            (set @entity.trails [ { id: @bobId, points: [ { x: @bobX, y: @bobY } ], color: (object/get @configBob color) } ])
+            (set @entity.vectors [
+              { body: @bobId, dx: 0, dy: (* @config.gravity @config.vectorScale), color: "series-5", label: "mg" },
+              { body: @bobId, dx: (* @ux @tMag), dy: (* @uy @tMag), color: "series-6", label: "T" }
+            ])
+            (set @entity.angles [ { x: @pivotX, y: @pivotY, from: 90, to: @bearingDeg, radius: 24, color: "series-2", label: @thetaLabel } ])
+            (set @entity.readouts [ { label: "θ", value: @thetaLabel } ])
+            (set @entity.narration (str/concat "ready — bob at " (str/concat @thetaLabel " from vertical; press Step or Run to swing")))))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.PendulumTransport,
+                { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, constraints: @entity.constraints, sceneObjects: @entity.sceneObjects, trails: @entity.trails, vectors: @entity.vectors, angles: @entity.angles, showVelocity: @config.showVelocity, showForces: false, velocityScale: @config.velocityScale, readouts: @entity.readouts },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+        (emit PENDULUM_UPDATED { bodies: @entity.bodies, trails: @entity.trails, readouts: @entity.readouts, narration: @entity.narration })
+
+      ;; a pendulum never terminates under rigid-length projection — done is never set true here
+      LEARN_STEP -> idle when (and (== @entity.active true) (not (== @entity.done true)))
+        (let (
+            (pivotX (* @config.width @config.pivotXFrac))
+            (pivotY (* @config.height @config.pivotYFrac))
+            (newBodies (array/reduce (array/range @config.substeps) @entity.bodies (fn acc s
+              (array/map @acc (fn b
+                (if (== (object/get @b id) "pivot")
+                  @b
+                  (let (
+                      (nvy (* (+ (default (object/get @b vy) 0) @config.gravity) @config.damping))
+                      (nvx (* (default (object/get @b vx) 0) @config.damping))
+                    )
+                    (let (
+                        (px (+ (object/get @b x) @nvx))
+                        (py (+ (object/get @b y) @nvy))
+                      )
+                      (let (
+                          (rdx (- @px @pivotX))
+                          (rdy (- @py @pivotY))
+                        )
+                        (let (
+                            (rdist (math/hypot @rdx @rdy))
+                          )
+                          (let (
+                              (s (default (/ @config.length @rdist) 0))
+                            )
+                            (let (
+                                (cxp (+ @pivotX (* @rdx @s)))
+                                (cyp (+ @pivotY (* @rdy @s)))
+                              )
+                              (object/merge @b {
+                                x: @cxp,
+                                y: @cyp,
+                                vx: (- @cxp (object/get @b x)),
+                                vy: (- @cyp (object/get @b y))
+                              })))))))))))))
+            (bob : PendulumBody (default (array/nth @newBodies 1) { id: "", x: 0, y: 0 }))
+            (bobId (object/get @bob id))
+            (bobX (object/get @bob x))
+            (bobY (object/get @bob y))
+            (dx (- @bobX @pivotX))
+            (dy (- @bobY @pivotY))
+            (dist (math/hypot @dx @dy))
+            (bearingDeg (math/rad-deg (math/atan2 @dy @dx)))
+            (thetaFromVertical (- @bearingDeg 90))
+            (thetaLabel (str/concat (str/concat "" (math/round @thetaFromVertical 1)) "°"))
+            (tMag (* @config.gravity (* @config.vectorScale (math/cos (math/deg-rad @thetaFromVertical)))))
+            (ux (default (/ (* -1 @dx) @dist) 0))
+            (uy (default (/ (* -1 @dy) @dist) 0))
+            (prevPts : [PendulumPoint] (object/get (default (array/nth @entity.trails 0) { points: [] }) points))
+            (appended (array/append @prevPts { x: @bobX, y: @bobY }))
+            (n (array/len @appended))
+          )
+          (do
+            (set @entity.bodies @newBodies)
+            (set @entity.trails [ { id: @bobId, points: (if (> @n @config.traceLength) (array/drop @appended (- @n @config.traceLength)) @appended), color: (object/get @bob color) } ])
+            (set @entity.vectors [
+              { body: @bobId, dx: 0, dy: (* @config.gravity @config.vectorScale), color: "series-5", label: "mg" },
+              { body: @bobId, dx: (* @ux @tMag), dy: (* @uy @tMag), color: "series-6", label: "T" }
+            ])
+            (set @entity.angles [ { x: @pivotX, y: @pivotY, from: 90, to: @bearingDeg, radius: 24, color: "series-2", label: @thetaLabel } ])
+            (set @entity.readouts [ { label: "θ", value: @thetaLabel } ])
+            (set @entity.narration (str/concat "swinging — " (str/concat @thetaLabel " from vertical")))))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.PendulumTransport,
+                { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, constraints: @entity.constraints, sceneObjects: @entity.sceneObjects, trails: @entity.trails, vectors: @entity.vectors, angles: @entity.angles, showVelocity: @config.showVelocity, showForces: false, velocityScale: @config.velocityScale, readouts: @entity.readouts },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+        (emit PENDULUM_UPDATED { bodies: @entity.bodies, trails: @entity.trails, readouts: @entity.readouts, narration: @entity.narration })
+
+      LEARN_RESET -> idle when (== @entity.active true)
+        (set @entity.done false)
+        (let (
+            (pivotX (* @config.width @config.pivotXFrac))
+            (pivotY (* @config.height @config.pivotYFrac))
+            (configBob : PendulumBody (default (array/nth @config.bodies 0) { id: "", x: 0, y: 0 }))
+            (bobId (object/get @configBob id))
+            (bobX (object/get @configBob x))
+            (bobY (object/get @configBob y))
+            (dx (- @bobX @pivotX))
+            (dy (- @bobY @pivotY))
+            (dist (math/hypot @dx @dy))
+            (bearingDeg (math/rad-deg (math/atan2 @dy @dx)))
+            (thetaFromVertical (- @bearingDeg 90))
+            (thetaLabel (str/concat (str/concat "" (math/round @thetaFromVertical 1)) "°"))
+            (tMag (* @config.gravity (* @config.vectorScale (math/cos (math/deg-rad @thetaFromVertical)))))
+            (ux (default (/ (* -1 @dx) @dist) 0))
+            (uy (default (/ (* -1 @dy) @dist) 0))
+          )
+          (do
+            (set @entity.sceneObjects [ { kind: "pivot", x: @pivotX, y: @pivotY, label: "pivot" } ])
+            (set @entity.bodies (array/concat [ { id: "pivot", x: @pivotX, y: @pivotY, radius: 6, color: "ink", label: "", vx: 0, vy: 0, fx: 0, fy: 0 } ] [ @configBob ]))
+            (set @entity.constraints [ { from: "pivot", to: @bobId, kind: "rod", color: "ink" } ])
+            (set @entity.trails [ { id: @bobId, points: [ { x: @bobX, y: @bobY } ], color: (object/get @configBob color) } ])
+            (set @entity.vectors [
+              { body: @bobId, dx: 0, dy: (* @config.gravity @config.vectorScale), color: "series-5", label: "mg" },
+              { body: @bobId, dx: (* @ux @tMag), dy: (* @uy @tMag), color: "series-6", label: "T" }
+            ])
+            (set @entity.angles [ { x: @pivotX, y: @pivotY, from: 90, to: @bearingDeg, radius: 24, color: "series-2", label: @thetaLabel } ])
+            (set @entity.readouts [ { label: "θ", value: @thetaLabel } ])
+            (set @entity.narration (str/concat "ready — bob at " (str/concat @thetaLabel " from vertical; press Step or Run to swing")))))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.PendulumTransport,
+                { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, constraints: @entity.constraints, sceneObjects: @entity.sceneObjects, trails: @entity.trails, vectors: @entity.vectors, angles: @entity.angles, showVelocity: @config.showVelocity, showForces: false, velocityScale: @config.velocityScale, readouts: @entity.readouts },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+        (emit PENDULUM_UPDATED { bodies: @entity.bodies, trails: @entity.trails, readouts: @entity.readouts, narration: @entity.narration })
+
+      LEARN_UPDATED -> idle when (== @entity.active true)
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.PendulumTransport,
+                { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, constraints: @entity.constraints, sceneObjects: @entity.sceneObjects, trails: @entity.trails, vectors: @entity.vectors, angles: @entity.angles, showVelocity: @config.showVelocity, showForces: false, velocityScale: @config.velocityScale, readouts: @entity.readouts },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+    }
+
+    listens {
+      PendulumTransport.LEARN_RESET -> LEARN_RESET
+      PendulumTransport.LEARN_STEP -> LEARN_STEP
+      PendulumTransport.LEARN_UPDATED -> LEARN_UPDATED
+      MODE_SELECTED {
+        mode : string
+      }
+        @description "Lab router broadcast naming the active mode; this instrument renders when the mode equals matchMode, otherwise renders null."
+        @tier "domain"
+      LEARN_STEP {
+        steps : int
+      }
+        @description "One step of the transport clock or Step button (from the composed std-learn-transport trait); applies one substepped rigid-length projection pass."
+        @tier "domain"
+      LEARN_RESET {
+      }
+        @description "Transport Reset broadcast (from the composed std-learn-transport trait); reseeds the bodies, trails, vectors, angles, sceneObjects, constraints, and readouts from config."
+        @tier "domain"
+      LEARN_UPDATED {
+        running : boolean
+        steps : int
+      }
+        @description "Transport state broadcast on load and Run/Pause toggle (from the composed std-learn-transport trait); repaints the full shell so the strip's Run/Pause label and step caption stay fresh."
+        @tier "domain"
+    }
+
+    emits {
+      PENDULUM_UPDATED -> external {
+        bodies : [PendulumBody]
+        trails : [PendulumTrail]
+        readouts : [PendulumReadout]
+        narration : string
+      }
+        @description "The scene and computed angle-from-vertical readout after each step/toggle/reset — a composed listener (graph, readout, mirror canvas) can subscribe; a harmless no-op when the atom runs standalone."
+        @synonyms "pendulum, simple pendulum, swing, rigid rod, period"
+        @tier "domain"
+      RESET {
+      }
+        @tier "presentation"
+      STEP {
+      }
+        @tier "presentation"
+      TOGGLE_RUN {
+      }
+        @tier "presentation"
+    }
+
+    config {
+      matchMode : string = ""
+        @label "Match Mode"
+        @description "When composed behind a lab router, the MODE_SELECTED mode value this instrument responds to. Empty string means standalone — render immediately on INIT."
+        @tier "presentation"
+      substeps : number = 8
+        @label "Substeps"
+        @description "Integration substeps applied per Step press or tick, for smoother motion at a coarse UI cadence."
+        @synonyms "integration steps, sub-steps, physics substeps"
+        @tier "domain"
+      gravity : number = 0.5
+        @label "Gravity"
+        @description "Downward acceleration added to the bob's vy every substep before the length projection."
+        @tier "domain"
+      damping : number = 0.995
+        @label "Damping"
+        @description "Fraction of the bob's velocity retained each substep (air resistance)."
+        @tier "domain"
+      length : number = 170
+        @label "Length"
+        @description "Rigid rod length — the radius the bob is projected back onto each substep."
+        @tier "domain"
+      pivotXFrac : number = 0.5
+        @label "Pivot X Fraction"
+        @description "Pivot's x, as a fraction of width."
+        @tier "domain"
+      pivotYFrac : number = 0.175
+        @label "Pivot Y Fraction"
+        @description "Pivot's y, as a fraction of height."
+        @tier "domain"
+      traceLength : number = 60
+        @label "Trace Length"
+        @description "Maximum bob-trail points retained; older points drop off the trail's tail."
+        @synonyms "trail length, trace cap, history length"
+        @tier "domain"
+      vectorScale : number = 120
+        @label "Vector Scale"
+        @description "Length multiplier turning the gravity/tension magnitudes into visible labeled arrows."
+        @tier "presentation"
+      bodies : [PendulumBody] = [
+        { id: "bob", x: 450, y: 110, radius: 18, color: "series-1", label: "", vx: 0, vy: 0, fx: 0, fy: 0 }
+      ]
+        @label "Bodies"
+        @description "The single bob; x/y is its initial swung-out position, always re-projected onto the rod length around the computed pivot on INIT/MODE_SELECTED/RESET."
+        @tier "presentation"
+      width : number = 600
+        @label "Width"
+        @description "Simulation width in pixels."
+        @tier "presentation"
+      height : number = 400
+        @label "Height"
+        @description "Simulation height in pixels."
+        @tier "presentation"
+      backgroundColor : string = ""
+        @label "Background Color"
+        @description "Canvas background color; empty uses the theme drawing ground."
+        @tier "presentation"
+      showVelocity : boolean = true
+        @label "Show Velocity"
+        @description "Draw the bob's built-in velocity arrow in addition to the labeled tension/gravity vectors."
+        @tier "presentation"
+      velocityScale : number = 5
+        @label "Velocity Scale"
+        @description "Length multiplier for the velocity arrow."
+        @tier "presentation"
+    }
+  }
+
+  page "/physics-pendulum" as PendulumEnginePage -> PendulumTransport, PendulumSim
+}

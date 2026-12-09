@@ -1,0 +1,310 @@
+{
+ "atom": "knowledge/atoms/knowledge-paths-front.lolo",
+ "trait": "PathsFront",
+ "note": "knowledge-paths-front: a page that remounts while a request is in flight (navigate away and back) sends INIT to a busy front; the front keeps the running request and its backlog, so the answer still reaches the caller under its key. Before 2026-11-16 a busy INIT went idle and dropped them, and the dashboard grid waited forever.",
+ "cases": [
+  {
+   "id": "a-remount-while-busy-keeps-the-running-request",
+   "steps": [
+    {
+     "event": "INIT",
+     "from": "busy",
+     "entity": {
+      "id": "f",
+      "key": "Dash|Grid|LIST_LOADED",
+      "cancelled": false,
+      "event": "KNOWLEDGE_LIST_PATHS",
+      "backlog": []
+     },
+     "payload": {},
+     "expect": {
+      "state": "busy",
+      "emits": []
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "the-answer-after-a-busy-remount-reaches-the-caller-under-its-key",
+   "steps": [
+    {
+     "event": "INIT",
+     "from": "busy",
+     "entity": {
+      "id": "f",
+      "key": "Dash|Grid|LIST_LOADED",
+      "cancelled": false,
+      "event": "KNOWLEDGE_LIST_PATHS",
+      "backlog": []
+     },
+     "payload": {},
+     "expect": {
+      "state": "busy"
+     }
+    },
+    {
+     "event": "Done_KNOWLEDGE_LIST_PATHS_RESULT",
+     "payload": {
+      "items": [],
+      "total": 0,
+      "page": 1,
+      "totalPages": 1,
+      "clusters": []
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_LIST_PATHS_RESULT",
+        "payload": {
+         "key": "Dash|Grid|LIST_LOADED",
+         "total": 0
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-an-idle-front-stays-idle-on-init",
+   "steps": [
+    {
+     "event": "INIT",
+     "from": "idle",
+     "entity": {
+      "id": "f"
+     },
+     "payload": {},
+     "expect": {
+      "state": "idle",
+      "emits": []
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-queued-ask-with-unset-optional-fields-is-forwarded",
+   "steps": [
+    {
+     "event": "FrontNext",
+     "from": "idle",
+     "entity": {
+      "id": "f",
+      "backlog": [
+       {
+        "event": "KNOWLEDGE_LIST_PATHS",
+        "key": "|KflowRecent|RECENT_LOADED",
+        "req": {
+         "clusterId": null,
+         "limit": 5,
+         "page": null,
+         "search": null,
+         "sort": "recent"
+        }
+       }
+      ]
+     },
+     "payload": {},
+     "expect": {
+      "state": "busy",
+      "emits": [
+       {
+        "event": "FWD_KNOWLEDGE_LIST_PATHS",
+        "payload": {
+         "sort": "recent",
+         "limit": 5
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-route-change-cancels-a-waiting-page-bound-ask-of-the-left-page",
+   "steps": [
+    {
+     "event": "FrontRoute",
+     "from": "busy",
+     "entity": {
+      "id": "f",
+      "key": "Dash|Map|MAP_LOADED",
+      "cancelled": false,
+      "event": "pathMap",
+      "backlog": [
+       {
+        "event": "KNOWLEDGE_PATH_MAP",
+        "key": "Dash|Grid|LIST",
+        "req": {},
+        "page": "home"
+       },
+       {
+        "event": "KNOWLEDGE_PATH_MAP",
+        "key": "Chrome|Recent|R",
+        "req": {}
+       }
+      ],
+      "currentPage": "home"
+     },
+     "payload": {
+      "page": "path"
+     },
+     "expect": {
+      "state": "busy",
+      "emitCounts": {
+       "KNOWLEDGE_CANCELLED": 1
+      },
+      "emits": [
+       {
+        "event": "KNOWLEDGE_CANCELLED",
+        "payload": {
+         "key": "Dash|Grid|LIST"
+        }
+       }
+      ],
+      "entity": {
+       "currentPage": "path",
+       "backlog": [
+        {
+         "event": "KNOWLEDGE_PATH_MAP",
+         "key": "Chrome|Recent|R",
+         "req": {}
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-an-untagged-or-same-page-ask-survives-a-route-change",
+   "steps": [
+    {
+     "event": "FrontRoute",
+     "from": "busy",
+     "entity": {
+      "id": "f",
+      "key": "Dash|Map|MAP_LOADED",
+      "cancelled": false,
+      "event": "pathMap",
+      "backlog": [
+       {
+        "event": "KNOWLEDGE_PATH_MAP",
+        "key": "Chrome|Recent|R",
+        "req": {}
+       },
+       {
+        "event": "KNOWLEDGE_PATH_MAP",
+        "key": "Path|Body|P",
+        "req": {},
+        "page": "path"
+       }
+      ],
+      "currentPage": "home"
+     },
+     "payload": {
+      "page": "path"
+     },
+     "expect": {
+      "state": "busy",
+      "emitCounts": {
+       "KNOWLEDGE_CANCELLED": 0
+      },
+      "entity": {
+       "currentPage": "path",
+       "backlog": [
+        {
+         "event": "KNOWLEDGE_PATH_MAP",
+         "key": "Chrome|Recent|R",
+         "req": {}
+        },
+        {
+         "event": "KNOWLEDGE_PATH_MAP",
+         "key": "Path|Body|P",
+         "req": {},
+         "page": "path"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-page-bound-ask-is-tagged-with-the-current-page",
+   "steps": [
+    {
+     "event": "KNOWLEDGE_PATH_MAP",
+     "from": "busy",
+     "entity": {
+      "id": "f",
+      "key": "Dash|Map|MAP_LOADED",
+      "cancelled": false,
+      "event": "pathMap",
+      "backlog": [],
+      "currentPage": "home"
+     },
+     "payload": {
+      "key": "Dash|Map|M2",
+      "pageBound": true
+     },
+     "expect": {
+      "state": "busy",
+      "entity": {
+       "backlog": [
+        {
+         "event": "KNOWLEDGE_PATH_MAP",
+         "key": "Dash|Map|M2",
+         "req": {},
+         "page": "home"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-an-ask-without-page-bound-is-never-tagged",
+   "steps": [
+    {
+     "event": "KNOWLEDGE_PATH_MAP",
+     "from": "busy",
+     "entity": {
+      "id": "f",
+      "key": "Dash|Map|MAP_LOADED",
+      "cancelled": false,
+      "event": "pathMap",
+      "backlog": [],
+      "currentPage": "home"
+     },
+     "payload": {
+      "key": "Comp|Tools|M"
+     },
+     "expect": {
+      "state": "busy",
+      "entity": {
+       "backlog": [
+        {
+         "event": "KNOWLEDGE_PATH_MAP",
+         "key": "Comp|Tools|M",
+         "req": {},
+         "page": null
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "config": {}
+  }
+ ]
+}

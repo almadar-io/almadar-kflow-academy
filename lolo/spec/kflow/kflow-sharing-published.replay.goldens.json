@@ -1,0 +1,129 @@
+{
+ "atom": "kflow/atoms/kflow-sharing.lolo",
+ "trait": "SharingCourses",
+ "cases": [
+  {
+   "id": "a-mentor-sees-the-course-they-published-while-loading",
+   "steps": [
+    {
+     "from": "loading",
+     "entity": {
+      "id": "v",
+      "published": []
+     },
+     "event": "PUBLISHED_LOADED",
+     "payload": {
+      "data": [
+       {
+        "id": "sc1",
+        "mentorId": "m1",
+        "title": "Elixir",
+        "package": "{}",
+        "studentEmails": [
+         "s@example.com"
+        ],
+        "publishedAt": "2026-12-04T10:00:00.000Z",
+        "sourceGraphId": "g1"
+       }
+      ],
+      "totalCount": 1
+     },
+     "identity": {
+      "id": "m1",
+      "name": "Mentor",
+      "email": "m@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "loading",
+      "entity": {
+       "published": [
+        {
+         "id": "sc1",
+         "title": "Elixir",
+         "sourceGraphId": "g1"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-mentor-sees-the-course-they-published-once-ready",
+   "steps": [
+    {
+     "from": "ready",
+     "entity": {
+      "id": "v",
+      "published": []
+     },
+     "event": "PUBLISHED_LOADED",
+     "payload": {
+      "data": [
+       {
+        "id": "sc1",
+        "mentorId": "m1",
+        "title": "Elixir",
+        "package": "{}",
+        "studentEmails": [
+         "s@example.com"
+        ],
+        "publishedAt": "2026-12-04T10:00:00.000Z",
+        "sourceGraphId": "g1"
+       }
+      ],
+      "totalCount": 1
+     },
+     "identity": {
+      "id": "m1",
+      "name": "Mentor",
+      "email": "m@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "published": [
+        {
+         "id": "sc1",
+         "title": "Elixir",
+         "sourceGraphId": "g1"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-no-published-course-lists-none",
+   "steps": [
+    {
+     "from": "ready",
+     "entity": {
+      "id": "v",
+      "published": []
+     },
+     "event": "PUBLISHED_LOADED",
+     "payload": {
+      "data": [],
+      "totalCount": 0
+     },
+     "identity": {
+      "id": "m1",
+      "name": "Mentor",
+      "email": "m@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "published": []
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,98 @@
+# KFlow on your own machine: KFlow on http://localhost:3000, its sign-in issuer on http://localhost:3001 (Caddy maps its routes),
+# Postgres for the rows, and (with --profile ollama) a bundled Ollama for the models.
+# The addresses are fixed: the programs name them (a host name is admitted only when it is public).
+services:
+  kflow:
+    build: .
+    image: kflow:local
+    command: ["orb", "serve", "dist/app.orb", "--no-mock"]
+    init: true
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      ORB_PUBLIC_ORIGIN: http://localhost:3000
+      CORS_ORIGIN: http://localhost:3000
+      AUTH_PROVIDER: oidc
+      OIDC_ISSUER_URL: http://localhost:3001
+      OIDC_AUDIENCE: kflow
+      LLM_HOST: ${LLM_HOST:?set LLM_HOST in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run node scripts/setup.mjs}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kflow-auth:
+        condition: service_started
+    networks:
+      store:
+        ipv4_address: 10.250.70.3
+
+  kflow-auth:
+    image: kflow:local
+    command: ["orb", "serve", "dist/auth.orb", "--no-mock"]
+    init: true
+    restart: unless-stopped
+    environment:
+      PORT: "3000"
+      CORS_ORIGIN: http://localhost:3000
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run node scripts/setup.mjs}
+      AUTH_PASSWORD_SALT: ${AUTH_PASSWORD_SALT:?run node scripts/setup.mjs}
+      AUTH_ISSUER_SIGNING_KEY: ${AUTH_ISSUER_SIGNING_KEY:?run node scripts/setup.mjs}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      store:
+        ipv4_address: 10.250.70.4
+
+  issuer:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - kflow-auth
+    networks:
+      - store
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kflow
+      POSTGRES_DB: kflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run node scripts/setup.mjs}
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "kflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      store:
+        ipv4_address: 10.250.70.2
+
+  ollama:
+    image: ollama/ollama
+    profiles: ["ollama"]
+    restart: unless-stopped
+    volumes:
+      - ollama:/root/.ollama
+    networks:
+      store:
+        ipv4_address: 10.250.70.5
+
+networks:
+  store:
+    ipam:
+      config:
+        - subnet: 10.250.70.0/29
+
+volumes:
+  pg:
+  ollama:

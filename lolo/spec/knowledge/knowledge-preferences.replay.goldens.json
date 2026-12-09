@@ -1,0 +1,97 @@
+{
+ "atom": "knowledge/atoms/knowledge-mastery.lolo",
+ "trait": "PreferencesStore",
+ "note": "knowledge-mastery PreferencesStore echoes the asker's askKey on PREFS_READ, PREFS_SAVED, PREFS_REJECTED and PREFS_FAILED; an unkeyed refusal is answered under the store's own key.",
+ "cases": [
+  {
+   "id": "a-read-answers-under-the-askers-key",
+   "steps": [
+    {
+     "event": "PrefsRead",
+     "payload": { "data": [] },
+     "from": "loading",
+     "entity": { "id": "l", "reqAskKey": "row-1", "reqLearner": "l" },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "PREFS_READ", "payload": { "askKey": "row-1", "learnerId": "l" } }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-save-answers-under-the-askers-key",
+   "steps": [
+    {
+     "event": "PrefsStored",
+     "payload": {},
+     "from": "saving",
+     "entity": { "id": "l", "reqAskKey": "row-2", "reqLearner": "l" },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "PREFS_SAVED", "payload": { "askKey": "row-2", "learnerId": "l" } }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-failure-answers-under-the-askers-key",
+   "steps": [
+    {
+     "event": "PrefsFailed",
+     "payload": { "error": "store down" },
+     "from": "saving",
+     "entity": { "id": "l", "reqAskKey": "row-3", "reqLearner": "l" },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "PREFS_FAILED", "payload": { "askKey": "row-3", "error": "store down" } }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-refusal-answers-under-the-askers-key",
+   "steps": [
+    {
+     "event": "PREFS_SET",
+     "payload": { "askKey": "row-4", "learnerId": "l" },
+     "from": "idle",
+     "entity": { "id": "l" },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "PREFS_REJECTED", "payload": { "askKey": "row-4", "reason": "model-required" } }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-a-refusal-without-a-key-answers-under-the-stores-own-key",
+   "steps": [
+    {
+     "event": "PREFS_SET",
+     "payload": { "learnerId": "l" },
+     "from": "idle",
+     "entity": { "id": "l", "reqSeq": 6 },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "PREFS_REJECTED", "payload": { "askKey": "prefs-l-7", "reason": "model-required" } }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  }
+ ]
+}

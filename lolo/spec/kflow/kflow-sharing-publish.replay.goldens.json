@@ -1,0 +1,68 @@
+{
+  "atom": "kflow/atoms/kflow-sharing.lolo",
+  "trait": "SharingPublish",
+  "note": "kflow-sharing publish: a publish asked with a key answers COURSE_PUBLISHED or PUBLISH_REJECTED carrying that key, so a caller running several publishes tells its answers apart; asked without one, the answers carry an empty key.",
+  "cases": [
+    {
+      "id": "a-publish-asked-with-a-key-keeps-it",
+      "steps": [
+        {
+          "identity": { "id": "u1", "role": "learner" },
+          "event": "PUBLISH_COURSE",
+          "payload": { "graphId": "g1", "courseId": "c1", "open": true, "slug": "draw-k1", "key": "k1" },
+          "expect": { "state": "publishing", "entity": { "replyKey": "k1", "slug": "draw-k1" } }
+        }
+      ]
+    },
+    {
+      "id": "control-a-publish-asked-without-a-key-keeps-an-empty-one",
+      "steps": [
+        {
+          "identity": { "id": "u1", "role": "learner" },
+          "event": "PUBLISH_COURSE",
+          "payload": { "graphId": "g1", "courseId": "c1" },
+          "expect": { "state": "publishing", "entity": { "replyKey": "" } }
+        }
+      ]
+    },
+    {
+      "id": "the-published-answer-carries-the-key",
+      "steps": [
+        {
+          "identity": { "id": "u1", "role": "learner" },
+          "from": "publishing",
+          "entity": { "id": "x", "graphId": "g1", "courseId": "c1", "slug": "draw-k1", "replyKey": "k1" },
+          "event": "SHARED",
+          "payload": { "id": "draw-k1" },
+          "expect": { "state": "idle", "emits": [{ "event": "COURSE_PUBLISHED", "payload": { "sharedCourseId": "draw-k1", "key": "k1" } }] }
+        }
+      ]
+    },
+    {
+      "id": "the-rejected-answer-carries-the-key",
+      "steps": [
+        {
+          "identity": { "id": "u1", "role": "learner" },
+          "from": "publishing",
+          "entity": { "id": "x", "graphId": "g1", "courseId": "c1", "slug": "draw-k1", "replyKey": "k1" },
+          "event": "SHARE_FAILED",
+          "payload": { "error": "store down" },
+          "expect": { "state": "idle", "emits": [{ "event": "PUBLISH_REJECTED", "payload": { "error": "store down", "key": "k1" } }] }
+        }
+      ]
+    },
+    {
+      "id": "control-an-unkeyed-publish-answers-an-empty-key",
+      "steps": [
+        {
+          "identity": { "id": "u1", "role": "learner" },
+          "from": "publishing",
+          "entity": { "id": "x", "graphId": "g1", "courseId": "c1", "slug": "", "replyKey": "" },
+          "event": "SHARED",
+          "payload": { "id": "s9" },
+          "expect": { "emits": [{ "event": "COURSE_PUBLISHED", "payload": { "sharedCourseId": "s9", "key": "" } }] }
+        }
+      ]
+    }
+  ]
+}

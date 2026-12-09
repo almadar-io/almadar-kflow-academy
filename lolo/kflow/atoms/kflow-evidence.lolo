@@ -1,0 +1,725 @@
+app kflow-evidence [
+  version: "1.0.0",
+  description: "kflow-evidence — research grounding for what KFlow teaches and what the learner believes. From a lesson, EVIDENCE_OPEN { graphId, conceptId, conceptName, description } opens a drawer with the learner's claims about that concept. CHECK_CONCEPT tests the concept's own description; CHECK_BELIEF tests a belief or question the learner wrote. A check asks the model for a paper search query, the strongest counterarguments, what evidence would change the learner's mind and the biases that could shape the claim; searches arXiv; asks the model whether each paper supports, contradicts or does not address the claim; and turns the supporting and contradicting papers into a Beta posterior (std-ml-posterior) whose mean and credible interval are shown with the verdict: supported, contradicted, or uncertain when the interval is too wide to decide. Every claim keeps its papers with their links, stance and the model's confidence, so the reasoning stays inspectable. The /research page lists every claim the learner has checked. Claims belong to the learner who made them; only they read, write or delete them.",
+  locales: [en, ar, sl],
+  egress: ["https://export.arxiv.org"],
+  net: { "api.deepseek.com:443": [tcp] }
+]
+
+type SiteLanguage = { code : string!, label : string!, href : string! }
+type KflowNavEntry = { key : "home" | "create" | "import" | "companion" | "settings" | "course" | "mentor" | "courses"!, href : string!, icon : string! }
+
+type EvidenceSourcePaper = { id : string, title : string, summary : string, authors : [string], published : string, url : string }
+
+type EvidencePaper = {
+  paperId : string!
+  title : string!
+  authors : [string]!
+  published : string!
+  url : string!
+  summary : string!
+  stance : string!
+  confidence : number!
+}
+
+type EvidenceVerdict = { id : string!, category : string!, confidence : number! }
+
+type ClaimCritique = { query : string, counterpoints : [string], wouldChangeMind : [string], biases : [string] }
+
+orbital KflowEvidence {
+  uses Chrome from "kflow/kflow-chrome" {
+    config {
+      pathPrefix: @config.pathPrefix
+      pagePath: @config.pagePath
+      languages: @config.languages
+      nav: @config.nav
+    }
+  }
+  uses Arxiv from "std/behaviors/std-arxiv"
+  uses Llm from "std/behaviors/std-llm"
+  uses Delay from "std/behaviors/std-delay"
+  uses Req from "std/behaviors/std-http-request"
+  uses Http from "std/behaviors/std-http-client"
+  uses Frame from "std/behaviors/std-http-frame"
+  uses Posterior from "std/behaviors/std-ml-posterior"
+
+  config {
+    pathPrefix : string = ""
+      @label "Language path prefix"
+      @description "Empty for English, /ar or /sl for the other languages; every in-app link and navigation is prefixed with it."
+    pagePath : string = "/research"
+      @label "Current page"
+      @description "This page's path without the language prefix; marks the active navigation entry."
+    languages : [SiteLanguage] = [{ code: "en", label: "English", href: "/research" }, { code: "ar", label: "العربية", href: "/ar/research" }, { code: "sl", label: "Slovenščina", href: "/sl/research" }]
+      @label "This page in each language"
+      @description "This page under each language prefix, listed in the app shell's language picker."
+    nav : [KflowNavEntry] = [{ key: "home", href: "/home", icon: "house" }, { key: "create", href: "/start", icon: "plus" }, { key: "import", href: "/import", icon: "upload" }, { key: "companion", href: "/companion", icon: "sparkles" }, { key: "settings", href: "/settings", icon: "settings" }]
+      @label "Menu"
+      @description "The app shell's menu entries, handed to kflow-chrome's nav; KFlow's own five by default."
+  }
+
+  expects entity Learner [identity] {
+    id : string!
+    name : string
+    email : email
+    role : "learner" | "admin"
+  }
+
+  entity KflowClaim [persistent: kflow_claims] {
+    @read   (= (object/get @entity ownerId) @user.id)
+    @create (= (object/get @entity ownerId) @user.id)
+    @update (= (object/get @entity ownerId) @user.id)
+    @delete (= (object/get @entity ownerId) @user.id)
+    id : string!
+    ownerId : Learner! @description "The learner who made the claim."
+    graphId : string @description "The learning path the claim was made on." = ""
+    conceptId : string @description "The concept the claim is about." = ""
+    conceptName : string @description "The concept's name when the claim was checked." = ""
+    statement : string! @description "The claim as checked: the concept's description or the learner's own belief." @synonyms "belief, assertion, hypothesis"
+    origin : "concept" | "belief" @description "Whether the claim is the concept's own description or a belief the learner wrote." = belief
+    query : string @description "The paper search query the check used." = ""
+    evidence : [EvidencePaper] @description "The papers that support or contradict the claim, each with its link, stance and the model's confidence." @synonyms "sources, citations, papers" = []
+    supports : number @description "How many papers support the claim." = 0
+    contradicts : number @description "How many papers contradict the claim." = 0
+    unrelated : number @description "How many papers found do not address the claim." = 0
+    verdict : "supported" | "contradicted" | "uncertain" @description "What the evidence licenses: supported or contradicted when the credible interval is narrow enough, uncertain otherwise." = uncertain
+    mean : number @description "The posterior mean of the share of papers that support the claim." = 0.5
+    hasInterval : boolean @description "Whether a credible interval could be drawn." = false
+    intervalLow : number @description "Lower bound of the 95% credible interval." = 0
+    intervalHigh : number @description "Upper bound of the 95% credible interval." = 1
+    counterpoints : [string] @description "The strongest arguments against the claim." = []
+    wouldChangeMind : [string] @description "Evidence that would show the claim is wrong." = []
+    biases : [string] @description "Biases that could shape the claim or the evidence for it." = []
+    checkedAt : instant @description "When the claim was checked."
+  }
+
+  entity EvidenceView [runtime] {
+    id : string!
+    graphId : string = ""
+    conceptId : string = ""
+    conceptName : string = ""
+    description : string = ""
+    draft : string = ""
+    claims : [KflowClaim] = []
+    statement : string = ""
+    origin : "concept" | "belief" = belief
+    query : string = ""
+    counterpoints : [string] = []
+    wouldChangeMind : [string] = []
+    biases : [string] = []
+    papers : [EvidenceSourcePaper] = []
+    evidence : [EvidencePaper] = []
+    supports : number = 0
+    contradicts : number = 0
+    unrelated : number = 0
+    error : string = ""
+  }
+
+  entity ResearchView [runtime] {
+    id : string!
+    claims : [KflowClaim] = []
+    loaded : boolean = false
+    error : string = ""
+  }
+
+  trait ResearchLayout = Chrome.traits.KflowAppLayout -> ResearchView {
+    config {
+      contentTrait: @trait.ResearchLedger
+      sidebarTrait: @trait.ResearchRecent
+      headerTrait: @trait.ResearchThemeMenu
+    }
+  }
+  trait ResearchRecent = Chrome.traits.KflowRecent { config { pickerTrait: @trait.ResearchLanguage } }
+  trait ResearchLanguage = Chrome.traits.KflowLanguagePicker {}
+  trait ResearchThemeMenu = Chrome.traits.KflowThemeMenu {}
+  trait ResearchRoute = Chrome.traits.KflowChromeRoute {}
+
+  trait EvidenceDrawer -> EvidenceView {
+    initial: closed
+
+    state closed {
+      INIT -> closed
+      EVIDENCE_OPEN -> loading
+        (set @entity.graphId ?graphId)
+        (set @entity.conceptId ?conceptId)
+        (set @entity.conceptName ?conceptName)
+        (set @entity.description (default ?description ""))
+        (set @entity.draft "")
+        (set @entity.error "")
+        (fetch KflowClaim { filter: (and (= (object/get @entity ownerId) @user.id) (= (object/get @entity conceptId) ?conceptId)), orderBy: "checkedAt", limit: @config.claimLimit, emit: { success: CLAIMS_LOADED, failure: EVIDENCE_FAILED } })
+        (render-ui drawer @config.loadingView)
+    }
+
+    state loading {
+      INIT -> closed
+        (render-ui drawer null)
+      CLAIMS_LOADED -> ready
+        (set @entity.claims (array/reverse ?data))
+        (render-ui drawer @config.claimsView)
+      EVIDENCE_FAILED -> ready
+        (set @entity.error ?error)
+        (render-ui drawer @config.claimsView)
+      CLOSE -> closed
+        (render-ui drawer null)
+    }
+
+    state ready {
+      INIT -> closed
+        (render-ui drawer null)
+      DRAFT_CHANGED -> ready
+        (set @entity.draft ?value)
+      CHECK_CONCEPT -> critiquing when (!= (str/trim @entity.description) "")
+        (set @entity.statement (str/concat @entity.conceptName ": " @entity.description))
+        (set @entity.origin concept)
+        (set @entity.error "")
+        (emit EVIDENCE_EXTRACT { text: (str/concat "Claim: " @entity.statement), schema: @config.critiqueSchema, systemPrompt: @config.critiquePrompt })
+        (render-ui drawer @config.checkingView)
+      CHECK_BELIEF -> critiquing when (!= (str/trim @entity.draft) "")
+        (set @entity.statement (str/trim @entity.draft))
+        (set @entity.origin belief)
+        (set @entity.error "")
+        (emit EVIDENCE_EXTRACT { text: (str/concat "Topic: " @entity.conceptName "\nClaim: " @entity.statement), schema: @config.critiqueSchema, systemPrompt: @config.critiquePrompt })
+        (render-ui drawer @config.checkingView)
+      DELETE_CLAIM -> saving
+        (persist delete KflowClaim ?id { emit: { success: CLAIM_DELETED, failure: EVIDENCE_FAILED } })
+        (render-ui drawer @config.loadingView)
+      CLOSE -> closed
+        (render-ui drawer null)
+    }
+
+    state critiquing {
+      INIT -> closed
+        (render-ui drawer null)
+      CRITIQUED -> searching when (!= (json/parse ?json ClaimCritique) null)
+        (let ((c (json/parse ?json ClaimCritique)))
+          (do
+            (set @entity.query (if (!= (str/trim (default @c.query "")) "") (str/trim (default @c.query "")) @entity.statement))
+            (set @entity.counterpoints (default @c.counterpoints []))
+            (set @entity.wouldChangeMind (default @c.wouldChangeMind []))
+            (set @entity.biases (default @c.biases []))))
+        (emit EVIDENCE_ARXIV_SEARCH { query: @entity.query, maxResults: @config.paperLimit })
+        (render-ui drawer @config.checkingView)
+      CRITIQUED -> ready when (= (json/parse ?json ClaimCritique) null)
+        (set @entity.error "the model's reply was not in the expected shape")
+        (render-ui drawer @config.claimsView)
+      EVIDENCE_LLM_FAILED -> ready
+        (set @entity.error ?message)
+        (render-ui drawer @config.claimsView)
+      CLOSE -> closed
+        (render-ui drawer null)
+    }
+
+    state searching {
+      INIT -> closed
+        (render-ui drawer null)
+      PAPERS_FOUND -> scoring when (= (array/len ?results) 0)
+        (set @entity.papers [])
+        (set @entity.evidence [])
+        (set @entity.supports 0)
+        (set @entity.contradicts 0)
+        (set @entity.unrelated 0)
+        (emit EVIDENCE_OBSERVE_COUNTS { successes: 0, failures: 0 })
+        (render-ui drawer @config.checkingView)
+      PAPERS_FOUND -> weighing when (> (array/len ?results) 0)
+        (set @entity.papers ?results)
+        (emit EVIDENCE_CLASSIFY {
+          items: (array/map ?results (fn p { id: (default @p.id ""), text: (str/concat "Claim: " @entity.statement "\nPaper: " (default @p.title "") ". " (default @p.summary "")) })),
+          categories: ["supports", "contradicts", "unrelated"]
+        })
+        (render-ui drawer @config.checkingView)
+      PAPERS_FAILED -> ready
+        (set @entity.error ?error)
+        (render-ui drawer @config.claimsView)
+      CLOSE -> closed
+        (render-ui drawer null)
+    }
+
+    state weighing {
+      INIT -> closed
+        (render-ui drawer null)
+      STANCES -> scoring
+        (let ((kept (array/filter ?verdicts (fn v (and (!= @v.category "unrelated") (>= @v.confidence @config.minConfidence))))))
+          (do
+            (set @entity.evidence (array/map @kept (fn v (let ((p (default (array/find @entity.papers (fn x (= (default @x.id "") @v.id))) { id: @v.id, title: "", summary: "", authors: [], published: "", url: "" })))
+              { paperId: @v.id, title: (default (object/get @p title) ""), authors: (default (object/get @p authors) []), published: (default (object/get @p published) ""), url: (default (object/get @p url) ""), summary: (default (object/get @p summary) ""), stance: @v.category, confidence: @v.confidence }))))
+            (set @entity.supports (array/count @kept (fn v (= @v.category "supports"))))
+            (set @entity.contradicts (array/count @kept (fn v (= @v.category "contradicts"))))
+            (set @entity.unrelated (- (array/len ?verdicts) (array/len @kept)))))
+        (emit EVIDENCE_OBSERVE_COUNTS { successes: @entity.supports, failures: @entity.contradicts })
+        (render-ui drawer @config.checkingView)
+      EVIDENCE_LLM_FAILED -> ready
+        (set @entity.error ?message)
+        (render-ui drawer @config.claimsView)
+      CLOSE -> closed
+        (render-ui drawer null)
+    }
+
+    state scoring {
+      INIT -> closed
+        (render-ui drawer null)
+      BELIEF_SUPPORTED -> saving
+        (persist create KflowClaim { ownerId: @user.id, graphId: @entity.graphId, conceptId: @entity.conceptId, conceptName: @entity.conceptName, statement: @entity.statement, origin: @entity.origin, query: @entity.query, evidence: @entity.evidence, supports: @entity.supports, contradicts: @entity.contradicts, unrelated: @entity.unrelated, verdict: supported, mean: ?mean, hasInterval: true, intervalLow: ?intervalLow, intervalHigh: ?intervalHigh, counterpoints: @entity.counterpoints, wouldChangeMind: @entity.wouldChangeMind, biases: @entity.biases, checkedAt: (time/now) } { emit: { success: CLAIM_SAVED, failure: EVIDENCE_FAILED } })
+        (render-ui drawer @config.checkingView)
+      BELIEF_CONTRADICTED -> saving
+        (persist create KflowClaim { ownerId: @user.id, graphId: @entity.graphId, conceptId: @entity.conceptId, conceptName: @entity.conceptName, statement: @entity.statement, origin: @entity.origin, query: @entity.query, evidence: @entity.evidence, supports: @entity.supports, contradicts: @entity.contradicts, unrelated: @entity.unrelated, verdict: contradicted, mean: ?mean, hasInterval: true, intervalLow: ?intervalLow, intervalHigh: ?intervalHigh, counterpoints: @entity.counterpoints, wouldChangeMind: @entity.wouldChangeMind, biases: @entity.biases, checkedAt: (time/now) } { emit: { success: CLAIM_SAVED, failure: EVIDENCE_FAILED } })
+        (render-ui drawer @config.checkingView)
+      BELIEF_UNCERTAIN -> saving
+        (persist create KflowClaim { ownerId: @user.id, graphId: @entity.graphId, conceptId: @entity.conceptId, conceptName: @entity.conceptName, statement: @entity.statement, origin: @entity.origin, query: @entity.query, evidence: @entity.evidence, supports: @entity.supports, contradicts: @entity.contradicts, unrelated: @entity.unrelated, verdict: uncertain, mean: ?mean, hasInterval: (!= ?intervalLow null), intervalLow: (default ?intervalLow 0), intervalHigh: (default ?intervalHigh 1), counterpoints: @entity.counterpoints, wouldChangeMind: @entity.wouldChangeMind, biases: @entity.biases, checkedAt: (time/now) } { emit: { success: CLAIM_SAVED, failure: EVIDENCE_FAILED } })
+        (render-ui drawer @config.checkingView)
+      CLOSE -> closed
+        (render-ui drawer null)
+    }
+
+    state saving {
+      INIT -> closed
+        (render-ui drawer null)
+      CLAIM_SAVED -> loading
+        (set @entity.draft "")
+        (fetch KflowClaim { filter: (and (= (object/get @entity ownerId) @user.id) (= (object/get @entity conceptId) @entity.conceptId)), orderBy: "checkedAt", limit: @config.claimLimit, emit: { success: CLAIMS_LOADED, failure: EVIDENCE_FAILED } })
+        (render-ui drawer @config.loadingView)
+      CLAIM_DELETED -> loading
+        (fetch KflowClaim { filter: (and (= (object/get @entity ownerId) @user.id) (= (object/get @entity conceptId) @entity.conceptId)), orderBy: "checkedAt", limit: @config.claimLimit, emit: { success: CLAIMS_LOADED, failure: EVIDENCE_FAILED } })
+        (render-ui drawer @config.loadingView)
+      EVIDENCE_FAILED -> ready
+        (set @entity.error ?error)
+        (render-ui drawer @config.claimsView)
+      CLOSE -> closed
+        (render-ui drawer null)
+    }
+
+    emits {
+      DRAFT_CHANGED -> external {
+        value : string
+      }
+        @description "The learner's belief text changed."
+        @tier "internal"
+      EVIDENCE_EXTRACT -> external {
+        text : string!
+        schema : string!
+        systemPrompt : string
+      }
+        @description "Ask the model for a search query, counterarguments, what would change the learner's mind and possible biases."
+        @tier "internal"
+      EVIDENCE_ARXIV_SEARCH -> external {
+        query : string!
+        maxResults : number
+      }
+        @description "Search arXiv for papers about the claim."
+        @tier "internal"
+      EVIDENCE_CLASSIFY -> external {
+        items : [{ id : string!, text : string! }]!
+        categories : [string]!
+      }
+        @description "Ask the model whether each paper supports, contradicts or does not address the claim."
+        @tier "internal"
+      EVIDENCE_OBSERVE_COUNTS -> external {
+        successes : number!
+        failures : number!
+      }
+        @description "Weigh the supporting and contradicting papers into a posterior."
+        @tier "internal"
+      CLAIMS_LOADED -> internal {
+        data : [KflowClaim]!
+        totalCount : number
+      }
+      CLAIM_SAVED -> external {
+        id : string!
+      }
+      CLAIM_DELETED -> external {
+        id : string
+        deleted : boolean
+      }
+      EVIDENCE_FAILED -> internal {
+        error : string!
+      }
+    }
+
+    listens {
+      *.EVIDENCE_OPEN -> EVIDENCE_OPEN
+      EVIDENCE_OPEN {
+        graphId : string!
+        conceptId : string!
+        conceptName : string!
+        description : string
+      }
+        @description "The learner wants to see or check the research behind a concept."
+        @tier "internal"
+      CLAIMS_LOADED {
+        data : [KflowClaim]!
+        totalCount : number!
+      }
+        @tier "internal"
+      EVIDENCE_FAILED {
+        error : string!
+      }
+        @tier "internal"
+      CLAIM_SAVED {
+        id : string!
+      }
+        @tier "internal"
+      CLAIM_DELETED {
+        id : string
+        deleted : boolean
+      }
+        @tier "internal"
+      DELETE_CLAIM {
+        id : string!
+      }
+        @description "Delete one of the learner's claims."
+        @tier "internal"
+      EvidenceLlm.LLM_EXTRACT_RESULT -> CRITIQUED
+      CRITIQUED {
+        json : string!
+      }
+        @tier "internal"
+      EvidenceLlm.LLM_CLASSIFY_MANY_RESULT -> STANCES
+      STANCES {
+        verdicts : [EvidenceVerdict]!
+      }
+        @tier "internal"
+      EvidenceLlm.LLM_FAILED -> EVIDENCE_LLM_FAILED
+      EVIDENCE_LLM_FAILED {
+        code : string
+        message : string!
+      }
+        @tier "internal"
+      EvidenceArxiv.ARXIV_SEARCH_RESULT -> PAPERS_FOUND
+      PAPERS_FOUND {
+        results : [EvidenceSourcePaper]!
+      }
+        @tier "internal"
+      EvidenceArxiv.ARXIV_SEARCH_ERROR -> PAPERS_FAILED
+      PAPERS_FAILED {
+        error : string!
+        kind : string!
+      }
+        @tier "internal"
+      EvidenceBelief.MASTERY_REACHED -> BELIEF_SUPPORTED
+      BELIEF_SUPPORTED {
+        mean : number!
+        intervalLow : number!
+        intervalHigh : number!
+      }
+        @tier "internal"
+      EvidenceBelief.REMEDIATION_NEEDED -> BELIEF_CONTRADICTED
+      BELIEF_CONTRADICTED {
+        mean : number!
+        intervalLow : number!
+        intervalHigh : number!
+      }
+        @tier "internal"
+      EvidenceBelief.EVIDENCE_INSUFFICIENT -> BELIEF_UNCERTAIN
+      BELIEF_UNCERTAIN {
+        mean : number!
+        intervalLow : number?
+        intervalHigh : number?
+      }
+        @tier "internal"
+    }
+
+    config {
+      claimLimit : number = 50
+        @label "Claims per concept"
+        @description "The most claims the drawer reads for one concept."
+        @tier "policy"
+      paperLimit : number = 8
+        @label "Papers per check"
+        @description "How many arXiv papers one check reads."
+        @tier "policy"
+      minConfidence : number = 0.6
+        @label "Least stance confidence"
+        @description "A paper counts as supporting or contradicting only when the model's confidence in that stance is at least this."
+        @tier "policy"
+      critiqueSchema : string = "{ \"query\": \"string\", \"counterpoints\": [\"string\"], \"wouldChangeMind\": [\"string\"], \"biases\": [\"string\"] }"
+        @label "Critique shape"
+        @tier "internal"
+      critiquePrompt : string = "You help a learner test a claim instead of confirming it. Return: query, a short arXiv search query (a few keywords, no quotes) that would find research both for and against the claim; counterpoints, the two or three strongest arguments against the claim; wouldChangeMind, the evidence that would show the claim is wrong; biases, the cognitive or research biases that could make the claim look truer than it is. Be specific to this claim, and write in the language the claim is written in."
+        @label "Critique instructions"
+        @tier "internal"
+      loadingView : render-ui = {
+        type: drawer
+        title: (i18n/t "evidence.title")
+        width: lg
+        closeEvent: CLOSE
+        children: { type: loading-state, message: (i18n/t "evidence.loading") }
+      }
+        @label "Loading view"
+        @tier "internal"
+      checkingView : render-ui = {
+        type: drawer
+        title: (i18n/t "evidence.title")
+        width: lg
+        closeEvent: CLOSE
+        children: { type: stack, direction: vertical, gap: md, children: [
+          { type: typography, variant: h3, content: @entity.statement },
+          { type: loading-state, message: (i18n/t "evidence.checking") }
+        ] }
+      }
+        @label "Checking view"
+        @tier "internal"
+      claimsView : render-ui = {
+        type: drawer
+        title: (i18n/t "evidence.title")
+        width: lg
+        closeEvent: CLOSE
+        children: { type: stack, direction: vertical, gap: lg, children: [
+          { type: typography, variant: body, color: muted, content: (i18n/t "evidence.intro") },
+          (if (!= @entity.error "") { type: alert, variant: error, message: (i18n/t "evidence.failed" { error: @entity.error }) } null),
+          { type: stack, direction: horizontal, gap: sm, wrap: true, children: [
+            { type: button, variant: secondary, icon: search, label: (i18n/t "evidence.checkConcept" { concept: @entity.conceptName }), action: CHECK_CONCEPT }
+          ] },
+          { type: stack, direction: vertical, gap: sm, children: [
+            { type: textarea, rows: 3, label: (i18n/t "evidence.beliefLabel"), placeholder: (i18n/t "evidence.beliefPlaceholder"), value: @entity.draft, onChange: DRAFT_CHANGED },
+            { type: stack, direction: horizontal, justify: end, children: [{ type: button, variant: primary, icon: scale, label: (i18n/t "evidence.checkBelief"), action: CHECK_BELIEF }] }
+          ] },
+          { type: divider },
+          (if (= (array/len @entity.claims) 0)
+            { type: empty-state, icon: book-open, title: (i18n/t "evidence.emptyTitle"), description: (i18n/t "evidence.emptyBody") }
+            { type: stack, direction: vertical, gap: md, children: (array/map @entity.claims (fn c { type: card, children: [{ type: stack, direction: vertical, gap: sm, children: [
+              { type: stack, direction: horizontal, gap: sm, align: center, justify: between, wrap: true, children: [
+                { type: badge, variant: (if (= @c.verdict supported) success (if (= @c.verdict contradicted) danger warning)), label: (if (= @c.verdict supported) (i18n/t "evidence.verdict.supported") (if (= @c.verdict contradicted) (i18n/t "evidence.verdict.contradicted") (i18n/t "evidence.verdict.uncertain"))) },
+                { type: icon-button, icon: trash-2, variant: ghost, label: (i18n/t "evidence.delete"), action: DELETE_CLAIM, actionPayload: { id: @c.id } }
+              ] },
+              { type: typography, variant: h4, content: @c.statement },
+              { type: typography, variant: caption, color: muted, content: (if @c.hasInterval (i18n/t "evidence.interval" { mean: (math/round (* @c.mean 100)), low: (math/round (* @c.intervalLow 100)), high: (math/round (* @c.intervalHigh 100)), supports: @c.supports, contradicts: @c.contradicts }) (i18n/t "evidence.noInterval" { supports: @c.supports, contradicts: @c.contradicts })) },
+              (if (> (array/len @c.evidence) 0)
+                { type: markdown-content, content: (str/join (array/map @c.evidence (fn p (str/concat "- **" (if (= @p.stance "supports") (i18n/t "evidence.stance.supports") (i18n/t "evidence.stance.contradicts")) "** — [" @p.title "](" @p.url ") (" (str/join @p.authors ", ") ", " (str/slice @p.published 0 4) ")"))) "\n") }
+                { type: typography, variant: caption, color: muted, content: (i18n/t "evidence.noPapers") }),
+              (if (> (array/len @c.counterpoints) 0) { type: markdown-content, content: (str/concat "**" (i18n/t "evidence.counterpoints") "**\n" (str/join (array/map @c.counterpoints (fn s (str/concat "- " @s))) "\n")) } null),
+              (if (> (array/len @c.wouldChangeMind) 0) { type: markdown-content, content: (str/concat "**" (i18n/t "evidence.wouldChangeMind") "**\n" (str/join (array/map @c.wouldChangeMind (fn s (str/concat "- " @s))) "\n")) } null),
+              (if (> (array/len @c.biases) 0) { type: markdown-content, content: (str/concat "**" (i18n/t "evidence.biases") "**\n" (str/join (array/map @c.biases (fn s (str/concat "- " @s))) "\n")) } null)
+            ] }] })) })
+        ] }
+      }
+        @label "Claims view"
+        @tier "internal"
+    }
+  }
+
+  trait EvidenceLlm = Llm.traits.LlmClient {
+    config {
+      provider: deepseek
+      basePath: "/v1"
+      model: "deepseek-v4-flash"
+    }
+    listens {
+      EvidenceChatRequest.HTTP_RESULT -> LLM_CHAT_WIRE_RESULT
+      EvidenceChatRequest.HTTP_REQUEST_FAILED -> LLM_CHAT_WIRE_FAILED
+      EvidenceChatRequest.HTTP_REQUEST_REFUSED -> LLM_CHAT_WIRE_REFUSED
+      EvidenceChatHttp.HTTP_STREAM_EVENT -> LLM_CHAT_WIRE_STREAM
+      EvidenceDrawer.EVIDENCE_EXTRACT -> LLM_EXTRACT
+      EvidenceDrawer.EVIDENCE_CLASSIFY -> LLM_CLASSIFY_MANY
+    }
+  }
+
+  trait EvidenceChatRequest = Req.traits.HttpRequest {
+    listens {
+      EvidenceChatRequestDelay.ELAPSED -> RETRY_ELAPSED
+      EvidenceChatRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
+      EvidenceLlm.LLM_CHAT_WIRE -> HTTP_REQUEST
+      EvidenceLlm.LLM_CHAT_WIRE_CANCEL -> HTTP_REQUEST_CANCEL
+      EvidenceChatHttp.HTTP_REPLIED -> HTTP_REPLIED
+      EvidenceChatHttp.HTTP_FAILED -> HTTP_FAILED
+    }
+  }
+
+  trait EvidenceChatRequestDelay = Req.traits.RequestDelay {
+    listens {
+      EvidenceChatRequest.RETRY_WAIT -> START
+      EvidenceChatRequest.RETRY_STOP -> CANCEL
+    }
+  }
+
+  trait EvidenceChatRequestDeadline = Req.traits.RequestDeadline {
+    listens {
+      EvidenceChatRequest.TIMEOUT_START -> START
+      EvidenceChatRequest.TIMEOUT_STOP -> CANCEL
+    }
+  }
+
+  trait EvidenceChatHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      EvidenceChatHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait EvidenceChatHttp = Http.traits.HttpClient {
+    config {
+      host: "api.deepseek.com"
+      port: 443
+      tls: true
+      serverName: "api.deepseek.com"
+      credential: "DEEPSEEK_API_KEY"
+      credentialHeader: "authorization"
+      credentialPrefix: "Bearer "
+    }
+    listens {
+      EvidenceChatRequest.HTTP_SEND -> HTTP_SEND
+      EvidenceChatRequest.HTTP_CANCEL -> HTTP_CANCEL
+      EvidenceChatHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      EvidenceChatHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      EvidenceChatHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait EvidenceArxivFetch = Arxiv.traits.ArxivFetch {
+    events {
+      HTTP_REPLIED: EVIDENCE_ARXIV_FETCH_REPLIED
+      HTTP_FAILED: EVIDENCE_ARXIV_FETCH_FAILED
+    }
+    listens {
+      EvidenceArxiv.ARXIV_HTTP_SEND -> HTTP_SEND
+    }
+  }
+
+  trait EvidenceArxiv = Arxiv.traits.ArxivClient {
+    listens {
+      EvidenceDrawer.EVIDENCE_ARXIV_SEARCH -> ARXIV_SEARCH
+      ARXIV_SEARCH_REPLIED {
+        key : string!
+        status : number!
+        headers : Map string string
+        body : bytes!
+      }
+      ARXIV_SEARCH_FAILED {
+        key : string
+        error : string!
+        kind : string!
+      }
+      EvidenceArxivFetch.EVIDENCE_ARXIV_FETCH_REPLIED -> ARXIV_SEARCH_REPLIED
+      EvidenceArxivFetch.EVIDENCE_ARXIV_FETCH_FAILED -> ARXIV_SEARCH_FAILED
+    }
+  }
+
+  trait EvidenceBelief = Posterior.traits.PosteriorBelief {
+    config {
+      masteryFloor: 0.65
+      remediationCeiling: 0.35
+      intervalWidthMax: 0.5
+    }
+    listens {
+      EvidenceDrawer.EVIDENCE_OBSERVE_COUNTS -> OBSERVE_COUNTS
+    }
+  }
+
+  trait ResearchLedger -> ResearchView {
+    initial: loading
+
+    state loading {
+      INIT -> loading
+        (fetch KflowClaim { filter: (= (object/get @entity ownerId) @user.id), orderBy: "checkedAt", limit: @config.ledgerLimit, emit: { success: LEDGER_LOADED, failure: LEDGER_FAILED } })
+        (render-ui main @config.ledgerView)
+      LEDGER_LOADED -> ready
+        (set @entity.claims (array/reverse ?data))
+        (set @entity.loaded true)
+        (render-ui main @config.ledgerView)
+      LEDGER_FAILED -> ready
+        (set @entity.error ?error)
+        (set @entity.loaded true)
+        (render-ui main @config.ledgerView)
+    }
+
+    state ready {
+      INIT -> loading
+        (set @entity.loaded false)
+        (fetch KflowClaim { filter: (= (object/get @entity ownerId) @user.id), orderBy: "checkedAt", limit: @config.ledgerLimit, emit: { success: LEDGER_LOADED, failure: LEDGER_FAILED } })
+        (render-ui main @config.ledgerView)
+      LEDGER_FAILED -> ready
+        (set @entity.error ?error)
+        (render-ui main @config.ledgerView)
+      REFRESH -> ready
+        (fetch KflowClaim { filter: (= (object/get @entity ownerId) @user.id), orderBy: "checkedAt", limit: @config.ledgerLimit, emit: { success: LEDGER_LOADED, failure: LEDGER_FAILED } })
+      OPEN_CONCEPT -> ready
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" ?graphId "/concepts/" ?conceptId) (str/concat @config.prefix "/paths/" ?graphId "/concepts/" ?conceptId)))
+      OPEN_EVIDENCE -> ready
+        (emit EVIDENCE_OPEN { graphId: ?graphId, conceptId: ?conceptId, conceptName: ?conceptName, description: "" })
+      LEDGER_LOADED -> ready
+        (set @entity.claims (array/reverse ?data))
+        (render-ui main @config.ledgerView)
+    }
+
+    emits {
+      OPEN_CONCEPT -> external {
+        graphId : string!
+        conceptId : string!
+      }
+        @description "Open the lesson a claim was made on."
+        @tier "internal"
+      EVIDENCE_OPEN -> external {
+        graphId : string!
+        conceptId : string!
+        conceptName : string!
+        description : string
+      }
+        @description "Open a claim's concept in the evidence drawer to check it again."
+        @tier "internal"
+      LEDGER_LOADED -> internal {
+        data : [KflowClaim]!
+        totalCount : number
+      }
+      LEDGER_FAILED -> internal {
+        error : string!
+      }
+    }
+
+    listens {
+      LEDGER_LOADED {
+        data : [KflowClaim]!
+        totalCount : number!
+      }
+        @tier "internal"
+      LEDGER_FAILED {
+        error : string!
+      }
+        @tier "internal"
+      OPEN_EVIDENCE {
+        graphId : string!
+        conceptId : string!
+        conceptName : string!
+      }
+        @description "Open a claim's evidence drawer from the research page."
+        @tier "internal"
+      EvidenceDrawer.CLAIM_SAVED -> REFRESH
+      EvidenceDrawer.CLAIM_DELETED -> REFRESH
+      REFRESH
+        @tier "internal"
+    }
+
+    config {
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @description "The language prefix every navigation of this trait stays inside."
+        @tier "presentation"
+      ledgerLimit : number = 200
+        @label "Claims listed"
+        @description "The most claims the research page reads."
+        @tier "policy"
+      ledgerView : render-ui = { type: container, size: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+        { type: page-header, title: (i18n/t "research.title"), subtitle: (i18n/t "research.subtitle") },
+        (if (!= @entity.error "") { type: alert, variant: error, message: @entity.error } null),
+        (if (not @entity.loaded)
+          { type: skeleton, variant: card, rows: 3 }
+          (if (= (array/len @entity.claims) 0)
+            { type: card, children: { type: empty-state, icon: book-open, title: (i18n/t "research.emptyTitle"), description: (i18n/t "research.emptyBody") } }
+            { type: stack, direction: vertical, gap: md, children: (array/map @entity.claims (fn c { type: card, children: [{ type: stack, direction: vertical, gap: sm, children: [
+              { type: stack, direction: horizontal, gap: sm, align: center, justify: between, wrap: true, children: [
+                { type: badge, variant: (if (= @c.verdict supported) success (if (= @c.verdict contradicted) danger warning)), label: (if (= @c.verdict supported) (i18n/t "evidence.verdict.supported") (if (= @c.verdict contradicted) (i18n/t "evidence.verdict.contradicted") (i18n/t "evidence.verdict.uncertain"))) },
+                { type: stack, direction: horizontal, gap: xs, children: [
+                  { type: button, variant: ghost, size: sm, icon: scale, label: (i18n/t "research.evidence"), action: OPEN_EVIDENCE, actionPayload: { graphId: @c.graphId, conceptId: @c.conceptId, conceptName: @c.conceptName } },
+                  { type: button, variant: ghost, size: sm, icon: arrow-right, label: @c.conceptName, action: OPEN_CONCEPT, actionPayload: { graphId: @c.graphId, conceptId: @c.conceptId } }
+                ] }
+              ] },
+              { type: typography, variant: h4, content: @c.statement },
+              { type: typography, variant: caption, color: muted, content: (if @c.hasInterval (i18n/t "evidence.interval" { mean: (math/round (* @c.mean 100)), low: (math/round (* @c.intervalLow 100)), high: (math/round (* @c.intervalHigh 100)), supports: @c.supports, contradicts: @c.contradicts }) (i18n/t "evidence.noInterval" { supports: @c.supports, contradicts: @c.contradicts })) },
+              (if (> (array/len @c.evidence) 0)
+                { type: markdown-content, content: (str/join (array/map @c.evidence (fn p (str/concat "- **" (if (= @p.stance "supports") (i18n/t "evidence.stance.supports") (i18n/t "evidence.stance.contradicts")) "** — [" @p.title "](" @p.url ")"))) "\n") }
+                null)
+            ] }] })) }))
+      ] }] }
+        @label "Research page"
+        @tier "internal"
+    }
+  }
+
+  page "/research" as KflowResearchPage -> ResearchLayout, ResearchLedger, ResearchRecent, ResearchRoute, ResearchLanguage, ResearchThemeMenu, EvidenceDrawer, EvidenceLlm, EvidenceChatRequest, EvidenceChatRequestDelay, EvidenceChatRequestDeadline, EvidenceChatHttp, EvidenceChatHttpFrame, EvidenceArxiv, EvidenceBelief, EvidenceArxivFetch
+}

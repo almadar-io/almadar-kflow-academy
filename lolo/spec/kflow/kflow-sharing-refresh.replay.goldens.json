@@ -1,0 +1,257 @@
+{
+ "atom": "kflow/atoms/kflow-sharing.lolo",
+ "trait": "SharingRefresh",
+ "cases": [
+  {
+   "id": "a-newer-publish-pushes-the-lessons-the-copy-has",
+   "steps": [
+    {
+     "from": "reading",
+     "entity": {
+      "id": "v",
+      "enrollments": [
+       {
+        "id": "e1",
+        "courseId": "sc1",
+        "graphId": "sg",
+        "lessons": [
+         {
+          "ref": "c-Arrays",
+          "lessonId": "lesson-a"
+         },
+         {
+          "ref": "c-Lists",
+          "lessonId": "lesson-l"
+         }
+        ],
+        "syncedAt": "2026-12-01T10:00:00.000Z"
+       }
+      ]
+     },
+     "event": "REFRESH_COURSES",
+     "payload": {
+      "data": [
+       {
+        "id": "sc1",
+        "mentorId": "m1",
+        "title": "C",
+        "package": "{\"title\":\"C\",\"description\":\"\",\"modules\":[{\"title\":\"M\",\"concepts\":[{\"name\":\"Arrays\",\"description\":\"\",\"lesson\":\"New arrays text\",\"layer\":1},{\"name\":\"Lists\",\"description\":\"\",\"lesson\":\"\",\"layer\":1},{\"name\":\"Maps\",\"description\":\"\",\"lesson\":\"New maps\",\"layer\":1}]}]}",
+        "studentEmails": [
+         "s@example.com"
+        ],
+        "publishedAt": "2026-12-04T10:00:00.000Z"
+       }
+      ],
+      "totalCount": 1
+     },
+     "identity": {
+      "id": "s1",
+      "name": "Student",
+      "email": "s@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "reading",
+      "entity": {
+       "pushes": [
+        {
+         "graphId": "sg",
+         "lessonId": "lesson-a",
+         "content": "New arrays text"
+        }
+       ],
+       "marks": [
+        "e1"
+       ]
+      },
+      "emits": [
+       {
+        "event": "REFRESH_NEXT"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-copy-read-after-the-publish-pushes-nothing",
+   "steps": [
+    {
+     "from": "reading",
+     "entity": {
+      "id": "v",
+      "enrollments": [
+       {
+        "id": "e1",
+        "courseId": "sc1",
+        "graphId": "sg",
+        "lessons": [
+         {
+          "ref": "c-Arrays",
+          "lessonId": "lesson-a"
+         },
+         {
+          "ref": "c-Lists",
+          "lessonId": "lesson-l"
+         }
+        ],
+        "syncedAt": "2026-12-05T10:00:00.000Z"
+       }
+      ]
+     },
+     "event": "REFRESH_COURSES",
+     "payload": {
+      "data": [
+       {
+        "id": "sc1",
+        "mentorId": "m1",
+        "title": "C",
+        "package": "{\"title\":\"C\",\"description\":\"\",\"modules\":[{\"title\":\"M\",\"concepts\":[{\"name\":\"Arrays\",\"description\":\"\",\"lesson\":\"New arrays text\",\"layer\":1},{\"name\":\"Lists\",\"description\":\"\",\"lesson\":\"\",\"layer\":1},{\"name\":\"Maps\",\"description\":\"\",\"lesson\":\"New maps\",\"layer\":1}]}]}",
+        "studentEmails": [
+         "s@example.com"
+        ],
+        "publishedAt": "2026-12-04T10:00:00.000Z"
+       }
+      ],
+      "totalCount": 1
+     },
+     "identity": {
+      "id": "s1",
+      "name": "Student",
+      "email": "s@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "reading",
+      "entity": {
+       "pushes": [],
+       "marks": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-first-push-goes-out-as-a-lesson-save",
+   "steps": [
+    {
+     "from": "reading",
+     "entity": {
+      "id": "v",
+      "pushes": [
+       {
+        "graphId": "sg",
+        "lessonId": "lesson-a",
+        "content": "T"
+       }
+      ],
+      "marks": [
+       "e1"
+      ]
+     },
+     "event": "REFRESH_NEXT",
+     "payload": {},
+     "identity": {
+      "id": "s1",
+      "name": "Student",
+      "email": "s@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "pushing",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_SAVE_LESSON",
+        "payload": {
+         "graphId": "sg",
+         "lessonId": "lesson-a",
+         "content": "T"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-last-push-marks-the-enrollment",
+   "steps": [
+    {
+     "from": "pushing",
+     "entity": {
+      "id": "v",
+      "pushes": [
+       {
+        "graphId": "sg",
+        "lessonId": "lesson-a",
+        "content": "T"
+       }
+      ],
+      "marks": [
+       "e1"
+      ],
+      "pushed": 0,
+      "checkedAt": "2026-12-04T11:00:00.000Z"
+     },
+     "event": "LESSON_PUSHED",
+     "payload": {
+      "saved": true
+     },
+     "identity": {
+      "id": "s1",
+      "name": "Student",
+      "email": "s@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "marking",
+      "entity": {
+       "pushed": 1,
+       "pushes": []
+      },
+      "effects": [
+       {
+        "type": "persist",
+        "arg0": "update"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-failed-push-marks-nothing",
+   "steps": [
+    {
+     "from": "pushing",
+     "entity": {
+      "id": "v",
+      "pushes": [
+       {
+        "graphId": "sg",
+        "lessonId": "lesson-a",
+        "content": "T"
+       }
+      ],
+      "marks": [
+       "e1"
+      ]
+     },
+     "event": "PUSH_FAILED",
+     "payload": {
+      "error": "x"
+     },
+     "identity": {
+      "id": "s1",
+      "name": "Student",
+      "email": "s@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "idle"
+     }
+    }
+   ]
+  }
+ ]
+}

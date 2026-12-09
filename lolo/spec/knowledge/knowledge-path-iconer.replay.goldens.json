@@ -1,0 +1,19 @@
+{
+  "atom": "knowledge/atoms/knowledge-paths.lolo",
+  "trait": "PathIconer",
+  "note": "knowledge-paths PathIconer looks up the brand icon of each path title the listing found without one, one title at a time, and stops when none is left.",
+  "cases": [
+    { "id": "wanted-titles-are-looked-up-one-at-a-time", "steps": [
+      { "event": "PATH_ICONS_WANTED", "from": "idle", "entity": { "id": "i", "queue": [], "current": "" }, "payload": { "labels": ["Rust", "Lean"] },
+        "expect": { "state": "asking", "entity": { "current": "Rust", "queue": ["Lean"] }, "emits": [{ "event": "CONCEPT_ICON", "payload": { "label": "Rust" } }] } } ] },
+    { "id": "an-answer-moves-to-the-next-title", "steps": [
+      { "event": "ICON_DONE", "from": "asking", "entity": { "id": "i", "queue": ["Lean"], "current": "Rust" }, "payload": {},
+        "expect": { "state": "asking", "entity": { "current": "Lean", "queue": [] }, "emits": [{ "event": "CONCEPT_ICON", "payload": { "label": "Lean" } }] } } ] },
+    { "id": "control-the-last-answer-stops-the-lookups", "steps": [
+      { "event": "ICON_DONE", "from": "asking", "entity": { "id": "i", "queue": [], "current": "Lean" }, "payload": {},
+        "expect": { "state": "idle", "entity": { "current": "" }, "neverEmits": ["CONCEPT_ICON"] } } ] },
+    { "id": "titles-wanted-during-a-lookup-wait-their-turn", "steps": [
+      { "event": "PATH_ICONS_WANTED", "from": "asking", "entity": { "id": "i", "queue": ["Lean"], "current": "Rust" }, "payload": { "labels": ["Rust", "Kotlin"] },
+        "expect": { "state": "asking", "entity": { "queue": ["Lean", "Kotlin"] }, "neverEmits": ["CONCEPT_ICON"] } } ] }
+  ]
+}

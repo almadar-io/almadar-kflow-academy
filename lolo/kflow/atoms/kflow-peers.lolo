@@ -1,0 +1,538 @@
+app kflow-peers [
+  version: "1.0.0",
+  description: "kflow-peers — who else is studying this concept or path: records the learner's presence when a concept or path page is viewed, lists anonymous peers (handle, concepts completed, convergence, active now) in a modal opened from a Connect button, and opens an anonymous connection with one. Presence is recorded server-side; it becomes visible as this learner appearing in other learners' peer lists.",
+  locales: [en, ar, sl],
+  egress: ["https://en.wikipedia.org", "https://openrouter.ai"],
+  net: { "api.deepseek.com:443": [tcp] }
+]
+;; Placement contract: list `PeerFinder` and `NodePresence` on every page that can open the modal or report a view (path, lesson, dashboard), e.g.
+;;   `uses Peers from "kflow/kflow-peers"`, `trait XPeers = Peers.traits.PeerFinder {}`, `trait XPresence = Peers.traits.NodePresence {}`.
+;; Inbound bus events: `PEER_CONNECT_OPEN { nodeKey, label }` (a Connect button emits it; nodeKey = `concept:<KnowledgeConcept.canonicalKey>` or `path:<graphId>`) and `NODE_VIEWED { nodeKey }` (path and lesson pages emit once when they load).
+;; Outbound: `PEER_CONNECTION_OPENED { connectionId, nodeKey }`; the learner is then navigated to `/connections/<id>` (atom kflow-connection).
+;; Originator chat (concept nodeKeys only; a path nodeKey shows no originator row): the modal offers "Chat with the originator"; it emits CONCEPT_PERSONA to the originator resolver and emits
+;;   `ASSISTANT_CHAT_START { greeting, instructions, tools: [], title: name, subtitle: description, avatar: portraitUrl }`, then shows PersonaChat (an ephemeral AgentConversation) in the `drawer` slot.
+;; Organism wiring for the originator chat: the organism's one std-agent-assistant orbital answers ASSISTANT_EPHEMERAL_SEND, so it needs nothing extra beyond what the companion already has.
+;;   Every page that lists PeerFinder also lists `trait XOriginator = Peers.traits.OriginatorResolver {}`, `trait XOriginatorLlm = Peers.traits.OriginatorLlm {}` and `trait XOriginatorWiki = Peers.traits.OriginatorWiki {}`, and the app egress lists api.deepseek.com, en.wikipedia.org and openrouter.ai.
+;;   Every page that lists PeerFinder lists nothing else that renders into `drawer` for it: PersonaChat is mounted by PeerFinder inside the drawer. No other trait on those pages may render into `drawer` at the same moment.
+
+
+type AgentToolScope = {
+  scope : "declared"!
+  roles : [string]!
+  fireAndForget : boolean
+}
+type AgentToolField = {
+  name : string!
+  type : string!
+  required : boolean
+  values : [string]
+  properties : [AgentToolField]
+  description : string
+}
+type AgentToolInput = {
+  event : EventAddress!
+  roles : [string]!
+  payload : [AgentToolField]
+  fireAndForget : boolean
+  confirm : boolean
+  reports : [string]
+}
+type AgentToolRead = {
+  read : string!
+  roles : [string]!
+  fields : [string]
+}
+type AgentTool = AgentToolScope | AgentToolInput | AgentToolRead
+
+;; A peer's stats are omitted when unknown: an absent conceptsCompleted or convergencePct hides that stat, and an absent activeNow reads as not active.
+type PeerRow = { id : string!, handle : string, detailText : string, activeLabel : string }
+type Peer = { peerRef: string!, handle: string!, conceptsCompleted: number, convergencePct: number, activeNow: boolean }
+
+orbital KflowPeers {
+  expects page "/connections/:id"
+  uses AgentSession from "std/behaviors/std-agent-session"
+  uses Persona from "std/behaviors/std-concept-persona"
+  uses Delay from "std/behaviors/std-delay"
+  uses Req from "std/behaviors/std-http-request"
+  uses Http from "std/behaviors/std-http-client"
+  uses Frame from "std/behaviors/std-http-frame"
+
+  config {
+    pathPrefix : string = ""
+      @label "Language path prefix"
+      @description "Empty for English, /ar or /sl for the other languages; the connection page it opens is prefixed with it. A consumer that places PeerFinder on a localized page sets the trait's prefix knob to the same value."
+  }
+
+  entity PeerPanel [runtime] {
+    id : string!
+    nodeKey : string = ""
+    originKind : string = ""
+    canonicalId : string = ""
+    label : string = ""
+    peers : [Peer] = []
+    error : string = ""
+    personaName : string = ""
+    personaDescription : string = ""
+    personaPortrait : string = ""
+    personaGreeting : string = ""
+    personaInstructions : string = ""
+  }
+
+  trait PeerFinder -> PeerPanel [client] {
+    initial: closed
+
+    state closed {
+      INIT -> closed
+        (render-ui modal null)
+      PEER_CONNECT_OPEN -> loading
+        (set @entity.nodeKey ?nodeKey)
+        (set @entity.label (default ?label ""))
+        (set @entity.originKind (default (array/first (str/split ?nodeKey ":")) ""))
+        (set @entity.canonicalId (str/join (array/drop (str/split ?nodeKey ":") 1) ":"))
+        (render-ui modal { type: stack, direction: vertical, gap: md, children: [
+          { type: typography, content: (i18n/t "peers.title"), variant: h3 },
+          { type: skeleton, variant: text, rows: 4 }
+        ] })
+        (emit KNOWLEDGE_PEERS { nodeKey: ?nodeKey, key: (as (str/concat @config.callScope "|" @config.callName "|PEERS_LOADED") CallKey) })
+    }
+
+    state loading {
+      INIT -> closed
+        (render-ui modal null)
+      PEERS_LOADED -> open
+        (set @entity.peers ?peers)
+        (render-ui modal { type: stack, direction: vertical, gap: md, children: [
+          { type: typography, content: (i18n/t "peers.title"), variant: h3 },
+          { type: typography, content: @entity.label, variant: body, color: muted },
+          (if (== @entity.originKind "concept") { type: stack, direction: horizontal, gap: md, align: center, justify: between, wrap: true, children: [
+            { type: stack, direction: vertical, gap: xs, children: [
+              { type: typography, content: (i18n/t "peers.originator.title"), variant: label },
+              { type: typography, content: (i18n/t "peers.originator.hint" { label: @entity.label }), variant: caption, color: muted }
+            ] },
+            { type: button, variant: ghost, icon: message-circle, label: (i18n/t "peers.originator.chat"), action: CHAT_ORIGINATOR }
+          ] } { type: stack, direction: vertical, gap: none, children: [] }),
+          { type: data-list, variant: default, look: spacious, entity: (array/map ?peers (fn p { id: (object/get @p peerRef), handle: (object/get @p handle), detailText: (str/join (array/filter [(if (== (object/get @p convergencePct) null) "" (i18n/t "peers.convergence" { pct: (default (object/get @p convergencePct) 0) })) (if (== (object/get @p conceptsCompleted) null) "" (i18n/t "peers.concepts" { count: (default (object/get @p conceptsCompleted) 0) }))] (fn s (!= @s ""))) " · "), activeLabel: (if (default (object/get @p activeNow) false) (i18n/t "peers.activeNow") "") })), fields: [
+            { name: handle, variant: h4 },
+            { name: detailText, variant: caption },
+            { name: activeLabel, variant: badge }
+          ], itemClickEvent: CONNECT_PEER, itemActions: [{ label: (i18n/t "peers.connect"), event: CONNECT_PEER, icon: users, variant: secondary }], emptyIcon: users, emptyTitle: (i18n/t "peers.noOthers"), emptyDescription: (i18n/t "peers.noOthersHint") }
+        ] })
+      PEERS_FAILED -> closed
+        (render-ui modal null)
+        (render-ui toast { type: alert, variant: error, message: (i18n/t "peers.loadFailed") })
+      CLOSE -> closed
+        (render-ui modal null)
+    }
+
+    state open {
+      INIT -> closed
+        (render-ui modal null)
+      PEER_CONNECT_OPEN -> loading
+        (set @entity.nodeKey ?nodeKey)
+        (set @entity.label (default ?label ""))
+        (set @entity.originKind (default (array/first (str/split ?nodeKey ":")) ""))
+        (set @entity.canonicalId (str/join (array/drop (str/split ?nodeKey ":") 1) ":"))
+        (render-ui modal { type: stack, direction: vertical, gap: md, children: [
+          { type: typography, content: (i18n/t "peers.title"), variant: h3 },
+          { type: skeleton, variant: text, rows: 4 }
+        ] })
+        (emit KNOWLEDGE_PEERS { nodeKey: ?nodeKey, key: (as (str/concat @config.callScope "|" @config.callName "|PEERS_LOADED") CallKey) })
+      CHAT_ORIGINATOR -> personaLoading
+        (render-ui modal { type: stack, direction: vertical, gap: md, children: [
+          { type: typography, content: (i18n/t "peers.originator.title"), variant: h3 },
+          { type: typography, content: (i18n/t "peers.originator.finding"), variant: body, color: muted },
+          { type: skeleton, variant: text, rows: 3 }
+        ] })
+        (emit CONCEPT_PERSONA { conceptLabel: @entity.label, context: @entity.label })
+      CONNECT_PEER -> connecting
+        (render-ui modal { type: stack, direction: vertical, gap: md, children: [
+          { type: typography, content: (i18n/t "peers.title"), variant: h3 },
+          { type: typography, content: (i18n/t "peers.connecting"), variant: body, color: muted },
+          { type: skeleton, variant: text, rows: 2 }
+        ] })
+        (emit KNOWLEDGE_OPEN_CONNECTION { peerRef: ?id, originKind: @entity.originKind, canonicalId: @entity.canonicalId, key: (as (str/concat @config.callScope "|" @config.callName "|CONNECTION_OPENED") CallKey) })
+      CLOSE -> closed
+        (render-ui modal null)
+    }
+
+    state personaLoading {
+      INIT -> closed
+        (render-ui modal null)
+      PERSONA_LOADED -> personaChatting
+        (set @entity.personaName ?name)
+        (set @entity.personaDescription (default ?description ""))
+        (set @entity.personaPortrait (default ?portraitUrl ""))
+        (set @entity.personaGreeting (default ?greeting ""))
+        (set @entity.personaInstructions ?instructions)
+        (render-ui modal null)
+        (render-ui drawer { type: stack, direction: vertical, gap: sm, className: "h-full min-h-0 p-4", children: [
+          @trait.PersonaChat
+        ] })
+        (emit PERSONA_MOUNTED { })
+      PERSONA_FAILED -> personaFailed
+        (set @entity.error ?message)
+        (render-ui modal { type: stack, direction: vertical, gap: md, children: [
+          { type: typography, content: (i18n/t "peers.originator.title"), variant: h3 },
+          { type: alert, variant: error, title: (i18n/t "peers.originator.failed"), message: ?message },
+          { type: stack, direction: horizontal, gap: sm, justify: end, children: [
+            { type: button, variant: ghost, label: (i18n/t "peers.originator.close"), action: CLOSE },
+            { type: button, variant: primary, icon: refresh-cw, label: (i18n/t "peers.originator.retry"), action: RETRY_PERSONA }
+          ] }
+        ] })
+      CLOSE -> closed
+        (render-ui modal null)
+    }
+
+    state personaFailed {
+      INIT -> closed
+        (render-ui modal null)
+      RETRY_PERSONA -> personaLoading
+        (render-ui modal { type: stack, direction: vertical, gap: md, children: [
+          { type: typography, content: (i18n/t "peers.originator.title"), variant: h3 },
+          { type: typography, content: (i18n/t "peers.originator.finding"), variant: body, color: muted },
+          { type: skeleton, variant: text, rows: 3 }
+        ] })
+        (emit CONCEPT_PERSONA { conceptLabel: @entity.label, context: @entity.label })
+      CLOSE -> closed
+        (render-ui modal null)
+    }
+
+    state personaChatting {
+      INIT -> closed
+        (render-ui drawer null)
+      PERSONA_MOUNTED -> personaChatting
+        (emit ASSISTANT_CHAT_START { greeting: @entity.personaGreeting, instructions: @entity.personaInstructions, tools: [], title: @entity.personaName, subtitle: @entity.personaDescription, avatar: @entity.personaPortrait })
+      PEER_CONNECT_OPEN -> loading
+        (render-ui drawer null)
+        (set @entity.nodeKey ?nodeKey)
+        (set @entity.label (default ?label ""))
+        (set @entity.originKind (default (array/first (str/split ?nodeKey ":")) ""))
+        (set @entity.canonicalId (str/join (array/drop (str/split ?nodeKey ":") 1) ":"))
+        (render-ui modal { type: stack, direction: vertical, gap: md, children: [
+          { type: typography, content: (i18n/t "peers.title"), variant: h3 },
+          { type: skeleton, variant: text, rows: 4 }
+        ] })
+        (emit KNOWLEDGE_PEERS { nodeKey: ?nodeKey, key: (as (str/concat @config.callScope "|" @config.callName "|PEERS_LOADED") CallKey) })
+      CLOSE -> closed
+        (render-ui drawer null)
+    }
+
+    state connecting {
+      INIT -> closed
+        (render-ui modal null)
+      CLOSE -> closed
+        (render-ui modal null)
+      CONNECTION_OPENED -> closed
+        (render-ui modal null)
+        (emit PEER_CONNECTION_OPENED { connectionId: ?connectionId, nodeKey: @entity.nodeKey })
+        (navigate (if (== @config.prefix "") (str/concat "/connections/" ?connectionId) (str/concat @config.prefix "/connections/" ?connectionId)))
+      CONNECT_FAILED -> closed
+        (render-ui modal null)
+        (render-ui toast { type: alert, variant: error, message: (i18n/t "peers.connectFailed") })
+    }
+
+    emits {
+      CONCEPT_PERSONA -> external {
+        conceptLabel : string!
+        context : string
+      }
+        @description "Ask the originator resolver for the person behind the concept."
+        @tier "internal"
+      PERSONA_MOUNTED {
+      }
+        @description "The persona chat panel was placed; the chat can be started."
+        @tier "internal"
+      CHAT_ORIGINATOR -> external {
+      }
+        @description "The learner chose to chat with the concept's originator."
+        @tier "internal"
+      RETRY_PERSONA -> external {
+      }
+        @description "Look the originator up again."
+        @tier "internal"
+      ASSISTANT_CHAT_START -> external {
+        greeting : string
+        instructions : string
+        tools : [AgentTool]
+        title : string
+        subtitle : string
+        avatar : string
+      }
+        @description "Start the ephemeral originator conversation under the persona's greeting, instructions and header."
+        @tier "domain"
+      CONNECT_PEER -> external {
+        id : string!
+        row : PeerRow
+      }
+        @description "The learner chose Connect on one peer row, or clicked the row."
+        @tier "internal"
+      KNOWLEDGE_PEERS -> external { nodeKey : string!, key : CallKey }
+      KNOWLEDGE_OPEN_CONNECTION -> external { peerRef : string!, originKind : string!, canonicalId : string!, key : CallKey }
+      PEER_CONNECTION_OPENED -> external {
+        connectionId : string!
+        nodeKey : string!
+      }
+        @description "An anonymous connection with a peer was opened; the learner is being taken to its thread."
+        @tier "domain"
+    }
+
+    config {
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @description "The language prefix the opened connection page stays inside."
+        @tier "presentation"
+      callName : string = "PeerFinder"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+
+    listens {
+      *.PEER_CONNECT_OPEN -> PEER_CONNECT_OPEN
+      *.KNOWLEDGE_PEERS_RESULT -> PEERS_LOADED when (= ?key (str/concat @config.callScope "|" @config.callName "|PEERS_LOADED"))
+      *.KNOWLEDGE_FAILED -> PEERS_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PEERS_LOADED"))
+      *.KNOWLEDGE_OPEN_CONNECTION_RESULT -> CONNECTION_OPENED when (= ?key (str/concat @config.callScope "|" @config.callName "|CONNECTION_OPENED"))
+      *.KNOWLEDGE_FAILED -> CONNECT_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|CONNECTION_OPENED"))
+      PEERS_LOADED {
+        peers : [Peer]!
+      }
+        @description "The peers of the node arrived."
+        @tier "internal"
+      PEERS_FAILED {
+        error : string
+      }
+        @description "The peers of the node could not be loaded."
+        @tier "internal"
+      CONNECTION_OPENED {
+        connectionId : string!
+      }
+        @description "The server opened the anonymous connection."
+        @tier "internal"
+      CONNECT_FAILED {
+        error : string
+      }
+        @description "The server refused to open the connection."
+        @tier "internal"
+      PEER_CONNECT_OPEN {
+        nodeKey : string!
+        label : string
+      }
+        @description "A Connect button asked who else is studying this concept or path."
+        @tier "domain"
+      OriginatorResolver.CONCEPT_PERSONA_RESULT -> PERSONA_LOADED
+      PERSONA_LOADED {
+        name : string!
+        description : string
+        portraitUrl : string
+        greeting : string
+        instructions : string!
+      }
+        @description "The concept's originator persona arrived."
+        @tier "internal"
+      OriginatorResolver.CONCEPT_PERSONA_FAILED -> PERSONA_FAILED
+      PERSONA_FAILED {
+        code : string!
+        message : string!
+      }
+        @description "The originator persona could not be loaded."
+        @tier "internal"
+    }
+
+  }
+
+  trait OriginatorResolver = Persona.traits.ConceptPersonaResolver {
+    events { LLM_EXTRACT: ORIGINATOR_EXTRACT }
+    listens {
+      PeerFinder.CONCEPT_PERSONA -> CONCEPT_PERSONA
+      OriginatorLlm.LLM_EXTRACT_RESULT -> CONCEPT_PERSONA_DRAFTED
+      CONCEPT_PERSONA_DRAFTED {
+        json : string!
+      }
+      OriginatorLlm.LLM_FAILED -> CONCEPT_PERSONA_DRAFT_FAILED
+      CONCEPT_PERSONA_DRAFT_FAILED {
+        code : string
+        message : string!
+      }
+      OriginatorWiki.WIKIMEDIA_PAGE_RESULT -> CONCEPT_PERSONA_WIKI
+      OriginatorWiki.WIKIMEDIA_PAGE_FAILURE -> CONCEPT_PERSONA_WIKI_FAILED
+      CONCEPT_PERSONA_WIKI_FAILED {
+        error : string!
+        kind : string!
+      }
+    }
+  }
+
+  trait OriginatorLlm = Persona.traits.PersonaLlmApi {
+    events { LLM_EXTRACT: ORIGINATOR_EXTRACT, LLM_CALL_TOOLS: ORIGINATOR_CALL_TOOLS, LLM_CANCEL: ORIGINATOR_CANCEL, LLM_TOOLS_ANSWERED: ORIGINATOR_TOOLS_ANSWERED }
+    listens {
+      OriginatorChatRequest.HTTP_RESULT -> LLM_CHAT_WIRE_RESULT
+      OriginatorChatRequest.HTTP_REQUEST_FAILED -> LLM_CHAT_WIRE_FAILED
+      OriginatorChatRequest.HTTP_REQUEST_REFUSED -> LLM_CHAT_WIRE_REFUSED
+      OriginatorChatHttp.HTTP_STREAM_EVENT -> LLM_CHAT_WIRE_STREAM
+      OriginatorResolver.ORIGINATOR_EXTRACT -> ORIGINATOR_EXTRACT
+    }
+  }
+
+  trait OriginatorChatRequest = Req.traits.HttpRequest {
+    listens {
+      OriginatorChatRequestDelay.ELAPSED -> RETRY_ELAPSED
+      OriginatorChatRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
+      OriginatorLlm.LLM_CHAT_WIRE -> HTTP_REQUEST
+      OriginatorLlm.LLM_CHAT_WIRE_CANCEL -> HTTP_REQUEST_CANCEL
+      OriginatorChatHttp.HTTP_REPLIED -> HTTP_REPLIED
+      OriginatorChatHttp.HTTP_FAILED -> HTTP_FAILED
+    }
+  }
+
+  trait OriginatorChatRequestDelay = Req.traits.RequestDelay {
+    listens {
+      OriginatorChatRequest.RETRY_WAIT -> START
+      OriginatorChatRequest.RETRY_STOP -> CANCEL
+    }
+  }
+
+  trait OriginatorChatRequestDeadline = Req.traits.RequestDeadline {
+    listens {
+      OriginatorChatRequest.TIMEOUT_START -> START
+      OriginatorChatRequest.TIMEOUT_STOP -> CANCEL
+    }
+  }
+
+  trait OriginatorChatHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      OriginatorChatHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait OriginatorChatHttp = Http.traits.HttpClient {
+    config {
+      host: "api.deepseek.com"
+      port: 443
+      tls: true
+      serverName: "api.deepseek.com"
+      credential: "DEEPSEEK_API_KEY"
+      credentialHeader: "authorization"
+      credentialPrefix: "Bearer "
+    }
+    listens {
+      OriginatorChatRequest.HTTP_SEND -> HTTP_SEND
+      OriginatorChatRequest.HTTP_CANCEL -> HTTP_CANCEL
+      OriginatorChatHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      OriginatorChatHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      OriginatorChatHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait OriginatorWiki = Persona.traits.PersonaWikiApi {
+    listens {
+      OriginatorResolver.WIKIMEDIA_GET_PAGE -> WIKIMEDIA_GET_PAGE
+      WIKIMEDIA_PAGE_REPLIED {
+        status : number!
+        headers : Map string string
+        body : string!
+      }
+      WIKIMEDIA_PAGE_FAILED {
+        error : string!
+        kind : string!
+      }
+    }
+  }
+
+  trait PersonaChat = AgentSession.traits.AgentConversation {
+    config {
+      ephemeral: true
+      placeholder: (i18n/t "peers.originator.placeholder")
+      emptyTitle: (i18n/t "peers.originator.empty")
+    }
+  }
+
+  trait NodePresence -> PeerPanel [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      NODE_VIEWED -> idle
+        (emit KNOWLEDGE_TOUCH_NODE { nodeKey: ?nodeKey, key: (as (str/concat @config.callScope "|" @config.callName "|PRESENCE_TOUCHED") CallKey) })
+      PRESENCE_TOUCHED -> idle
+      PRESENCE_FAILED -> idle
+        (render-ui toast { type: alert, variant: warning, message: (i18n/t "presence.failed") })
+    }
+
+    config {
+      callName : string = "NodePresence"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+      pathPrefix : string = ""
+        @label "Language path prefix"
+        @description "The language path prefix; scopes this trait's knowledge requests."
+        @tier "presentation"
+    }
+
+    emits {
+      KNOWLEDGE_TOUCH_NODE -> external { nodeKey : string!, key : CallKey }
+    }
+
+    listens {
+      PeersDemo.NODE_VIEWED -> NODE_VIEWED
+      *.KNOWLEDGE_TOUCH_NODE_RESULT -> PRESENCE_TOUCHED when (= ?key (str/concat @config.callScope "|" @config.callName "|PRESENCE_TOUCHED"))
+      *.KNOWLEDGE_FAILED -> PRESENCE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PRESENCE_TOUCHED"))
+      PRESENCE_TOUCHED {
+        touched : boolean
+      }
+        @description "The learner's presence on the node was recorded."
+        @tier "internal"
+      PRESENCE_FAILED {
+        error : string
+      }
+        @description "Recording presence failed."
+        @tier "internal"
+      NODE_VIEWED {
+        nodeKey : string!
+      }
+        @description "A concept or path page finished loading; the learner becomes visible to peers on that node."
+        @tier "domain"
+    }
+  }
+
+  trait PeersDemo -> PeerPanel [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (emit NODE_VIEWED { nodeKey: "concept:demo" })
+        (render-ui main { type: container, size: md, children: [
+          { type: stack, direction: vertical, gap: md, children: [
+            { type: typography, content: (i18n/t "demo.title"), variant: h1 },
+            { type: typography, content: (i18n/t "demo.body"), variant: body, color: muted },
+            { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, icon: users, label: (i18n/t "peers.connectButton"), action: PEER_CONNECT_OPEN, actionPayload: { nodeKey: "concept:demo", label: (i18n/t "demo.concept") } }] }
+          ] }
+        ] })
+      PEER_CONNECT_OPEN -> idle
+    }
+
+    emits {
+      PEER_CONNECT_OPEN -> external {
+        nodeKey : string!
+        label : string
+      }
+        @description "The demo Connect button asked for the peers modal."
+        @tier "domain"
+      NODE_VIEWED -> external {
+        nodeKey : string!
+      }
+        @description "The demo page reports a concept view."
+        @tier "domain"
+    }
+  }
+
+  page "/peers" as KflowPeersPage -> PeersDemo, PeerFinder, NodePresence, OriginatorResolver, OriginatorLlm, OriginatorChatRequest, OriginatorChatRequestDelay, OriginatorChatRequestDeadline, OriginatorChatHttp, OriginatorChatHttpFrame, OriginatorWiki
+}

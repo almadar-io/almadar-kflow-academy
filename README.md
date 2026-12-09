@@ -1,68 +1,84 @@
-<div align="center">
+# KFlow
 
-# KFlow Academy
+Name what you want to understand. KFlow drafts the goal, lays the concepts out as a map in the order they build on each other, and writes lessons that ask what you already know before they tell you anything new.
 
-**The KFlow learning app at kflow.almadar.io, served by one `.lolo` program.**
+KFlow is a `.lolo` program run by [Orb](https://orb.almadar.io). This repo runs it on your own machine, with your own models: nothing leaves your computer.
 
-</div>
+[Watch the 41-second film](https://almadar-public.fsn1.your-objectstorage.com/kflow/film/kflow-film.mp4).
 
-<p align="center"><sub>Part of <a href="https://github.com/almadar-io/orb"><b>Orb</b></a>: a programming language of composable state machines. <a href="https://orb.almadar.io">orb.almadar.io</a></sub></p>
+## Run it
 
-KFlow Academy is the signed-in learning product plus its landing page, web client and API. All of it comes from the `std-kflow` organism in `@almadar-io/behaviors`, served by `orb serve`. This repo is the thin assembler: toolchain pins, the build script, the App Hosting config and the Firestore rules.
-
-## Where this fits
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/almadar-io/orb/main/static/img/readme/architecture/almadar-kflow-academy-dark.svg">
-  <img src="https://raw.githubusercontent.com/almadar-io/orb/main/static/img/readme/architecture/almadar-kflow-academy-light.svg" width="100%" alt="Where almadar-kflow-academy sits in the Almadar architecture">
-</picture>
-
-| Upstream (this repo depends on) | Downstream (depends on this repo) |
-|---|---|
-| [behaviors](https://github.com/almadar-io/behaviors): the `std-kflow` organism this app serves | none inside the monorepo (an end application) |
-| [almadar-std](https://github.com/almadar-io/almadar-std): the `.lolo` substrate the organism composes |  |
-| [orb](https://github.com/almadar-io/orb): `@almadar/orb`, the binary that compiles, resolves and serves the program |  |
-| [orbital-shell-typescript](https://github.com/almadar-io/orbital-shell-typescript): `@almadar/core` and `@almadar/orb-shell-typescript` (the prebuilt web client) |  |
-
-## Quick start
+You need Docker and Node 22. The built app is checked in under `dist/`, so `docker compose up` does not compile it.
 
 ```bash
-pnpm install --frozen-lockfile
-pnpm test
-pnpm build          # -> dist/client (the web client) + dist/app.orb (the resolved program)
-pnpm start          # the native orb binary serves dist/app.orb (needs the env the program declares: AUTH_PROVIDER, FIREBASE_PROJECT_ID, CORS_ORIGIN and the API key secrets)
+node scripts/setup.mjs
+docker compose --profile ollama up --build -d
 ```
 
-`pnpm build` runs `orb compile <std-kflow> --mode client --web-client`, which lays the TypeScript shell's prebuilt web client out with the app's runtime files over it, then `orb resolve <std-kflow> -o dist/app.orb`, so the server boots the resolved program without resolving it at start. Inside the monorepo, set `ORB_BIN` to use a local `orb`.
+`setup.mjs` writes `.env` with fresh secrets (a database password and the sign-in key). Then give the bundled Ollama a chat model and an embedding model, under the names KFlow asks for:
 
-Local runs use `std-kflow-dev` instead: every std-kflow orbital, its rows in the Firestore emulator on 127.0.0.1:8080, mock data seeded on start. `std-kflow` itself writes to production Firestore.
-
-## Layout
-
-```
-package.json       # the toolchain: @almadar/orb, @almadar/core, @almadar/orb-shell-typescript, std, behaviors
-scripts/           # build-app.mjs (client + resolved program), start-app.sh + orb-binary.mjs (run the native orb),
-                   # site-lib (pure helpers, tested)
-static/            # files copied beside the client (favicon, images)
-firebase.json      # the Firestore rules and indexes for the kflow-b3a39 project (database `kflow`)
-firestore.rules    # Firestore security rules (+ firestore.indexes.json)
-```
-
-## Deploy
-
-kflow.almadar.io is the Cloud Run service `kflow-orb` (europe-west4, project `kflow-b3a39`) through a Cloud Run domain mapping, running an image built with the dev `orb`, minimum 0 instances. Its secrets live in the project's Secret Manager. The earlier deploy paths (the static std-kflow-site build on Hosting, a hand-run Cloud Run container, and the App Hosting backend `kflow-academy-server`, retired 2026-11-17, in `apphosting/`) are in the monorepo's `archive/apps/kflow/`; the Vite + React client and Express server removed on 2026-10-12 remain in this repo's git history.
-
-## Development
 ```bash
-pnpm install --frozen-lockfile
-pnpm test
-pnpm exec eslint --no-warn-ignored --max-warnings 0 <files you touched>
+docker compose exec ollama ollama pull qwen3:8b
+docker compose exec ollama ollama cp qwen3:8b kflow
+docker compose exec ollama ollama pull nomic-embed-text
+docker compose exec ollama ollama cp nomic-embed-text kflow-embed
 ```
-The app has no logic of its own: change the organism in [behaviors](https://github.com/almadar-io/behaviors) (or the atoms in [almadar-std](https://github.com/almadar-io/almadar-std)) and validate it with `orb validate`. Open gaps for this repo are in `Almadar_Gaps.md`. Work on `main` only; never branch, never publish from here (releases go through CI).
 
-## Docs
+Open http://localhost:3000, sign up with an email and a password, and start a path.
 
-- [Orb documentation](https://orb.almadar.io/docs): the language, the `orb` CLI and how the pieces fit
+## Use your own model server
+
+KFlow talks to any OpenAI-compatible server on port 11434 that serves a chat model named `kflow` and an embedding model named `kflow-embed`. Set its address in `.env` as an IP address (a host name is only allowed when it is a public one), then start without the Ollama profile:
+
+```bash
+docker compose up --build -d
+```
+
+How to name the models on common servers:
+
+| Server | Chat model as `kflow` | Embeddings as `kflow-embed` |
+|---|---|---|
+| Ollama | `ollama cp <model> kflow` | `ollama cp <embedding model> kflow-embed` |
+| LM Studio | `lms server start --port 11434`, then `lms load <model> --identifier kflow` | `lms load <embedding model> --identifier kflow-embed` |
+
+One server has to serve both models, since both go to the same address and port.
+
+A model server on the same computer is reached from the containers at your computer's address on the Docker network, not at `localhost`: on Docker Desktop that is usually the address `host.docker.internal` resolves to (look it up with `docker run --rm alpine getent hosts host.docker.internal`). Make the server listen on that interface.
+
+Bigger chat models write better maps and lessons. A model of about 30B parameters works well; 8B works.
+
+## What runs
+
+| Service | Address | What it is |
+|---|---|---|
+| `kflow` | http://localhost:3000 | KFlow: [`lolo/kflow/organisms/kflow.lolo`](lolo/kflow/organisms/kflow.lolo) |
+| `issuer` + `kflow-auth` | http://localhost:3001 | Sign-in: [`lolo/kflow/organisms/kflow-auth.lolo`](lolo/kflow/organisms/kflow-auth.lolo), email and password |
+| `postgres` | inside Docker only | Your paths, lessons, progress and accounts |
+| `ollama` | inside Docker only | Optional, with `--profile ollama` |
+
+Your data lives in the `pg` Docker volume. `docker compose down` keeps it; `docker compose down -v` deletes it.
+
+## Change it
+
+Everything KFlow does is written in `.lolo` under [`lolo/`](lolo):
+
+- `lolo/kflow/` holds the app's pages: the landing page, the dashboard, a path, a lesson, import, settings and the companion.
+- `lolo/knowledge/` holds the knowledge base: the graph of concepts, goals, expanding a level, explaining a concept, practice, answers and the feed.
+- `lolo/learning/` holds the interactive instruments lessons embed (a pendulum, a Galton board, a unit circle and more).
+
+`kflow.lolo` composes `std-kflow.lolo` (the hosted KFlow at kflow.almadar.io) and points every model call at your server. After an edit, check it, rebuild `dist/` and restart. The rebuild needs about 3 GB of free memory.
+
+```bash
+npm install
+npx orb validate lolo/kflow/organisms/kflow.lolo
+npm run build
+docker compose up --build -d
+```
+
+The tests for the atoms are in [`lolo/spec/`](lolo/spec). Run them with `npx orb goldens lolo/spec`.
+
+Learn the language at [orb.almadar.io](https://orb.almadar.io).
 
 ## License
-No license file and no `license` field in `package.json`; the package is `private: true`.
+
+[FSL-1.1-ALv2](LICENSE): use it, change it and run it for anything except a competing commercial product; each release becomes Apache 2.0 two years later.

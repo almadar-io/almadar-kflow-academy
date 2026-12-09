@@ -1,0 +1,50 @@
+app kflow-auth [
+  version: "1.0.0",
+  store: Rows,
+  inbound: ["google", "password-sign-up", "password-sign-in", "link-send", "link-complete", "password-set", "refresh", "sign-out", "jwks", "oauth-register", "oauth-code", "oauth-token"],
+  env: ["PORT", "NODE_ENV"],
+  net: { "10.250.70.2:5432": [tcp], "0.0.0.0:3000": [listen], "0.0.0.0", env PORT: [listen] },
+  kv: { postgresSessions: [read, write] },
+  description: "kflow-auth — the sign-in issuer for a KFlow running on your own machine: std-auth-issuer bound to Postgres with password sign-in only and one client, KFlow at http://localhost:3000. It answers the routes KFlow's sign-in screen calls and the JWKS KFlow's server verifies its tokens against. scripts/setup.mjs writes the signing key's public half into keyX and keyY."
+]
+;; @capabilities "sign-in issuer, password sign-in, self-hosted"
+
+uses Issuer from "std/behaviors/std-auth-issuer"
+uses Server from "std/behaviors/std-http-server"
+uses Postgres from "std/behaviors/std-row-store-postgres"
+
+orbital Auth = Issuer.orbitals.AuthIssuerOrbital {
+  traits {
+    AuthIssuer {
+      config {
+        issuer: "http://localhost:3001"
+        keyId: "kflow-local"
+        keyX: ""
+        keyY: ""
+        apps: [{ id: "kflow", origins: ["http://localhost:3000"] }]
+      }
+    }
+  }
+}
+
+orbital Api = Server.orbitals.HttpServerOrbital {
+  config {
+    host: "0.0.0.0"
+    portFromEnv: true
+  }
+}
+
+orbital Rows = Postgres.orbitals.RowStorePostgresOrbital {
+  traits {
+    RowStoreDriver {
+      config {
+        host: "10.250.70.2"
+        port: 5432
+        url: "postgres://kflow@10.250.70.2:5432/kflow_auth"
+        password: "POSTGRES_PASSWORD"
+        sslmode: "disable"
+        pool: "postgresSessions"
+      }
+    }
+  }
+}

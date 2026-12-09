@@ -7,14 +7,13 @@
  *
  * Then the organism is resolved to one program file (--program) the server boots as-is, with no resolve at start.
  *
- * Usage: node scripts/build-app.mjs --organism <name> [--static static] [--out dist/client] [--program dist/app.orb]
+ * Usage: node scripts/build-app.mjs --organism <path to the organism .lolo> [--static static] [--out dist/client] [--program dist/app.orb]
  * The compiler is the installed @almadar/orb (node_modules/.bin/orb), or ORB_BIN.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { locatedSource } from './site-lib.mjs';
 
 const { values } = parseArgs({
   options: {
@@ -25,7 +24,7 @@ const { values } = parseArgs({
   },
 });
 if (!values.organism) {
-  console.error('usage: build-app.mjs --organism <name> [--static dir] [--out dir]');
+  console.error('usage: build-app.mjs --organism <file.lolo> [--static dir] [--out dir]');
   process.exit(2);
 }
 
@@ -34,7 +33,7 @@ const work = path.join(root, '.site', 'app-client');
 const out = path.resolve(values.out);
 const orb = process.env.ORB_BIN ?? path.join(root, 'node_modules', '.bin', 'orb');
 
-const source = locatedSource(execFileSync(orb, ['behaviors', 'which', `almadar-behaviors/${values.organism}`], { cwd: root, encoding: 'utf8' }));
+const source = path.resolve(values.organism);
 fs.rmSync(work, { recursive: true, force: true });
 execFileSync(orb, ['compile', source, '--mode', 'client', '--web-client', '-o', work], { cwd: root, stdio: 'inherit' });
 

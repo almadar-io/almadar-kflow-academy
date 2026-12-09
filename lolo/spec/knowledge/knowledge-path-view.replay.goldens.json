@@ -1,0 +1,363 @@
+{
+ "atom": "knowledge/atoms/knowledge-paths.lolo",
+ "trait": "PathViewer",
+ "note": "knowledge-paths PathViewer echoes the asker's askKey on PATH_VIEW_ANSWER, and keeps it with an ask that waits in the queue. A ready view also answers every queued ask for the same path without reading it again, and a queued conceptsByLayer ask keeps its own call key.",
+ "cases": [
+  {
+   "id": "an-answer-goes-out-under-the-askers-key",
+   "steps": [
+    {
+     "event": "PathViewReady",
+     "payload": {},
+     "from": "idle",
+     "entity": {
+      "id": "v",
+      "askKey": "row-1",
+      "requester": "expand",
+      "graphId": "g1",
+      "view": {
+       "graphId": "g1",
+       "found": false,
+       "error": "Path g1 not found"
+      }
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "PATH_VIEW_ANSWER",
+        "payload": {
+         "askKey": "row-1",
+         "requester": "expand",
+         "graphId": "g1",
+         "found": false,
+         "error": "Path g1 not found"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-queued-ask-runs-under-its-own-key",
+   "steps": [
+    {
+     "event": "PATH_VIEW_ASK",
+     "payload": {
+      "askKey": "row-2",
+      "requester": "detail",
+      "graphId": "g2"
+     },
+     "from": "loading",
+     "entity": {
+      "id": "v",
+      "askKey": "row-1",
+      "requester": "expand",
+      "graphId": "g1"
+     },
+     "expect": {
+      "state": "loading"
+     }
+    },
+    {
+     "event": "PathViewNext",
+     "payload": {},
+     "from": "idle",
+     "entity": {
+      "id": "v",
+      "askKey": "row-1",
+      "requester": "expand",
+      "graphId": "g1",
+      "queue": [
+       {
+        "askKey": "row-2",
+        "requester": "detail",
+        "graphId": "g2"
+       }
+      ]
+     },
+     "expect": {
+      "state": "loading"
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-ready-view-shares-itself-with-a-queued-ask-for-the-same-path",
+   "config": {},
+   "steps": [
+    {
+     "event": "PathViewReady",
+     "payload": {},
+     "from": "idle",
+     "entity": {
+      "id": "v",
+      "askKey": "row-1",
+      "requester": "detail",
+      "graphId": "g1",
+      "view": {
+       "graphId": "g1",
+       "found": true,
+       "error": "",
+       "title": "T",
+       "goal": "G",
+       "seedConcept": "S",
+       "seedId": "s",
+       "layers": [],
+       "concepts": [],
+       "relations": []
+      },
+      "queue": [
+       {
+        "askKey": "",
+        "requester": "public",
+        "graphId": "g1",
+        "callKey": "k2"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "PATH_VIEW_ANSWER",
+        "payload": {
+         "askKey": "row-1",
+         "requester": "detail",
+         "graphId": "g1",
+         "found": true
+        }
+       },
+       {
+        "event": "PathViewShare",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-shared-view-answers-the-queued-ask-under-its-own-call-key-without-reading",
+   "config": {},
+   "steps": [
+    {
+     "event": "PathViewShare",
+     "payload": {},
+     "from": "idle",
+     "entity": {
+      "id": "v",
+      "askKey": "row-1",
+      "requester": "detail",
+      "graphId": "g1",
+      "callKey": "",
+      "view": {
+       "graphId": "g1",
+       "found": true,
+       "error": "",
+       "title": "T",
+       "goal": "G",
+       "seedConcept": "S",
+       "seedId": "s",
+       "layers": [],
+       "concepts": [],
+       "relations": []
+      },
+      "queue": [
+       {
+        "askKey": "",
+        "requester": "public",
+        "graphId": "g1",
+        "callKey": "k2"
+       },
+       {
+        "askKey": "row-9",
+        "requester": "expand",
+        "graphId": "g9"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "requester": "expand",
+       "graphId": "g9",
+       "askKey": "row-9",
+       "callKey": "",
+       "queue": []
+      },
+      "emits": [
+       {
+        "event": "PathViewReady",
+        "payload": {}
+       },
+       {
+        "event": "KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT",
+        "payload": {
+         "key": "k2",
+         "graphId": "g1",
+         "title": "T",
+         "goal": "G",
+         "seedConcept": "S",
+         "layers": []
+        }
+       },
+       {
+        "event": "PathViewNext",
+        "payload": {}
+       },
+       {
+        "event": "PathViewStart",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-queued-ask-for-another-path-is-not-shared-and-reads-next",
+   "config": {},
+   "steps": [
+    {
+     "event": "PathViewShare",
+     "payload": {},
+     "from": "idle",
+     "entity": {
+      "id": "v",
+      "askKey": "row-1",
+      "requester": "detail",
+      "graphId": "g1",
+      "view": {
+       "graphId": "g1",
+       "found": true,
+       "error": "",
+       "title": "T",
+       "goal": "G",
+       "seedConcept": "S",
+       "seedId": "s",
+       "layers": [],
+       "concepts": [],
+       "relations": []
+      },
+      "queue": [
+       {
+        "askKey": "row-9",
+        "requester": "expand",
+        "graphId": "g9"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "PathViewNext",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-layers-ask-that-waits-keeps-its-call-key",
+   "config": {},
+   "steps": [
+    {
+     "event": "KNOWLEDGE_CONCEPTS_BY_LAYER",
+     "payload": {
+      "graphId": "g2",
+      "key": "k2"
+     },
+     "from": "loading",
+     "entity": {
+      "id": "v",
+      "askKey": "row-1",
+      "requester": "expand",
+      "graphId": "g1",
+      "callKey": "k1"
+     },
+     "expect": {
+      "state": "loading",
+      "entity": {
+       "callKey": "k1",
+       "queue": [
+        {
+         "askKey": "",
+         "requester": "public",
+         "graphId": "g2",
+         "callKey": "k2"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "event": "PathViewNext",
+     "payload": {},
+     "from": "idle",
+     "entity": {
+      "id": "v",
+      "askKey": "row-1",
+      "requester": "expand",
+      "graphId": "g1",
+      "callKey": "k1",
+      "queue": [
+       {
+        "askKey": "",
+        "requester": "public",
+        "graphId": "g2",
+        "callKey": "k2"
+       }
+      ]
+     },
+     "expect": {
+      "state": "loading",
+      "entity": {
+       "requester": "public",
+       "graphId": "g2",
+       "callKey": "k2"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-path-view-ask-that-waits-takes-no-call-key",
+   "config": {},
+   "steps": [
+    {
+     "event": "PathViewNext",
+     "payload": {},
+     "from": "idle",
+     "entity": {
+      "id": "v",
+      "askKey": "row-1",
+      "requester": "public",
+      "graphId": "g1",
+      "callKey": "k1",
+      "queue": [
+       {
+        "askKey": "row-2",
+        "requester": "detail",
+        "graphId": "g2"
+       }
+      ]
+     },
+     "expect": {
+      "state": "loading",
+      "entity": {
+       "askKey": "row-2",
+       "requester": "detail",
+       "callKey": ""
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

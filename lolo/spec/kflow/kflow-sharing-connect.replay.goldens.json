@@ -1,0 +1,320 @@
+{
+ "atom": "kflow/atoms/kflow-sharing.lolo",
+ "trait": "SharingConnect",
+ "cases": [
+  {
+   "id": "a-joined-student-is-paired-and-the-course-is-read-next",
+   "steps": [
+    {
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "enrollmentId": "e1"
+     },
+     "event": "PAIR_ENROLLMENT_LOADED",
+     "payload": {
+      "data": {
+       "id": "e1",
+       "courseId": "c1",
+       "courseTitle": "React to agents to Orb",
+       "mentorId": "u1",
+       "studentEmail": "h@example.com",
+       "studentId": "u2",
+       "graphId": "g2",
+       "status": "active"
+      }
+     },
+     "identity": {
+      "id": "u2",
+      "name": "Haytham",
+      "email": "h@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "effects": [
+       {
+        "type": "fetch",
+        "arg0": "SharedCourse"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-mentor-is-paired-too",
+   "steps": [
+    {
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "enrollmentId": "e1"
+     },
+     "event": "PAIR_ENROLLMENT_LOADED",
+     "payload": {
+      "data": {
+       "id": "e1",
+       "courseId": "c1",
+       "courseTitle": "React to agents to Orb",
+       "mentorId": "u1",
+       "studentEmail": "h@example.com",
+       "studentId": "u2",
+       "graphId": "g2",
+       "status": "active"
+      }
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Osama",
+      "email": "o@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "effects": [
+       {
+        "type": "fetch",
+        "arg0": "SharedCourse"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-stranger-who-can-read-the-enrollment-is-not-paired",
+   "steps": [
+    {
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "enrollmentId": "e1"
+     },
+     "event": "PAIR_ENROLLMENT_LOADED",
+     "payload": {
+      "data": {
+       "id": "e1",
+       "courseId": "c1",
+       "courseTitle": "React to agents to Orb",
+       "mentorId": "u1",
+       "studentEmail": "h@example.com",
+       "studentId": "u2",
+       "graphId": "g2",
+       "status": "active"
+      }
+     },
+     "identity": {
+      "id": "u3",
+      "name": "Eve",
+      "email": "e@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "PAIR_CONNECT_FAILED",
+        "payload": {
+         "error": "not-paired"
+        }
+       }
+      ],
+      "effects": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-invite-not-yet-accepted-is-not-paired",
+   "steps": [
+    {
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "enrollmentId": "e1"
+     },
+     "event": "PAIR_ENROLLMENT_LOADED",
+     "payload": {
+      "data": {
+       "id": "e1",
+       "courseId": "c1",
+       "courseTitle": "React to agents to Orb",
+       "mentorId": "u1",
+       "studentEmail": "h@example.com",
+       "studentId": "",
+       "graphId": "g2",
+       "status": "invited"
+      }
+     },
+     "identity": {
+      "id": "u2",
+      "name": "Haytham",
+      "email": "h@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "PAIR_CONNECT_FAILED",
+        "payload": {
+         "error": "not-paired"
+        }
+       }
+      ],
+      "effects": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-student-opens-the-thread-with-the-mentor-from-the-enrollment",
+   "steps": [
+    {
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "enrollmentId": "e1",
+      "courseId": "c1",
+      "courseTitle": "React to agents to Orb",
+      "mentorId": "u1",
+      "studentId": "u2",
+      "mentorName": "Osama"
+     },
+     "event": "PAIR_PROGRESS_LOADED",
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "enrollmentId": "e1",
+        "studentId": "u2",
+        "studentName": "Haytham",
+        "mentorId": "u1",
+        "learned": 0,
+        "total": 6,
+        "concepts": [],
+        "updatedAt": "2026-12-03T00:00:00Z"
+       }
+      ]
+     },
+     "identity": {
+      "id": "u2",
+      "name": "Haytham",
+      "email": "h@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "opening",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_OPEN_NAMED_CONNECTION",
+        "payload": {
+         "peerId": "u1",
+         "memberName": "Haytham",
+         "peerName": "Osama",
+         "topic": "React to agents to Orb",
+         "originKind": "enrollment",
+         "originId": "e1",
+         "key": "|SharingConnect|PAIR_OPENED"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-the-mentor-opens-the-same-thread-with-the-student",
+   "steps": [
+    {
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "enrollmentId": "e1",
+      "courseId": "c1",
+      "courseTitle": "React to agents to Orb",
+      "mentorId": "u1",
+      "studentId": "u2",
+      "mentorName": "Osama"
+     },
+     "event": "PAIR_PROGRESS_LOADED",
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "enrollmentId": "e1",
+        "studentId": "u2",
+        "studentName": "Haytham",
+        "mentorId": "u1",
+        "learned": 0,
+        "total": 6,
+        "concepts": [],
+        "updatedAt": "2026-12-03T00:00:00Z"
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Osama",
+      "email": "o@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "opening",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_OPEN_NAMED_CONNECTION",
+        "payload": {
+         "peerId": "u2",
+         "memberName": "Osama",
+         "peerName": "Haytham",
+         "topic": "React to agents to Orb",
+         "originKind": "enrollment",
+         "originId": "e1",
+         "key": "|SharingConnect|PAIR_OPENED"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-opened-thread-is-announced-for-the-page-to-open",
+   "steps": [
+    {
+     "from": "opening",
+     "entity": {
+      "id": "r",
+      "enrollmentId": "e1",
+      "courseId": "c1",
+      "courseTitle": "React to agents to Orb",
+      "mentorId": "u1",
+      "studentId": "u2",
+      "mentorName": "Osama"
+     },
+     "event": "PAIR_OPENED",
+     "payload": {
+      "connectionId": "named-enrollment-e1"
+     },
+     "identity": {
+      "id": "u2",
+      "name": "Haytham",
+      "email": "h@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "PAIR_CONNECTION_OPENED",
+        "payload": {
+         "connectionId": "named-enrollment-e1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

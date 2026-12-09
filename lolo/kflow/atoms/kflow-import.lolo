@@ -1,0 +1,1218 @@
+app kflow-import [
+  version: "1.0.0",
+  description: "kflow-import — bring your own notes into a learning path: paste text or drop markdown files, preview the staged concepts as a tree, add them to a new path or an existing one, then open the path.",
+  locales: [en, ar, sl],
+  egress: ["https://api.openai.com", "https://openrouter.ai"],
+  net: { "api.deepseek.com:443": [tcp] }
+]
+
+type ImportItem = { ref : string, targetEntity : string, title : string, parentRef : string, content : string, front : string?, back : string? }
+type ImportDocument = { ref : string, title : string, raw : string }
+type ImportDoc = { ref : string!, title : string!, raw : string! }
+type ImportFieldValue = string | number | boolean
+type ImportUnit = { ref : string!, targetEntity : string!, title : string, fields : Map string ImportFieldValue, parentRef : string }
+type ImportSkipped = { ref : string!, reason : string! }
+type ImportPathItem = { id : string!, title : string }
+type ImportError = { ref : string!, message : string! }
+type ImportFailure = { ref : string!, reason : string! }
+type ImportProposal = { summary : string, items : [Map string string]! }
+type ImportDropped = { name : string!, size : number!, type : string!, content : string! }
+
+type SiteLanguage = { code : string!, label : string!, href : string! }
+type KflowNavEntry = { key : "home" | "create" | "import" | "companion" | "settings" | "course" | "mentor" | "courses"!, href : string!, icon : string! }
+
+type AgentToolKind = "input" | "read" | "invalid"
+type AgentToolCallActivity = {
+  type : "tool_call"!
+  tool : string!
+  kind : AgentToolKind
+  argsText : string!
+  timestamp : instant!
+  isExecuting : boolean
+}
+type AgentToolResultActivity = {
+  type : "tool_result"!
+  tool : string!
+  kind : AgentToolKind
+  success : boolean!
+  detail : string
+  rows : number
+  resultText : string!
+  timestamp : instant!
+}
+type AgentLlmCall = {
+  service : string!
+  provider : string!
+  model : string!
+  systemPrompt : string!
+  userPrompt : string!
+  toolCallsJson : string
+  attempt : number
+  durationMs : number!
+  promptTokens : number
+  completionTokens : number
+  cachedPromptTokens : number
+  costUSD : number
+}
+type AgentLlmResponseActivity = {
+  type : "llm_response"!
+  content : string!
+  llm : AgentLlmCall
+  timestamp : instant!
+}
+type AgentActivity = AgentToolCallActivity | AgentToolResultActivity | AgentLlmResponseActivity
+type AgentUsage = {
+  promptTokens : number!
+  completionTokens : number!
+  totalTokens : number!
+  modelCalls : number!
+}
+
+type JsonValue = string | number | boolean | [JsonValue] | Map string JsonValue
+type ToolArguments = Map string JsonValue
+type ToolCall = { id : string!, name : string!, arguments : ToolArguments }
+orbital KflowImportOrbital {
+  uses Chrome from "kflow/kflow-chrome" {
+    config {
+      pathPrefix: @config.pathPrefix
+      pagePath: @config.pagePath
+      languages: @config.languages
+      nav: @config.nav
+    }
+  }
+
+  config {
+    pathPrefix : string = ""
+      @label "Language path prefix"
+      @description "Empty for English, /ar or /sl for the other languages; every in-app link and navigation is prefixed with it."
+    pagePath : string = "/import"
+      @label "Current page"
+      @description "This page's path without the language prefix; marks the active navigation entry."
+    languages : [SiteLanguage] = [{ code: "en", label: "English", href: "/import" }, { code: "ar", label: "العربية", href: "/ar/import" }, { code: "sl", label: "Slovenščina", href: "/sl/import" }]
+      @label "This page in each language"
+      @description "This page under each language prefix, listed in the app shell's language picker."
+    nav : [KflowNavEntry] = [{ key: "home", href: "/home", icon: "house" }, { key: "create", href: "/start", icon: "plus" }, { key: "import", href: "/import", icon: "upload" }, { key: "companion", href: "/companion", icon: "sparkles" }, { key: "settings", href: "/settings", icon: "settings" }]
+      @label "Menu"
+      @description "The app shell's menu entries, handed to kflow-chrome's nav; KFlow's own five by default."
+    generateHref : string = ""
+      @label "Generate a path"
+      @description "Where the Generate a path button beside Import with AI leads (a path generator page such as /start), without the language prefix; empty, the default, shows no button."
+  }
+
+  uses Proposal from "std/behaviors/std-agent-proposal"
+  uses Delay from "std/behaviors/std-delay"
+  uses Req from "std/behaviors/std-http-request"
+  uses Http from "std/behaviors/std-http-client"
+  uses Frame from "std/behaviors/std-http-frame"
+
+  expects page "/settings"
+  expects page "/companion"
+  expects page "/paths/:graphId"
+  entity ImportFlow [runtime] {
+    id : string!
+    adapter : string = ""
+    pasteText : string = ""
+    pasteTitle : string = ""
+    documents : [ImportDoc] = []
+    units : [ImportUnit] = []
+    skipped : [ImportSkipped]
+    targetGraphId : string = ""
+    pathTitle : string = ""
+    graphId : string
+    committed : number
+    failedCount : number
+    error : string
+    aiTitle : string = ""
+    aiText : string = ""
+    aiDocs : string = ""
+    aiInstruction : string
+    paths : [ImportPathItem] = []
+  }
+
+  trait ImportLayout = Chrome.traits.KflowAppLayout { config { contentTrait: @trait.ImportBody, sidebarTrait: @trait.ImportRecent, headerTrait: @trait.ImportThemeMenu } }
+  trait ImportRecent = Chrome.traits.KflowRecent { config { pickerTrait: @trait.ImportLanguage } }
+  trait ImportLanguage = Chrome.traits.KflowLanguagePicker {}
+  trait ImportThemeMenu = Chrome.traits.KflowThemeMenu {}
+  trait ImportRoute = Chrome.traits.KflowChromeRoute {}
+  trait ImportAiLayout = Chrome.traits.KflowAppLayout { config { contentTrait: @trait.ImportAi, sidebarTrait: @trait.ImportRecent, headerTrait: @trait.ImportThemeMenu } }
+
+  trait ImportBody -> ImportFlow [client] {
+    initial: source
+
+    state source {
+      INIT -> source
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: typography, content: (i18n/t "import.title"), variant: h1, weight: bold },
+{ type: typography, content: (i18n/t "import.lede"), variant: body, color: muted }
+] },
+{ type: grid, cols: { base: 1, md: 2 }, gap: md, children: [
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: clipboard-paste, size: lg },
+{ type: typography, content: (i18n/t "import.paste"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.pasteDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.paste"), action: CHOOSE_PASTE }
+] }] },
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: file-text, size: lg },
+{ type: typography, content: (i18n/t "import.files"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.filesDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.files"), action: CHOOSE_FILES }
+] }] }
+] },
+(if (= @config.generateLink "") { type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") } { type: stack, direction: horizontal, gap: sm, wrap: true, children: [{ type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") }, { type: button, variant: ghost, icon: plus, label: (i18n/t "import.generateLink"), href: (str/concat @config.prefix @config.generateLink) }] })
+        ] }] })
+      CHOOSE_PASTE -> paste
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: button, variant: ghost, icon: arrow-left, label: (i18n/t "import.back"), action: BACK },
+{ type: typography, content: (i18n/t "import.paste"), variant: h1, weight: bold },
+{ type: input, label: (i18n/t "import.titleLabel"), placeholder: (i18n/t "import.titlePlaceholder"), value: @entity.pasteTitle, onChange: TITLE_CHANGED },
+{ type: textarea, rows: 12, placeholder: (i18n/t "import.pastePlaceholder"), label: (i18n/t "import.pasteLabel"), value: @entity.pasteText, onChange: PASTE_CHANGED },
+{ type: stack, direction: horizontal, gap: sm, justify: end, children: [
+{ type: button, variant: primary, label: (i18n/t "import.preview"), action: PREVIEW_PASTE }
+] }
+        ] }] })
+      CHOOSE_FILES -> files
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: button, variant: ghost, icon: arrow-left, label: (i18n/t "import.back"), action: BACK },
+{ type: typography, content: (i18n/t "import.files"), variant: h1, weight: bold },
+{ type: upload-drop-zone, accept: @config.acceptedFiles, maxFiles: @config.maxFiles, maxSize: @config.maxFileBytes, readAs: text, label: (i18n/t "import.dropLabel"), description: (i18n/t "import.dropDescription"), icon: upload, action: FILES_PICKED }
+        ] }] })
+    }
+
+    state paste {
+      INIT -> source
+        (set @entity.pasteText "")
+        (set @entity.pasteTitle "")
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: typography, content: (i18n/t "import.title"), variant: h1, weight: bold },
+{ type: typography, content: (i18n/t "import.lede"), variant: body, color: muted }
+] },
+{ type: grid, cols: { base: 1, md: 2 }, gap: md, children: [
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: clipboard-paste, size: lg },
+{ type: typography, content: (i18n/t "import.paste"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.pasteDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.paste"), action: CHOOSE_PASTE }
+] }] },
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: file-text, size: lg },
+{ type: typography, content: (i18n/t "import.files"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.filesDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.files"), action: CHOOSE_FILES }
+] }] }
+] },
+(if (= @config.generateLink "") { type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") } { type: stack, direction: horizontal, gap: sm, wrap: true, children: [{ type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") }, { type: button, variant: ghost, icon: plus, label: (i18n/t "import.generateLink"), href: (str/concat @config.prefix @config.generateLink) }] })
+        ] }] })
+      PASTE_CHANGED -> paste
+        (set @entity.pasteText ?value)
+      TITLE_CHANGED -> paste
+        (set @entity.pasteTitle ?value)
+      PREVIEW_PASTE -> previewing when (and (!= (str/trim @entity.pasteText) "") (!= (str/trim @entity.pasteTitle) ""))
+        (set @entity.adapter "paste")
+        (set @entity.pathTitle @entity.pasteTitle)
+        (set @entity.documents [{ ref: @entity.pasteTitle, title: @entity.pasteTitle, raw: @entity.pasteText }])
+        (emit KNOWLEDGE_IMPORT_PREVIEW { adapter: "paste", documents: [{ ref: @entity.pasteTitle, title: @entity.pasteTitle, raw: @entity.pasteText }], key: (as (str/concat @config.callScope "|" @config.callName "|PREVIEW_READY") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.reading"), variant: h3, weight: bold },
+{ type: import-progress, step: mapping },
+{ type: skeleton, variant: text, rows: 6 }
+        ] }] })
+      PREVIEW_PASTE -> paste when (or (== (str/trim @entity.pasteText) "") (== (str/trim @entity.pasteTitle) ""))
+        (notify warning (i18n/t "import.pasteFirst"))
+      BACK -> source
+        (set @entity.pasteText "")
+        (set @entity.pasteTitle "")
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: typography, content: (i18n/t "import.title"), variant: h1, weight: bold },
+{ type: typography, content: (i18n/t "import.lede"), variant: body, color: muted }
+] },
+{ type: grid, cols: { base: 1, md: 2 }, gap: md, children: [
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: clipboard-paste, size: lg },
+{ type: typography, content: (i18n/t "import.paste"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.pasteDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.paste"), action: CHOOSE_PASTE }
+] }] },
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: file-text, size: lg },
+{ type: typography, content: (i18n/t "import.files"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.filesDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.files"), action: CHOOSE_FILES }
+] }] }
+] },
+(if (= @config.generateLink "") { type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") } { type: stack, direction: horizontal, gap: sm, wrap: true, children: [{ type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") }, { type: button, variant: ghost, icon: plus, label: (i18n/t "import.generateLink"), href: (str/concat @config.prefix @config.generateLink) }] })
+        ] }] })
+    }
+
+    state files {
+      INIT -> source
+        (set @entity.pasteText "")
+        (set @entity.pasteTitle "")
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: typography, content: (i18n/t "import.title"), variant: h1, weight: bold },
+{ type: typography, content: (i18n/t "import.lede"), variant: body, color: muted }
+] },
+{ type: grid, cols: { base: 1, md: 2 }, gap: md, children: [
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: clipboard-paste, size: lg },
+{ type: typography, content: (i18n/t "import.paste"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.pasteDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.paste"), action: CHOOSE_PASTE }
+] }] },
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: file-text, size: lg },
+{ type: typography, content: (i18n/t "import.files"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.filesDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.files"), action: CHOOSE_FILES }
+] }] }
+] },
+(if (= @config.generateLink "") { type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") } { type: stack, direction: horizontal, gap: sm, wrap: true, children: [{ type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") }, { type: button, variant: ghost, icon: plus, label: (i18n/t "import.generateLink"), href: (str/concat @config.prefix @config.generateLink) }] })
+        ] }] })
+      FILES_PICKED -> previewing when (> (array/len ?files) 0)
+        (set @entity.adapter "markdown")
+        (set @entity.pathTitle (object/get (array/first ?files) name))
+        (set @entity.documents (array/map ?files (fn f { ref: (object/get @f name), title: (object/get @f name), raw: (object/get @f content) })))
+        (emit KNOWLEDGE_IMPORT_PREVIEW { adapter: "markdown", documents: (array/map ?files (fn f { ref: (object/get @f name), title: (object/get @f name), raw: (object/get @f content) })), key: (as (str/concat @config.callScope "|" @config.callName "|PREVIEW_READY") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.reading"), variant: h3, weight: bold },
+{ type: import-progress, step: mapping },
+{ type: skeleton, variant: text, rows: 6 }
+        ] }] })
+      BACK -> source
+        (set @entity.pasteText "")
+        (set @entity.pasteTitle "")
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: typography, content: (i18n/t "import.title"), variant: h1, weight: bold },
+{ type: typography, content: (i18n/t "import.lede"), variant: body, color: muted }
+] },
+{ type: grid, cols: { base: 1, md: 2 }, gap: md, children: [
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: clipboard-paste, size: lg },
+{ type: typography, content: (i18n/t "import.paste"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.pasteDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.paste"), action: CHOOSE_PASTE }
+] }] },
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: file-text, size: lg },
+{ type: typography, content: (i18n/t "import.files"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.filesDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.files"), action: CHOOSE_FILES }
+] }] }
+] },
+(if (= @config.generateLink "") { type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") } { type: stack, direction: horizontal, gap: sm, wrap: true, children: [{ type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") }, { type: button, variant: ghost, icon: plus, label: (i18n/t "import.generateLink"), href: (str/concat @config.prefix @config.generateLink) }] })
+        ] }] })
+    }
+
+    state previewing {
+      INIT -> source
+        (set @entity.pasteText "")
+        (set @entity.pasteTitle "")
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: typography, content: (i18n/t "import.title"), variant: h1, weight: bold },
+{ type: typography, content: (i18n/t "import.lede"), variant: body, color: muted }
+] },
+{ type: grid, cols: { base: 1, md: 2 }, gap: md, children: [
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: clipboard-paste, size: lg },
+{ type: typography, content: (i18n/t "import.paste"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.pasteDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.paste"), action: CHOOSE_PASTE }
+] }] },
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: file-text, size: lg },
+{ type: typography, content: (i18n/t "import.files"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.filesDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.files"), action: CHOOSE_FILES }
+] }] }
+] },
+(if (= @config.generateLink "") { type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") } { type: stack, direction: horizontal, gap: sm, wrap: true, children: [{ type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") }, { type: button, variant: ghost, icon: plus, label: (i18n/t "import.generateLink"), href: (str/concat @config.prefix @config.generateLink) }] })
+        ] }] })
+      PREVIEW_READY -> preview
+        (set @entity.units ?units)
+        (set @entity.skipped (array/map ?errors (fn e { ref: (object/get @e ref), reason: (object/get @e message) })))
+        (set @entity.targetGraphId "")
+        (emit KNOWLEDGE_LIST_PATHS { sort: "recent", limit: @config.pathChoices, key: (as (str/concat @config.callScope "|" @config.callName "|PATHS_READY") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: typography, content: (i18n/t "import.previewTitle"), variant: h1, weight: bold },
+{ type: typography, content: (i18n/t "import.previewLede"), variant: body, color: muted }
+] },
+{ type: import-preview-tree, units: (array/map ?units (fn u { ref: (object/get @u ref), targetEntity: (object/get @u targetEntity), title: (object/get @u title), parentRef: (object/get @u parentRef), fields: {} })), skipped: (array/map ?errors (fn e { ref: (object/get @e ref), reason: (object/get @e message) })), entityDisplay: { Concept: { singular: (i18n/t "import.entity.concept"), plural: (i18n/t "import.entities.concept") }, Lesson: { singular: (i18n/t "import.entity.lesson"), plural: (i18n/t "import.entities.lesson") }, FlashCard: { singular: (i18n/t "import.entity.flashCard"), plural: (i18n/t "import.entities.flashCard") }, LearningGoal: { singular: (i18n/t "import.entity.goal"), plural: (i18n/t "import.entities.goal") } }, onConfirm: CONFIRM_IMPORT, onCancel: CANCEL_IMPORT, confirmLabel: (i18n/t "import.confirm"), cancelLabel: (i18n/t "import.cancel") }
+        ] }] })
+      PREVIEW_FAILED -> failed
+        (set @entity.error ?error)
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "import.failed") " — " ?error) (i18n/t "import.failed")))
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: alert, variant: error, title: (i18n/t "import.failed"), message: ?error },
+{ type: stack, direction: horizontal, gap: sm, justify: end, children: [
+{ type: button, variant: ghost, label: (i18n/t "import.cancel"), action: CANCEL_IMPORT },
+{ type: button, variant: primary, icon: refresh-cw, label: (i18n/t "import.tryAgain"), action: RETRY }
+] }
+        ] }] })
+    }
+
+    state preview {
+      INIT -> source
+        (set @entity.pasteText "")
+        (set @entity.pasteTitle "")
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: typography, content: (i18n/t "import.title"), variant: h1, weight: bold },
+{ type: typography, content: (i18n/t "import.lede"), variant: body, color: muted }
+] },
+{ type: grid, cols: { base: 1, md: 2 }, gap: md, children: [
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: clipboard-paste, size: lg },
+{ type: typography, content: (i18n/t "import.paste"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.pasteDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.paste"), action: CHOOSE_PASTE }
+] }] },
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: file-text, size: lg },
+{ type: typography, content: (i18n/t "import.files"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.filesDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.files"), action: CHOOSE_FILES }
+] }] }
+] },
+(if (= @config.generateLink "") { type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") } { type: stack, direction: horizontal, gap: sm, wrap: true, children: [{ type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") }, { type: button, variant: ghost, icon: plus, label: (i18n/t "import.generateLink"), href: (str/concat @config.prefix @config.generateLink) }] })
+        ] }] })
+      PATHS_READY -> preview
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: typography, content: (i18n/t "import.previewTitle"), variant: h1, weight: bold },
+{ type: typography, content: (i18n/t "import.previewLede"), variant: body, color: muted }
+] },
+{ type: select, label: (i18n/t "import.targetLabel"), value: @entity.targetGraphId, options: (array/concat [{ value: "", label: (i18n/t "import.newPath") }] (array/map ?items (fn p { value: (object/get @p id), label: (if (!= (object/get @p title) "") (object/get @p title) (i18n/t "import.untitled")) }))), onChange: TARGET_CHANGED },
+{ type: import-preview-tree, units: (array/map @entity.units (fn u { ref: (object/get @u ref), targetEntity: (object/get @u targetEntity), title: (object/get @u title), parentRef: (object/get @u parentRef), fields: {} })), skipped: @entity.skipped, entityDisplay: { Concept: { singular: (i18n/t "import.entity.concept"), plural: (i18n/t "import.entities.concept") }, Lesson: { singular: (i18n/t "import.entity.lesson"), plural: (i18n/t "import.entities.lesson") }, FlashCard: { singular: (i18n/t "import.entity.flashCard"), plural: (i18n/t "import.entities.flashCard") }, LearningGoal: { singular: (i18n/t "import.entity.goal"), plural: (i18n/t "import.entities.goal") } }, onConfirm: CONFIRM_IMPORT, onCancel: CANCEL_IMPORT, confirmLabel: (i18n/t "import.confirm"), cancelLabel: (i18n/t "import.cancel") }
+        ] }] })
+      PATHS_FAILED -> preview
+        (notify warning (i18n/t "import.pathsFailed"))
+      TARGET_CHANGED -> preview
+        (set @entity.targetGraphId ?value)
+      CANCEL_IMPORT -> source
+        (set @entity.pasteText "")
+        (set @entity.pasteTitle "")
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: typography, content: (i18n/t "import.title"), variant: h1, weight: bold },
+{ type: typography, content: (i18n/t "import.lede"), variant: body, color: muted }
+] },
+{ type: grid, cols: { base: 1, md: 2 }, gap: md, children: [
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: clipboard-paste, size: lg },
+{ type: typography, content: (i18n/t "import.paste"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.pasteDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.paste"), action: CHOOSE_PASTE }
+] }] },
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: file-text, size: lg },
+{ type: typography, content: (i18n/t "import.files"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.filesDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.files"), action: CHOOSE_FILES }
+] }] }
+] },
+(if (= @config.generateLink "") { type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") } { type: stack, direction: horizontal, gap: sm, wrap: true, children: [{ type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") }, { type: button, variant: ghost, icon: plus, label: (i18n/t "import.generateLink"), href: (str/concat @config.prefix @config.generateLink) }] })
+        ] }] })
+      CONFIRM_IMPORT -> committing when (== @entity.targetGraphId "")
+        (emit KNOWLEDGE_IMPORT_COMMIT { adapter: @entity.adapter, documents: @entity.documents, key: (as (str/concat @config.callScope "|" @config.callName "|COMMIT_DONE") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.committing"), variant: h3, weight: bold },
+{ type: import-progress, step: committing, counts: { staged: (array/len @entity.units), committed: 0, failed: 0 } },
+{ type: skeleton, variant: text, rows: 4 }
+        ] }] })
+      CONFIRM_IMPORT -> committing when (!= @entity.targetGraphId "")
+        (emit KNOWLEDGE_IMPORT_COMMIT { adapter: @entity.adapter, documents: @entity.documents, graphId: @entity.targetGraphId, key: (as (str/concat @config.callScope "|" @config.callName "|COMMIT_DONE") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.committing"), variant: h3, weight: bold },
+{ type: import-progress, step: committing, counts: { staged: (array/len @entity.units), committed: 0, failed: 0 } },
+{ type: skeleton, variant: text, rows: 4 }
+        ] }] })
+    }
+
+    state committing {
+      INIT -> source
+        (set @entity.pasteText "")
+        (set @entity.pasteTitle "")
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: typography, content: (i18n/t "import.title"), variant: h1, weight: bold },
+{ type: typography, content: (i18n/t "import.lede"), variant: body, color: muted }
+] },
+{ type: grid, cols: { base: 1, md: 2 }, gap: md, children: [
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: clipboard-paste, size: lg },
+{ type: typography, content: (i18n/t "import.paste"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.pasteDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.paste"), action: CHOOSE_PASTE }
+] }] },
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: file-text, size: lg },
+{ type: typography, content: (i18n/t "import.files"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.filesDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.files"), action: CHOOSE_FILES }
+] }] }
+] },
+(if (= @config.generateLink "") { type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") } { type: stack, direction: horizontal, gap: sm, wrap: true, children: [{ type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") }, { type: button, variant: ghost, icon: plus, label: (i18n/t "import.generateLink"), href: (str/concat @config.prefix @config.generateLink) }] })
+        ] }] })
+      COMMIT_DONE -> done when (== @entity.targetGraphId "")
+        (set @entity.graphId ?graphId)
+        (set @entity.committed ?committed)
+        (set @entity.failedCount (array/len (default ?failed [])))
+        (emit KFLOW_PATH_CREATED { graphId: ?graphId, title: @entity.pathTitle })
+        (emit SUGGESTIONS_TRIGGERED { })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.done"), variant: h1, weight: bold },
+{ type: import-progress, step: done, counts: { staged: (array/len @entity.units), committed: ?committed, failed: (array/len (default ?failed [])) } },
+{ type: stack, direction: horizontal, gap: sm, justify: end, children: [
+{ type: button, variant: ghost, label: (i18n/t "import.more"), action: IMPORT_MORE },
+{ type: button, variant: primary, label: (i18n/t "import.openPath"), action: OPEN_PATH }
+] }
+        ] }] })
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" ?graphId) (str/concat @config.prefix "/paths/" ?graphId)))
+      COMMIT_DONE -> done when (!= @entity.targetGraphId "")
+        (set @entity.graphId ?graphId)
+        (set @entity.committed ?committed)
+        (set @entity.failedCount (array/len (default ?failed [])))
+        (emit SUGGESTIONS_TRIGGERED { })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.done"), variant: h1, weight: bold },
+{ type: import-progress, step: done, counts: { staged: (array/len @entity.units), committed: ?committed, failed: (array/len (default ?failed [])) } },
+{ type: stack, direction: horizontal, gap: sm, justify: end, children: [
+{ type: button, variant: ghost, label: (i18n/t "import.more"), action: IMPORT_MORE },
+{ type: button, variant: primary, label: (i18n/t "import.openPath"), action: OPEN_PATH }
+] }
+        ] }] })
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" ?graphId) (str/concat @config.prefix "/paths/" ?graphId)))
+      IMPORT_FAILED -> failed
+        (set @entity.error ?error)
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "import.failed") " — " ?error) (i18n/t "import.failed")))
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: alert, variant: error, title: (i18n/t "import.failed"), message: ?error },
+{ type: stack, direction: horizontal, gap: sm, justify: end, children: [
+{ type: button, variant: ghost, label: (i18n/t "import.cancel"), action: CANCEL_IMPORT },
+{ type: button, variant: primary, icon: refresh-cw, label: (i18n/t "import.tryAgain"), action: RETRY }
+] }
+        ] }] })
+    }
+
+    state done {
+      INIT -> source
+        (set @entity.pasteText "")
+        (set @entity.pasteTitle "")
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: typography, content: (i18n/t "import.title"), variant: h1, weight: bold },
+{ type: typography, content: (i18n/t "import.lede"), variant: body, color: muted }
+] },
+{ type: grid, cols: { base: 1, md: 2 }, gap: md, children: [
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: clipboard-paste, size: lg },
+{ type: typography, content: (i18n/t "import.paste"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.pasteDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.paste"), action: CHOOSE_PASTE }
+] }] },
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: file-text, size: lg },
+{ type: typography, content: (i18n/t "import.files"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.filesDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.files"), action: CHOOSE_FILES }
+] }] }
+] },
+(if (= @config.generateLink "") { type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") } { type: stack, direction: horizontal, gap: sm, wrap: true, children: [{ type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") }, { type: button, variant: ghost, icon: plus, label: (i18n/t "import.generateLink"), href: (str/concat @config.prefix @config.generateLink) }] })
+        ] }] })
+      OPEN_PATH -> done
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" (default @entity.graphId "")) (str/concat @config.prefix "/paths/" (default @entity.graphId ""))))
+      IMPORT_MORE -> source
+        (set @entity.pasteText "")
+        (set @entity.pasteTitle "")
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: typography, content: (i18n/t "import.title"), variant: h1, weight: bold },
+{ type: typography, content: (i18n/t "import.lede"), variant: body, color: muted }
+] },
+{ type: grid, cols: { base: 1, md: 2 }, gap: md, children: [
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: clipboard-paste, size: lg },
+{ type: typography, content: (i18n/t "import.paste"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.pasteDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.paste"), action: CHOOSE_PASTE }
+] }] },
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: file-text, size: lg },
+{ type: typography, content: (i18n/t "import.files"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.filesDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.files"), action: CHOOSE_FILES }
+] }] }
+] },
+(if (= @config.generateLink "") { type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") } { type: stack, direction: horizontal, gap: sm, wrap: true, children: [{ type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") }, { type: button, variant: ghost, icon: plus, label: (i18n/t "import.generateLink"), href: (str/concat @config.prefix @config.generateLink) }] })
+        ] }] })
+    }
+
+    state failed {
+      INIT -> source
+        (set @entity.pasteText "")
+        (set @entity.pasteTitle "")
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: typography, content: (i18n/t "import.title"), variant: h1, weight: bold },
+{ type: typography, content: (i18n/t "import.lede"), variant: body, color: muted }
+] },
+{ type: grid, cols: { base: 1, md: 2 }, gap: md, children: [
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: clipboard-paste, size: lg },
+{ type: typography, content: (i18n/t "import.paste"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.pasteDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.paste"), action: CHOOSE_PASTE }
+] }] },
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: file-text, size: lg },
+{ type: typography, content: (i18n/t "import.files"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.filesDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.files"), action: CHOOSE_FILES }
+] }] }
+] },
+(if (= @config.generateLink "") { type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") } { type: stack, direction: horizontal, gap: sm, wrap: true, children: [{ type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") }, { type: button, variant: ghost, icon: plus, label: (i18n/t "import.generateLink"), href: (str/concat @config.prefix @config.generateLink) }] })
+        ] }] })
+      RETRY -> source
+        (set @entity.pasteText "")
+        (set @entity.pasteTitle "")
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: typography, content: (i18n/t "import.title"), variant: h1, weight: bold },
+{ type: typography, content: (i18n/t "import.lede"), variant: body, color: muted }
+] },
+{ type: grid, cols: { base: 1, md: 2 }, gap: md, children: [
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: clipboard-paste, size: lg },
+{ type: typography, content: (i18n/t "import.paste"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.pasteDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.paste"), action: CHOOSE_PASTE }
+] }] },
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: file-text, size: lg },
+{ type: typography, content: (i18n/t "import.files"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.filesDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.files"), action: CHOOSE_FILES }
+] }] }
+] },
+(if (= @config.generateLink "") { type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") } { type: stack, direction: horizontal, gap: sm, wrap: true, children: [{ type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") }, { type: button, variant: ghost, icon: plus, label: (i18n/t "import.generateLink"), href: (str/concat @config.prefix @config.generateLink) }] })
+        ] }] })
+      CANCEL_IMPORT -> source
+        (set @entity.pasteText "")
+        (set @entity.pasteTitle "")
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: typography, content: (i18n/t "import.title"), variant: h1, weight: bold },
+{ type: typography, content: (i18n/t "import.lede"), variant: body, color: muted }
+] },
+{ type: grid, cols: { base: 1, md: 2 }, gap: md, children: [
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: clipboard-paste, size: lg },
+{ type: typography, content: (i18n/t "import.paste"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.pasteDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.paste"), action: CHOOSE_PASTE }
+] }] },
+{ type: card, children: [{ type: stack, direction: vertical, gap: md, align: start, children: [
+{ type: icon, name: file-text, size: lg },
+{ type: typography, content: (i18n/t "import.files"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.filesDescription"), variant: body, color: muted },
+{ type: button, variant: secondary, label: (i18n/t "import.files"), action: CHOOSE_FILES }
+] }] }
+] },
+(if (= @config.generateLink "") { type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") } { type: stack, direction: horizontal, gap: sm, wrap: true, children: [{ type: button, variant: ghost, icon: sparkles, label: (i18n/t "import.aiLink"), href: (str/concat @config.prefix "/import/ai") }, { type: button, variant: ghost, icon: plus, label: (i18n/t "import.generateLink"), href: (str/concat @config.prefix @config.generateLink) }] })
+        ] }] })
+    }
+
+    config {
+      prefix : string = @config.pathPrefix
+      generateLink : string = @config.generateHref
+        @label "Generate link"
+        @description "Where a Generate a path button beside Import with AI leads, without the language prefix; empty shows no such button."
+        @tier "presentation"
+        @label "Language path prefix"
+        @description "The language prefix every navigation of this trait stays inside."
+        @tier "presentation"
+      acceptedFiles : string = ".md,.markdown,.txt"
+        @label "Accepted files"
+        @description "File extensions the drop zone takes."
+      maxFiles : number = 20
+        @label "Most files"
+        @description "How many files can be dropped at once."
+      maxFileBytes : number = 1048576
+        @label "Largest file"
+        @description "Largest accepted file, in bytes."
+      pathChoices : number = 48
+        @label "Paths offered"
+        @description "How many of the learner's recent paths can be chosen as the destination (1 to 48)."
+      callName : string = "ImportBody"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+
+    emits {
+      CHOOSE_PASTE -> external { }
+        @description "The learner chose to paste text."
+        @tier "internal"
+      CHOOSE_FILES -> external { }
+        @description "The learner chose to pick markdown files."
+        @tier "internal"
+      TITLE_CHANGED -> external { value : string! }
+        @description "The pasted notes' title changed."
+        @tier "internal"
+      PASTE_CHANGED -> external { value : string! }
+        @description "The pasted text changed."
+        @tier "internal"
+      PREVIEW_PASTE -> external { }
+        @description "The learner asked to preview the pasted text."
+        @tier "internal"
+      FILES_PICKED -> external { files : [ImportDropped]! }
+        @description "Files were dropped; their text is in each file's content."
+        @tier "internal"
+      BACK -> external { }
+        @description "Back to choosing a source."
+        @tier "internal"
+      TARGET_CHANGED -> external { value : string! }
+        @description "The learner chose the path to add the notes to; blank means a new path."
+        @tier "internal"
+      CONFIRM_IMPORT -> external { }
+        @description "The learner confirmed the previewed import."
+        @tier "internal"
+      CANCEL_IMPORT -> external { }
+        @description "The learner cancelled the import."
+        @tier "internal"
+      RETRY -> external { }
+        @description "Start the import again."
+        @tier "internal"
+      OPEN_PATH -> external { }
+        @description "Open the path the notes were added to."
+        @tier "internal"
+      IMPORT_MORE -> external { }
+        @description "Import more notes."
+        @tier "internal"
+      KFLOW_PATH_CREATED -> external { graphId : string!, title : string! }
+        @description "An import created a new learning path."
+        @tier "domain"
+      SUGGESTIONS_TRIGGERED -> external { }
+        @description "An import finished; the companion may offer suggestions."
+        @tier "domain"
+      KNOWLEDGE_IMPORT_COMMIT -> external { adapter : string!, documents : [ImportDocument]!, graphId : string, key : CallKey }
+      KNOWLEDGE_IMPORT_PREVIEW -> external { adapter : string!, documents : [ImportDocument]!, key : CallKey }
+      KNOWLEDGE_LIST_PATHS -> external { search : string, sort : string, clusterId : string, page : number, limit : number, key : CallKey, pageBound : boolean }
+    }
+    listens {
+      *.KNOWLEDGE_IMPORT_COMMIT_RESULT -> COMMIT_DONE when (= ?key (str/concat @config.callScope "|" @config.callName "|COMMIT_DONE"))
+      *.KNOWLEDGE_FAILED -> IMPORT_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|COMMIT_DONE"))
+      *.KNOWLEDGE_LIST_PATHS_RESULT -> PATHS_READY when (= ?key (str/concat @config.callScope "|" @config.callName "|PATHS_READY"))
+      *.KNOWLEDGE_FAILED -> PATHS_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PATHS_READY"))
+      *.KNOWLEDGE_IMPORT_PREVIEW_RESULT -> PREVIEW_READY when (= ?key (str/concat @config.callScope "|" @config.callName "|PREVIEW_READY"))
+      *.KNOWLEDGE_FAILED -> PREVIEW_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PREVIEW_READY"))
+      COMMIT_DONE { graphId : string!, committed : number!, failed : [ImportFailure] }
+        @description "The notes were added to a path."
+        @tier "internal"
+      IMPORT_FAILED { error : string }
+        @description "The import could not be written."
+        @tier "internal"
+      PATHS_FAILED { error : string }
+        @description "The learner's paths could not be loaded."
+        @tier "internal"
+      PATHS_READY { items : [ImportPathItem]! }
+        @description "The learner's recent paths arrived."
+        @tier "internal"
+      PREVIEW_FAILED { error : string }
+        @description "The import could not be staged."
+        @tier "internal"
+      PREVIEW_READY { units : [ImportUnit]!, errors : [ImportError]! }
+        @description "The staged import arrived."
+        @tier "internal"
+    }
+  }
+
+  trait ImportAi -> ImportFlow [client] {
+    initial: loading
+
+    state loading {
+      INIT -> loading
+        (set @entity.aiTitle "")
+        (set @entity.aiText "")
+        (set @entity.aiDocs "")
+        (set @entity.aiInstruction "")
+        (set @entity.targetGraphId "")
+        (emit KNOWLEDGE_LIST_PATHS { sort: "recent", limit: @config.pathChoices, key: (as (str/concat @config.callScope "|" @config.callName "|AI_PATHS_READY") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.ai"), variant: h1, weight: bold },
+{ type: skeleton, variant: text, rows: 6 }
+        ] }] })
+      AI_PATHS_READY -> form
+        (set @entity.paths ?items)
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: button, variant: ghost, icon: arrow-left, label: (i18n/t "import.back"), href: (str/concat @config.prefix "/import") },
+{ type: stack, direction: vertical, gap: xs, children: [
+{ type: typography, content: (i18n/t "import.ai"), variant: h1, weight: bold },
+{ type: typography, content: (i18n/t "import.aiLede"), variant: body, color: muted }
+] },
+{ type: select, label: (i18n/t "import.targetLabel"), value: @entity.targetGraphId, options: (array/concat [{ value: "", label: (i18n/t "import.newPath") }] (array/map @entity.paths (fn p { value: (object/get @p id), label: (if (!= (object/get @p title) "") (object/get @p title) (i18n/t "import.untitled")) }))), onChange: AI_TARGET_CHANGED },
+{ type: input, label: (i18n/t "import.titleLabel"), placeholder: (i18n/t "import.titlePlaceholder"), helperText: (i18n/t "import.aiTitleHint"), value: @entity.aiTitle, onChange: AI_TITLE_CHANGED },
+{ type: textarea, rows: 10, placeholder: (i18n/t "import.pastePlaceholder"), label: (i18n/t "import.aiDocsLabel"), value: @entity.aiText, onChange: AI_TEXT_CHANGED },
+{ type: upload-drop-zone, accept: @config.acceptedFiles, maxFiles: @config.maxFiles, maxSize: @config.maxFileBytes, readAs: text, label: (i18n/t "import.dropLabel"), description: (i18n/t "import.dropDescription"), icon: upload, action: AI_FILES_PICKED },
+{ type: textarea, rows: 3, placeholder: (i18n/t "import.aiInstructionPlaceholder"), label: (i18n/t "import.aiInstructionLabel"), value: @entity.aiInstruction, onChange: AI_INSTRUCTION_CHANGED },
+{ type: stack, direction: horizontal, gap: sm, justify: end, children: [
+{ type: button, variant: primary, icon: sparkles, label: (i18n/t "import.aiStart"), action: AI_SUBMIT }
+] }
+        ] }] })
+      AI_PATHS_FAILED -> loading
+        (notify warning (i18n/t "import.pathsFailed"))
+        (emit AI_PATHS_READY { items: [] })
+    }
+
+    state form {
+      INIT -> loading
+        (set @entity.aiTitle "")
+        (set @entity.aiText "")
+        (set @entity.aiDocs "")
+        (set @entity.aiInstruction "")
+        (set @entity.targetGraphId "")
+        (emit KNOWLEDGE_LIST_PATHS { sort: "recent", limit: @config.pathChoices, key: (as (str/concat @config.callScope "|" @config.callName "|AI_PATHS_READY") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.ai"), variant: h1, weight: bold },
+{ type: skeleton, variant: text, rows: 6 }
+        ] }] })
+      AI_TITLE_CHANGED -> form
+        (set @entity.aiTitle ?value)
+      AI_TEXT_CHANGED -> form
+        (set @entity.aiText ?value)
+      AI_INSTRUCTION_CHANGED -> form
+        (set @entity.aiInstruction ?value)
+      AI_TARGET_CHANGED -> form
+        (set @entity.targetGraphId ?value)
+      AI_FILES_PICKED -> form when (> (array/len ?files) 0)
+        (set @entity.aiDocs (str/join (array/map ?files (fn f (str/concat "## " (object/get @f name) "\n\n" (object/get @f content)))) "\n\n---\n\n"))
+        (notify success (i18n/t "import.aiFilesAdded" { count: (array/len ?files) }))
+      AI_SUBMIT -> proposing when (and (or (!= (str/trim @entity.aiText) "") (!= (str/trim @entity.aiDocs) "")) (or (!= @entity.targetGraphId "") (!= (str/trim @entity.aiTitle) "")))
+        (set @entity.pathTitle @entity.aiTitle)
+        (set @entity.units [])
+        (emit PROPOSAL_REQUESTED { input: (str/concat @entity.aiDocs "\n\n" @entity.aiText), context: (str/concat (if (== @entity.targetGraphId "") (str/concat "Target: a new learning path titled \"" @entity.aiTitle "\".") (str/concat "Target: add to the existing learning path \"" (object/get (default (array/find (default @entity.paths []) (fn p (== (object/get @p id) @entity.targetGraphId))) { id: "", title: "" }) title "") "\".")) (if (!= (str/trim (default @entity.aiInstruction "")) "") (str/concat "\n\nThe learner's instruction: " (default @entity.aiInstruction "")) "")) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.aiWorking"), variant: h3, weight: bold },
+{ type: typography, content: (i18n/t "import.aiWorkingHint"), variant: body, color: muted },
+{ type: skeleton, variant: text, rows: 4 }
+        ] }] })
+      AI_SUBMIT -> form when (not (and (or (!= (str/trim @entity.aiText) "") (!= (str/trim @entity.aiDocs) "")) (or (!= @entity.targetGraphId "") (!= (str/trim @entity.aiTitle) ""))))
+        (notify warning (i18n/t "import.aiFirst"))
+    }
+
+    state proposing {
+      INIT -> loading
+        (set @entity.aiTitle "")
+        (set @entity.aiText "")
+        (set @entity.aiDocs "")
+        (set @entity.aiInstruction "")
+        (set @entity.targetGraphId "")
+        (emit KNOWLEDGE_LIST_PATHS { sort: "recent", limit: @config.pathChoices, key: (as (str/concat @config.callScope "|" @config.callName "|AI_PATHS_READY") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.ai"), variant: h1, weight: bold },
+{ type: skeleton, variant: text, rows: 6 }
+        ] }] })
+      PROPOSAL_APPROVED -> committing when (and (== @entity.targetGraphId "") (array/every (object/get ?proposal items) (fn i (and (validate/required (object/get @i ref)) (validate/required (object/get @i targetEntity))))))
+        ;; a proposed unit without a title or parent counts as untitled and top-level; only the staged count reads these units
+        (set @entity.units (array/reduce (object/get ?proposal items) [] (fn acc i (if (and (validate/required (object/get @i ref)) (validate/required (object/get @i targetEntity))) (array/append @acc { ref: (object/get @i ref), targetEntity: (object/get @i targetEntity), title: (default (object/get @i title) ""), parentRef: (default (object/get @i parentRef) "") }) @acc))))
+        (emit KNOWLEDGE_IMPORT_ITEMS { items: (object/get ?proposal items), title: @entity.pathTitle, key: (as (str/concat @config.callScope "|" @config.callName "|AI_COMMIT_DONE") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.committing"), variant: h3, weight: bold },
+{ type: import-progress, step: committing, counts: { staged: (array/len @entity.units), committed: 0, failed: 0 } },
+{ type: skeleton, variant: text, rows: 4 }
+        ] }] })
+      PROPOSAL_APPROVED -> proposing when (not (array/every (object/get ?proposal items) (fn i (and (validate/required (object/get @i ref)) (validate/required (object/get @i targetEntity))))))
+        (notify error "The proposal has a unit without a reference or target entity, so nothing was imported.")
+      PROPOSAL_APPROVED -> committing when (and (!= @entity.targetGraphId "") (array/every (object/get ?proposal items) (fn i (and (validate/required (object/get @i ref)) (validate/required (object/get @i targetEntity))))))
+        ;; a proposed unit without a title or parent counts as untitled and top-level; only the staged count reads these units
+        (set @entity.units (array/reduce (object/get ?proposal items) [] (fn acc i (if (and (validate/required (object/get @i ref)) (validate/required (object/get @i targetEntity))) (array/append @acc { ref: (object/get @i ref), targetEntity: (object/get @i targetEntity), title: (default (object/get @i title) ""), parentRef: (default (object/get @i parentRef) "") }) @acc))))
+        (emit KNOWLEDGE_IMPORT_ITEMS { items: (object/get ?proposal items), graphId: @entity.targetGraphId, key: (as (str/concat @config.callScope "|" @config.callName "|AI_COMMIT_DONE") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.committing"), variant: h3, weight: bold },
+{ type: import-progress, step: committing, counts: { staged: (array/len @entity.units), committed: 0, failed: 0 } },
+{ type: skeleton, variant: text, rows: 4 }
+        ] }] })
+      PROPOSAL_DISCARDED -> loading
+        (set @entity.aiTitle "")
+        (set @entity.aiText "")
+        (set @entity.aiDocs "")
+        (set @entity.aiInstruction "")
+        (set @entity.targetGraphId "")
+        (emit KNOWLEDGE_LIST_PATHS { sort: "recent", limit: @config.pathChoices, key: (as (str/concat @config.callScope "|" @config.callName "|AI_PATHS_READY") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.ai"), variant: h1, weight: bold },
+{ type: skeleton, variant: text, rows: 6 }
+        ] }] })
+      PROPOSAL_CANCELLED -> loading
+        (set @entity.aiTitle "")
+        (set @entity.aiText "")
+        (set @entity.aiDocs "")
+        (set @entity.aiInstruction "")
+        (set @entity.targetGraphId "")
+        (emit KNOWLEDGE_LIST_PATHS { sort: "recent", limit: @config.pathChoices, key: (as (str/concat @config.callScope "|" @config.callName "|AI_PATHS_READY") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.ai"), variant: h1, weight: bold },
+{ type: skeleton, variant: text, rows: 6 }
+        ] }] })
+    }
+
+    state committing {
+      INIT -> loading
+        (set @entity.aiTitle "")
+        (set @entity.aiText "")
+        (set @entity.aiDocs "")
+        (set @entity.aiInstruction "")
+        (set @entity.targetGraphId "")
+        (emit KNOWLEDGE_LIST_PATHS { sort: "recent", limit: @config.pathChoices, key: (as (str/concat @config.callScope "|" @config.callName "|AI_PATHS_READY") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.ai"), variant: h1, weight: bold },
+{ type: skeleton, variant: text, rows: 6 }
+        ] }] })
+      AI_COMMIT_DONE -> done when (== @entity.targetGraphId "")
+        (set @entity.graphId ?graphId)
+        (set @entity.committed ?committed)
+        (set @entity.failedCount (array/len (default ?failed [])))
+        (emit KFLOW_PATH_CREATED { graphId: ?graphId, title: @entity.pathTitle })
+        (emit SUGGESTIONS_TRIGGERED { })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.done"), variant: h1, weight: bold },
+{ type: import-progress, step: done, counts: { staged: (array/len @entity.units), committed: ?committed, failed: (array/len (default ?failed [])) } },
+{ type: stack, direction: horizontal, gap: sm, justify: end, children: [
+{ type: button, variant: ghost, label: (i18n/t "import.more"), action: AI_IMPORT_MORE },
+{ type: button, variant: primary, label: (i18n/t "import.openPath"), action: AI_OPEN_PATH }
+] }
+        ] }] })
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" ?graphId) (str/concat @config.prefix "/paths/" ?graphId)))
+      AI_COMMIT_DONE -> done when (!= @entity.targetGraphId "")
+        (set @entity.graphId ?graphId)
+        (set @entity.committed ?committed)
+        (set @entity.failedCount (array/len (default ?failed [])))
+        (emit SUGGESTIONS_TRIGGERED { })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.done"), variant: h1, weight: bold },
+{ type: import-progress, step: done, counts: { staged: (array/len @entity.units), committed: ?committed, failed: (array/len (default ?failed [])) } },
+{ type: stack, direction: horizontal, gap: sm, justify: end, children: [
+{ type: button, variant: ghost, label: (i18n/t "import.more"), action: AI_IMPORT_MORE },
+{ type: button, variant: primary, label: (i18n/t "import.openPath"), action: AI_OPEN_PATH }
+] }
+        ] }] })
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" ?graphId) (str/concat @config.prefix "/paths/" ?graphId)))
+      AI_COMMIT_FAILED -> failed
+        (set @entity.error ?error)
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "import.failed") " — " ?error) (i18n/t "import.failed")))
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: alert, variant: error, title: (i18n/t "import.failed"), message: ?error },
+{ type: stack, direction: horizontal, gap: sm, justify: end, children: [
+{ type: button, variant: primary, icon: refresh-cw, label: (i18n/t "import.tryAgain"), action: AI_RETRY }
+] }
+        ] }] })
+    }
+
+    state done {
+      INIT -> loading
+        (set @entity.aiTitle "")
+        (set @entity.aiText "")
+        (set @entity.aiDocs "")
+        (set @entity.aiInstruction "")
+        (set @entity.targetGraphId "")
+        (emit KNOWLEDGE_LIST_PATHS { sort: "recent", limit: @config.pathChoices, key: (as (str/concat @config.callScope "|" @config.callName "|AI_PATHS_READY") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.ai"), variant: h1, weight: bold },
+{ type: skeleton, variant: text, rows: 6 }
+        ] }] })
+      AI_OPEN_PATH -> done
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" (default @entity.graphId "")) (str/concat @config.prefix "/paths/" (default @entity.graphId ""))))
+      AI_IMPORT_MORE -> loading
+        (set @entity.aiTitle "")
+        (set @entity.aiText "")
+        (set @entity.aiDocs "")
+        (set @entity.aiInstruction "")
+        (set @entity.targetGraphId "")
+        (emit KNOWLEDGE_LIST_PATHS { sort: "recent", limit: @config.pathChoices, key: (as (str/concat @config.callScope "|" @config.callName "|AI_PATHS_READY") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.ai"), variant: h1, weight: bold },
+{ type: skeleton, variant: text, rows: 6 }
+        ] }] })
+    }
+
+    state failed {
+      INIT -> loading
+        (set @entity.aiTitle "")
+        (set @entity.aiText "")
+        (set @entity.aiDocs "")
+        (set @entity.aiInstruction "")
+        (set @entity.targetGraphId "")
+        (emit KNOWLEDGE_LIST_PATHS { sort: "recent", limit: @config.pathChoices, key: (as (str/concat @config.callScope "|" @config.callName "|AI_PATHS_READY") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.ai"), variant: h1, weight: bold },
+{ type: skeleton, variant: text, rows: 6 }
+        ] }] })
+      AI_RETRY -> loading
+        (set @entity.aiTitle "")
+        (set @entity.aiText "")
+        (set @entity.aiDocs "")
+        (set @entity.aiInstruction "")
+        (set @entity.targetGraphId "")
+        (emit KNOWLEDGE_LIST_PATHS { sort: "recent", limit: @config.pathChoices, key: (as (str/concat @config.callScope "|" @config.callName "|AI_PATHS_READY") CallKey) })
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, enter: rise, children: [
+{ type: typography, content: (i18n/t "import.ai"), variant: h1, weight: bold },
+{ type: skeleton, variant: text, rows: 6 }
+        ] }] })
+    }
+
+    config {
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @description "The language prefix every navigation of this trait stays inside."
+        @tier "presentation"
+      acceptedFiles : string = ".md,.markdown,.txt"
+        @label "Accepted files"
+        @description "File extensions the drop zone takes."
+      maxFiles : number = 20
+        @label "Most files"
+        @description "How many files can be dropped at once."
+      maxFileBytes : number = 1048576
+        @label "Largest file"
+        @description "Largest accepted file, in bytes."
+      pathChoices : number = 48
+        @label "Paths offered"
+        @description "How many of the learner's recent paths can be chosen as the destination (1 to 48)."
+      callName : string = "ImportAi"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+
+    listens {
+      *.PROPOSAL_APPROVED -> PROPOSAL_APPROVED
+      PROPOSAL_APPROVED { proposal : ImportProposal! }
+        @description "The learner approved the assistant's import proposal; its items are written to the chosen path."
+        @tier "domain"
+      *.PROPOSAL_DISCARDED -> PROPOSAL_DISCARDED
+      PROPOSAL_DISCARDED { }
+        @description "The learner discarded the proposal."
+        @tier "domain"
+      *.PROPOSAL_CANCELLED -> PROPOSAL_CANCELLED
+      PROPOSAL_CANCELLED { }
+        @description "The learner cancelled while the assistant was working."
+        @tier "domain"
+      *.KNOWLEDGE_LIST_PATHS_RESULT -> AI_PATHS_READY when (= ?key (str/concat @config.callScope "|" @config.callName "|AI_PATHS_READY"))
+      *.KNOWLEDGE_FAILED -> AI_PATHS_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|AI_PATHS_READY"))
+      *.KNOWLEDGE_IMPORT_ITEMS_RESULT -> AI_COMMIT_DONE when (= ?key (str/concat @config.callScope "|" @config.callName "|AI_COMMIT_DONE"))
+      *.KNOWLEDGE_FAILED -> AI_COMMIT_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|AI_COMMIT_DONE"))
+      AI_COMMIT_DONE { graphId : string!, committed : number!, failed : [ImportFailure] }
+        @description "The approved proposal was written to a path."
+        @tier "internal"
+      AI_COMMIT_FAILED { error : string }
+        @description "The approved proposal could not be written."
+        @tier "internal"
+      AI_PATHS_FAILED { error : string }
+        @description "The learner's paths could not be loaded."
+        @tier "internal"
+    }
+
+    emits {
+      AI_TARGET_CHANGED -> external { value : string! }
+        @description "The learner chose the path to add the documents to; blank means a new path."
+        @tier "internal"
+      AI_TITLE_CHANGED -> external { value : string! }
+        @description "The title for the new path changed."
+        @tier "internal"
+      AI_TEXT_CHANGED -> external { value : string! }
+        @description "The pasted documents changed."
+        @tier "internal"
+      AI_INSTRUCTION_CHANGED -> external { value : string! }
+        @description "The learner's instruction for the assistant changed."
+        @tier "internal"
+      AI_FILES_PICKED -> external { files : [ImportDropped]! }
+        @description "Documents were dropped for the assistant; their text is in each file's content."
+        @tier "internal"
+      AI_SUBMIT -> external { }
+        @description "The learner asked the assistant to work out an import."
+        @tier "internal"
+      AI_RETRY -> external { }
+        @description "Start the AI import again."
+        @tier "internal"
+      AI_OPEN_PATH -> external { }
+        @description "Open the path the documents were added to."
+        @tier "internal"
+      AI_IMPORT_MORE -> external { }
+        @description "Import more documents with AI."
+        @tier "internal"
+      AI_PATHS_READY { items : [ImportPathItem]! }
+        @description "The learner's recent paths arrived."
+        @tier "internal"
+      PROPOSAL_REQUESTED -> external { input : string!, context : string }
+        @description "Ask the organism's proposal agent to map the documents (input) into import items, given the target and the learner's instruction (context)."
+        @tier "domain"
+      KFLOW_PATH_CREATED -> external { graphId : string!, title : string! }
+        @description "An AI import created a new learning path."
+        @tier "domain"
+      SUGGESTIONS_TRIGGERED -> external { }
+        @description "An import finished; the companion may offer suggestions."
+        @tier "domain"
+      KNOWLEDGE_IMPORT_ITEMS -> external { items : [ImportItem]!, graphId : string, title : string, key : CallKey }
+      KNOWLEDGE_LIST_PATHS -> external { search : string, sort : string, clusterId : string, page : number, limit : number, key : CallKey, pageBound : boolean }
+    }
+  }
+
+  trait ImportProposal = Proposal.traits.AgentProposalWorkflow {
+    config {
+      slot: drawer
+      withInputForm: false
+      heading: (i18n/t "import.ai")
+      headingIcon: sparkles
+      framing: "Map these documents into learning-path items."
+      patternForItems: data-list
+      inputText: (i18n/t "import.proposal.input")
+      startButton: (i18n/t "import.proposal.start")
+      workingText: (i18n/t "import.proposal.working")
+      summaryTitle: (i18n/t "import.proposal.summary")
+      itemsTitle: (i18n/t "import.proposal.items")
+      feedbackText: (i18n/t "import.proposal.feedback")
+      approveButton: (i18n/t "import.proposal.approve")
+      reviseButton: (i18n/t "import.proposal.revise")
+      discardButton: (i18n/t "import.proposal.discard")
+      cancelButton: (i18n/t "import.proposal.cancel")
+      retryButton: (i18n/t "import.proposal.retry")
+      fieldsForItems: [{ name: targetEntity, label: "Type", variant: badge }, { name: title, label: "Title", variant: h4 }, { name: parentRef, label: "Under", variant: caption }]
+    }
+    listens {
+      ImportAi.PROPOSAL_REQUESTED -> PROPOSAL_REQUESTED
+      PROPOSAL_REQUESTED
+      PROPOSE
+      INPUT_CHANGED
+      FEEDBACK_CHANGED
+      ImportProposalLoop.PROPOSAL_LOOP_REPLIED -> PROPOSAL_LOOP_REPLIED
+      ImportProposalLoop.PROPOSAL_LOOP_FAILED -> PROPOSAL_LOOP_FAILED
+      PROPOSAL_LOOP_REPLIED
+      PROPOSAL_LOOP_FAILED
+      CANCEL
+      CLOSE
+      APPROVE
+      REVISE
+      DISCARD
+      RETRY
+      START_TYPED
+    }
+  }
+  trait ImportProposalLoop = Proposal.traits.AgentProposalLoop {
+    config {
+      tools: [{ event: ImportProposal.PROPOSE, fireAndForget: true, roles: ["learner"] }]
+      instructions: "You turn the learner's documents into items for a KFlow learning path. Read the documents and the target given as background, then call the proposal tool exactly once with a short summary and the list of items. Every item is a flat map of strings: ref (unique, short, stable, e.g. c1, l1, f1), targetEntity (exactly one of Concept, Lesson, FlashCard, LearningGoal), title, parentRef (the ref of the item it sits under, or empty for a top-level item), content (the text of the item: for a Concept a one-sentence definition, for a Lesson the lesson body in markdown, for a LearningGoal what the learner wants to achieve, for a FlashCard the answer), and for a FlashCard also front (the question) and back (the answer). Structure: when the target is a new path, begin with one LearningGoal for the whole path; make each major topic of the documents a Concept whose parentRef is the goal, each sub-topic a Concept whose parentRef is its topic; give a Concept a Lesson (parentRef = that concept) only when the documents explain it in more than a sentence; give a FlashCard (parentRef = the concept it tests) for each definition, fact or question worth recalling. When the target is an existing path, do not create a LearningGoal; attach new Concepts at the top level and reuse nothing you cannot see. Use only what the documents say; never invent facts. Keep titles short, one idea per item, and follow the learner's instruction when one is given. Do not call the tool again unless asked to revise. Write the items in the same language as the documents."
+      maxSteps: 4
+    }
+    listens {
+      ImportProposal.PROPOSAL_RUN_REQUESTED -> CONVERSE
+      ImportProposal.PROPOSAL_CANCELLED -> CANCEL
+      ImportProposalLlm.LLM_TOOLS_REQUESTED -> ToolsRequested
+      ImportProposalLlm.LLM_TOOLS_STEP -> ToolsStep
+      ImportProposalLlm.LLM_CALL_TOOLS_RESULT -> ToolsReplied
+      ImportProposalLlm.LLM_FAILED -> ToolsFailed
+      ImportProposalLlm.LLM_CANCELLED -> ToolsCancelled
+      ToolsRequested {
+        session : string!
+        calls : [ToolCall]!
+      }
+      ToolsStep {
+        activity : AgentActivity!
+      }
+      ToolsReplied {
+        reply : string!
+        steps : [AgentActivity]!
+        usage : AgentUsage!
+      }
+      ToolsFailed {
+        code : string
+        message : string!
+      }
+      ToolsCancelled {
+        key : string!
+      }
+    }
+  }
+  trait ImportProposalLlm = Proposal.traits.AgentProposalLlm {
+    config {
+      provider: deepseek
+      basePath: "/v1"
+      model: "deepseek-v4-flash"
+    }
+    listens {
+      ImportProposalChatRequest.HTTP_RESULT -> LLM_CHAT_WIRE_RESULT
+      ImportProposalChatRequest.HTTP_REQUEST_FAILED -> LLM_CHAT_WIRE_FAILED
+      ImportProposalChatRequest.HTTP_REQUEST_REFUSED -> LLM_CHAT_WIRE_REFUSED
+      ImportProposalChatHttp.HTTP_STREAM_EVENT -> LLM_CHAT_WIRE_STREAM
+      ImportProposalLoop.LLM_CALL_TOOLS -> LLM_CALL_TOOLS
+      ImportProposalLoop.LLM_TOOLS_ANSWERED -> LLM_TOOLS_ANSWERED
+      ImportProposalLoop.LLM_CANCEL -> LLM_CANCEL
+    }
+  }
+
+  trait ImportProposalChatRequest = Req.traits.HttpRequest {
+    listens {
+      ImportProposalChatRequestDelay.ELAPSED -> RETRY_ELAPSED
+      ImportProposalChatRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
+      ImportProposalLlm.LLM_CHAT_WIRE -> HTTP_REQUEST
+      ImportProposalLlm.LLM_CHAT_WIRE_CANCEL -> HTTP_REQUEST_CANCEL
+      ImportProposalChatHttp.HTTP_REPLIED -> HTTP_REPLIED
+      ImportProposalChatHttp.HTTP_FAILED -> HTTP_FAILED
+    }
+  }
+
+  trait ImportProposalChatRequestDelay = Req.traits.RequestDelay {
+    listens {
+      ImportProposalChatRequest.RETRY_WAIT -> START
+      ImportProposalChatRequest.RETRY_STOP -> CANCEL
+    }
+  }
+
+  trait ImportProposalChatRequestDeadline = Req.traits.RequestDeadline {
+    listens {
+      ImportProposalChatRequest.TIMEOUT_START -> START
+      ImportProposalChatRequest.TIMEOUT_STOP -> CANCEL
+    }
+  }
+
+  trait ImportProposalChatHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      ImportProposalChatHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait ImportProposalChatHttp = Http.traits.HttpClient {
+    config {
+      host: "api.deepseek.com"
+      port: 443
+      tls: true
+      serverName: "api.deepseek.com"
+      credential: "DEEPSEEK_API_KEY"
+      credentialHeader: "authorization"
+      credentialPrefix: "Bearer "
+    }
+    listens {
+      ImportProposalChatRequest.HTTP_SEND -> HTTP_SEND
+      ImportProposalChatRequest.HTTP_CANCEL -> HTTP_CANCEL
+      ImportProposalChatHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      ImportProposalChatHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      ImportProposalChatHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  page "/import" as ImportPage -> ImportLayout, ImportBody, ImportRecent, ImportRoute, ImportLanguage, ImportThemeMenu
+  page "/import/ai" as ImportAiPage -> ImportAiLayout, ImportAi, ImportProposal, ImportProposalLoop, ImportProposalLlm, ImportProposalChatRequest, ImportProposalChatRequestDelay, ImportProposalChatRequestDeadline, ImportProposalChatHttp, ImportProposalChatHttpFrame, ImportRecent, ImportRoute, ImportLanguage, ImportThemeMenu
+}

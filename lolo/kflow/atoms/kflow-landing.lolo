@@ -1,0 +1,465 @@
+app kflow-landing [
+  version: "2.0.0",
+  description: "kflow-landing — KFlow's public home page, showing the product working rather than describing it: a hero beside a live knowledge map of one goal (click a concept to see its level and why it matters), the four moves from goal to mastery, a real lesson rendered by the app's own lesson renderer (warm-up, explanation, reflection, a Bloom quiz and a bridge to the next idea, with select-to-ask and select-to-note), a gallery of eight running learning instruments across eight subjects, the connected-knowledge map across several paths with the companion, peers and import, KFlow in numbers, the closing call to action and the footer; every call to action opens the app's sign-in.",
+  locales: [en, ar, sl],
+  egress: ["https://almadar-analytics--kflow-b3a39.europe-west4.hosted.app"]
+]
+
+type SiteLanguage = { code : string!, label : string!, href : string! }
+type ConceptNode = { id : string!, label : string, group : string, color : string, size : number, description : string }
+
+orbital KflowLanding {
+  expects page "/home"
+
+  config {
+    pathPrefix : string = ""
+      @label "Language path prefix"
+      @description "Empty for English, /ar or /sl for the other languages; in-site links are prefixed with it."
+    pagePath : string = "/"
+      @label "Page path"
+      @description "This page's path without the language prefix."
+    product : "kflow" | "rawi" | "nata" = "kflow"
+      @label "Family product"
+      @description "Which product's chrome (name, mark, links, analytics domain) the page wears."
+    signInHref : string = "/home"
+      @label "Sign-in address"
+      @description "Where every call to action goes: the signed-in dashboard, whose access gate sends an anonymous viewer through sign-in and back."
+    languages : [SiteLanguage] = [{ code: "en", label: "English", href: "/" }, { code: "ar", label: "العربية", href: "/ar" }, { code: "sl", label: "Slovenščina", href: "/sl" }]
+      @label "This page in each language"
+      @description "The landing page under each language prefix, listed in the language picker."
+  }
+
+  uses Chrome from "kflow/kflow-site-chrome" {
+    config {
+      product: @config.product
+      pathPrefix: @config.pathPrefix
+      pagePath: @config.pagePath
+      languages: @config.languages
+      signInHref: @config.signInHref
+    }
+  }
+  uses Hero from "std/behaviors/std-hero"
+  uses Proof from "std/behaviors/std-proof"
+  uses Steps from "std/behaviors/std-steps"
+  uses StatBand from "std/behaviors/std-stat-band"
+  uses Pendulum from "kflow/std-physics-pendulum"
+  uses UnitCircle from "kflow/std-math-unitcircle"
+  uses Cell from "kflow/std-bio-cell"
+  uses Reaction from "kflow/std-chem-reaction"
+  uses Dijkstra from "kflow/std-algo-dijkstra"
+  uses Galton from "kflow/std-prob-galton"
+  uses Market from "kflow/std-econ-market"
+  uses Syntax from "kflow/std-ling-syntaxtree"
+
+  entity KflowLandingView [runtime] {
+    id : string!
+  }
+
+  entity KflowLandingMap [runtime] {
+    id : string!
+    selectedId : string = "backprop"
+    selectedLabel : string = ""
+    selectedGroup : string = ""
+    selectedDescription : string = ""
+  }
+
+  entity KflowLandingLesson [runtime] {
+    id : string!
+    prompt : string = ""
+  }
+
+  trait KflowLandingPage -> KflowLandingView [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (render-ui main { type: stack, direction: vertical, gap: none, children: [
+          @trait.KflowLandingHeader,
+          @trait.KflowLandingHero,
+          { type: stack, id: "how-it-works", direction: vertical, gap: none, children: [@trait.KflowLandingSteps] },
+          @trait.KflowLandingSubjects,
+          { type: stack, id: "lesson", direction: vertical, gap: none, children: [{ type: box, className: "py-16 md:py-24", bg: transparent, fullWidth: true, children: [{ type: animated-reveal, trigger: scroll, animation: fade-up, threshold: 0.15, children: [{ type: container, size: xl, maxWidth: xl, padding: lg, children: [{ type: split, ratio: "2:3", gap: xl, align: start, children: [
+            { type: stack, direction: vertical, gap: lg, align: start, children: [
+              { type: typography, content: (i18n/t "lesson.heading"), variant: h2, weight: bold },
+              { type: typography, content: (i18n/t "lesson.body"), variant: large, color: muted },
+              { type: stack, direction: vertical, gap: md, children: [
+                { type: stack, direction: horizontal, gap: md, align: start, children: [{ type: icon, name: "flame", size: md, color: primary }, { type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (i18n/t "lesson.move.activate"), variant: body, weight: semibold }, { type: typography, content: (i18n/t "lesson.move.activateDesc"), variant: small, color: muted }] }] },
+                { type: stack, direction: horizontal, gap: md, align: start, children: [{ type: icon, name: "lightbulb", size: md, color: primary }, { type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (i18n/t "lesson.move.reflect"), variant: body, weight: semibold }, { type: typography, content: (i18n/t "lesson.move.reflectDesc"), variant: small, color: muted }] }] },
+                { type: stack, direction: horizontal, gap: md, align: start, children: [{ type: icon, name: "graduation-cap", size: md, color: primary }, { type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (i18n/t "lesson.move.bloom"), variant: body, weight: semibold }, { type: typography, content: (i18n/t "lesson.move.bloomDesc"), variant: small, color: muted }] }] },
+                { type: stack, direction: horizontal, gap: md, align: start, children: [{ type: icon, name: "text-select", size: md, color: primary }, { type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (i18n/t "lesson.move.ask"), variant: body, weight: semibold }, { type: typography, content: (i18n/t "lesson.move.askDesc"), variant: small, color: muted }] }] }
+              ] }
+            ] },
+            { type: card, children: [@trait.KflowLandingLessonDemo] }
+          ] }] }] }] }] },
+          { type: stack, id: "instruments", direction: vertical, gap: none, children: [{ type: box, className: "py-16 md:py-24", bg: muted, fullWidth: true, children: [{ type: animated-reveal, trigger: scroll, animation: fade-up, threshold: 0.15, children: [{ type: container, size: xl, maxWidth: xl, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+            { type: stack, direction: vertical, gap: sm, align: start, children: [
+              { type: typography, content: (i18n/t "instruments.heading"), variant: h2, weight: bold },
+              { type: typography, content: (i18n/t "instruments.lede"), variant: large, color: muted }
+            ] },
+            { type: tabs, variant: pills, defaultActiveTab: "physics", items: [
+              { id: "physics", label: (i18n/t "instruments.physics"), icon: "atom", content: { type: card, children: [{ type: stack, direction: vertical, gap: md, children: [{ type: typography, content: (i18n/t "instruments.physicsCaption"), variant: body, color: muted }, @trait.KflowLandingPendulum] }] } },
+              { id: "math", label: (i18n/t "instruments.math"), icon: "sigma", content: { type: card, children: [{ type: stack, direction: vertical, gap: md, children: [{ type: typography, content: (i18n/t "instruments.mathCaption"), variant: body, color: muted }, @trait.KflowLandingUnitCircle] }] } },
+              { id: "biology", label: (i18n/t "instruments.biology"), icon: "dna", content: { type: card, children: [{ type: stack, direction: vertical, gap: md, children: [{ type: typography, content: (i18n/t "instruments.biologyCaption"), variant: body, color: muted }, @trait.KflowLandingCell] }] } },
+              { id: "chemistry", label: (i18n/t "instruments.chemistry"), icon: "flask-conical", content: { type: card, children: [{ type: stack, direction: vertical, gap: md, children: [{ type: typography, content: (i18n/t "instruments.chemistryCaption"), variant: body, color: muted }, @trait.KflowLandingReaction] }] } },
+              { id: "algorithms", label: (i18n/t "instruments.algorithms"), icon: "route", content: { type: card, children: [{ type: stack, direction: vertical, gap: md, children: [{ type: typography, content: (i18n/t "instruments.algorithmsCaption"), variant: body, color: muted }, @trait.KflowLandingDijkstra] }] } },
+              { id: "probability", label: (i18n/t "instruments.probability"), icon: "dices", content: { type: card, children: [{ type: stack, direction: vertical, gap: md, children: [{ type: typography, content: (i18n/t "instruments.probabilityCaption"), variant: body, color: muted }, @trait.KflowLandingGalton] }] } },
+              { id: "economics", label: (i18n/t "instruments.economics"), icon: "trending-up", content: { type: card, children: [{ type: stack, direction: vertical, gap: md, children: [{ type: typography, content: (i18n/t "instruments.economicsCaption"), variant: body, color: muted }, @trait.KflowLandingMarket] }] } },
+              { id: "linguistics", label: (i18n/t "instruments.linguistics"), icon: "languages", content: { type: card, children: [{ type: stack, direction: vertical, gap: md, children: [{ type: typography, content: (i18n/t "instruments.linguisticsCaption"), variant: body, color: muted }, @trait.KflowLandingSyntax] }] } }
+            ] }
+          ] }] }] }] }] },
+          { type: stack, id: "connected", direction: vertical, gap: none, children: [{ type: box, className: "py-16 md:py-24", bg: transparent, fullWidth: true, children: [{ type: animated-reveal, trigger: scroll, animation: fade-up, threshold: 0.15, children: [{ type: container, size: xl, maxWidth: xl, padding: lg, children: [{ type: split, ratio: "2:3", gap: xl, align: center, children: [
+            { type: stack, direction: vertical, gap: lg, align: start, children: [
+              { type: typography, content: (i18n/t "connected.heading"), variant: h2, weight: bold },
+              { type: typography, content: (i18n/t "connected.body"), variant: large, color: muted },
+              { type: stack, direction: vertical, gap: md, children: [
+                { type: stack, direction: horizontal, gap: md, align: start, children: [{ type: icon, name: "sparkles", size: md, color: primary }, { type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (i18n/t "connected.companion"), variant: body, weight: semibold }, { type: typography, content: (i18n/t "connected.companionDesc"), variant: small, color: muted }] }] },
+                { type: stack, direction: horizontal, gap: md, align: start, children: [{ type: icon, name: "users", size: md, color: primary }, { type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (i18n/t "connected.peers"), variant: body, weight: semibold }, { type: typography, content: (i18n/t "connected.peersDesc"), variant: small, color: muted }] }] },
+                { type: stack, direction: horizontal, gap: md, align: start, children: [{ type: icon, name: "file-up", size: md, color: primary }, { type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (i18n/t "connected.import"), variant: body, weight: semibold }, { type: typography, content: (i18n/t "connected.importDesc"), variant: small, color: muted }] }] }
+              ] }
+            ] },
+            { type: card, children: [{ type: graph-canvas, height: 420, showLabels: true, interactive: true, draggable: true, repulsion: 900, linkDistance: 200, nodeSpacing: 56, description: (i18n/t "connected.mapDescription"), aria-label: (i18n/t "connected.mapLabel"), nodes: [
+              { id: "p-ml", label: (i18n/t "connected.path.ml"), group: (i18n/t "connected.cluster.data"), size: 20 },
+              { id: "p-stats", label: (i18n/t "connected.path.stats"), group: (i18n/t "connected.cluster.data"), size: 16 },
+              { id: "p-python", label: (i18n/t "connected.path.python"), group: (i18n/t "connected.cluster.code"), size: 14 },
+              { id: "p-calculus", label: (i18n/t "connected.path.calculus"), group: (i18n/t "connected.cluster.math"), size: 15 },
+              { id: "p-linalg", label: (i18n/t "connected.path.linalg"), group: (i18n/t "connected.cluster.math"), size: 13 },
+              { id: "p-spanish", label: (i18n/t "connected.path.spanish"), group: (i18n/t "connected.cluster.language"), size: 12 }
+            ], edges: [
+              { source: "p-calculus", target: "p-ml", label: (i18n/t "connected.shared.gradients"), weight: 3 },
+              { source: "p-linalg", target: "p-ml", label: (i18n/t "connected.shared.vectors"), weight: 3 },
+              { source: "p-stats", target: "p-ml", label: (i18n/t "connected.shared.regression"), weight: 4 },
+              { source: "p-python", target: "p-ml", label: (i18n/t "connected.shared.numpy"), weight: 2 },
+              { source: "p-calculus", target: "p-linalg", label: (i18n/t "connected.shared.functions"), weight: 1 }
+            ] }] }
+          ] }] }] }] }] },
+          @trait.KflowLandingNumbers,
+          @trait.KflowLandingBanner,
+          @trait.KflowLandingFooter
+        ] })
+    }
+  }
+
+  trait KflowLandingSignedIn = Chrome.traits.KflowSiteSignedIn -> KflowLandingView {
+  }
+
+  trait KflowLandingHeader = Chrome.traits.KflowSiteHeader -> KflowLandingView {
+  }
+
+  trait KflowLandingAnalytics = Chrome.traits.KflowSiteAnalytics {
+  }
+
+  trait KflowLandingHero = Hero.traits.HeroRender -> KflowLandingView {
+    config {
+      headline: (i18n/t "hero.headline")
+      lede: (i18n/t "hero.lede")
+      alignment: "start"
+      primaryLabel: (i18n/t "hero.cta")
+      primaryHref: @config.signInHref
+      secondaryLabel: (i18n/t "hero.secondary")
+      secondaryHref: "#lesson"
+      mediaPosition: "side"
+      surface: "accent"
+      edgeBottom: "curve"
+      backdropContent: { type: animated-graphic, svgContent: "<svg class='m-kflow' viewBox='0 0 1200 400' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='xMidYMid slice' aria-hidden='true'><style>.m-kflow .ln{fill:none;stroke:var(--color-primary);stroke-opacity:.22;stroke-width:2;stroke-linecap:round} .m-kflow .sf{fill:var(--color-primary);fill-opacity:.07} .m-kflow .ac{fill:var(--color-accent);fill-opacity:.10}</style><line class='ln' x1='60' y1='80' x2='170' y2='150'/><line class='ln' x1='170' y1='150' x2='120' y2='270'/><line class='ln' x1='170' y1='150' x2='300' y2='120'/><line class='ln' x1='120' y1='270' x2='260' y2='320'/><line class='ln' x1='300' y1='120' x2='260' y2='320'/><circle class='sf' cx='60' cy='80' r='22'/><circle class='ac' cx='170' cy='150' r='30'/><circle class='sf' cx='120' cy='270' r='18'/><circle class='sf' cx='300' cy='120' r='24'/><circle class='ac' cx='260' cy='320' r='20'/><line class='ln' x1='900' y1='90' x2='1010' y2='170'/><line class='ln' x1='1010' y1='170' x2='1140' y2='110'/><line class='ln' x1='1010' y1='170' x2='960' y2='300'/><line class='ln' x1='960' y1='300' x2='1100' y2='330'/><line class='ln' x1='1140' y1='110' x2='1100' y2='330'/><circle class='sf' cx='900' cy='90' r='20'/><circle class='ac' cx='1010' cy='170' r='32'/><circle class='sf' cx='1140' cy='110' r='22'/><circle class='sf' cx='960' cy='300' r='18'/><circle class='ac' cx='1100' cy='330' r='24'/></svg>", animate: false, alt: "", className: "h-full w-full" }
+      mediaContent: { type: box, children: [@trait.KflowLandingMapDemo] }
+    }
+  }
+
+  trait KflowLandingMapDemo -> KflowLandingMap [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (set @entity.selectedId "backprop")
+        (set @entity.selectedLabel "")
+        (set @entity.selectedGroup "")
+        (set @entity.selectedDescription "")
+        (render-ui main @config.mapView)
+      CONCEPT_PICKED -> idle
+        (set @entity.selectedId ?id)
+        (set @entity.selectedLabel ?row.label)
+        (set @entity.selectedGroup ?row.group)
+        (set @entity.selectedDescription ?row.description)
+        (render-ui main @config.mapView)
+    }
+
+    listens {
+      CONCEPT_PICKED {
+        id : string!
+        row : ConceptNode
+      }
+        @description "A concept on the hero's knowledge map was clicked."
+        @tier "internal"
+    }
+
+    config {
+      mapView : render-ui = {
+        type: card
+        children: [{ type: stack, direction: vertical, gap: md, children: [
+          { type: stack, direction: horizontal, gap: sm, align: center, justify: between, wrap: true, children: [
+            { type: stack, direction: vertical, gap: xs, children: [
+              { type: typography, content: (i18n/t "map.goalLabel"), variant: caption, color: muted },
+              { type: typography, content: (i18n/t "map.goal"), variant: large, weight: semibold }
+            ] },
+            { type: stack, direction: horizontal, gap: xs, align: center, children: [{ type: icon, name: "circle-check", size: sm, color: success }, { type: typography, content: (i18n/t "map.progress"), variant: caption, color: muted }] }
+          ] },
+          { type: graph-canvas, height: 360, showLabels: true, interactive: true, draggable: true, repulsion: 650, linkDistance: 110, nodeSpacing: 40, selectedNodeId: @entity.selectedId, nodeClickEvent: CONCEPT_PICKED, layout: "force", description: (i18n/t "map.description"), aria-label: (i18n/t "map.label"), nodes: [
+            { id: "functions", label: (i18n/t "map.c.functions"), group: (i18n/t "map.level1"), size: 9, description: (i18n/t "map.d.functions") },
+            { id: "vectors", label: (i18n/t "map.c.vectors"), group: (i18n/t "map.level1"), size: 9, description: (i18n/t "map.d.vectors") },
+            { id: "derivatives", label: (i18n/t "map.c.derivatives"), group: (i18n/t "map.level1"), size: 9, description: (i18n/t "map.d.derivatives") },
+            { id: "regression", label: (i18n/t "map.c.regression"), group: (i18n/t "map.level2"), size: 10, description: (i18n/t "map.d.regression") },
+            { id: "loss", label: (i18n/t "map.c.loss"), group: (i18n/t "map.level2"), size: 10, description: (i18n/t "map.d.loss") },
+            { id: "gradient", label: (i18n/t "map.c.gradient"), group: (i18n/t "map.level2"), size: 11, description: (i18n/t "map.d.gradient") },
+            { id: "neurons", label: (i18n/t "map.c.neurons"), group: (i18n/t "map.level3"), size: 11, description: (i18n/t "map.d.neurons") },
+            { id: "backprop", label: (i18n/t "map.c.backprop"), group: (i18n/t "map.level3"), size: 13, description: (i18n/t "map.d.backprop") },
+            { id: "training", label: (i18n/t "map.c.training"), group: (i18n/t "map.level4"), size: 15, description: (i18n/t "map.d.training") }
+          ], edges: [
+            { source: "functions", target: "regression" },
+            { source: "vectors", target: "regression" },
+            { source: "derivatives", target: "gradient" },
+            { source: "regression", target: "loss" },
+            { source: "loss", target: "gradient" },
+            { source: "vectors", target: "neurons" },
+            { source: "gradient", target: "backprop" },
+            { source: "neurons", target: "backprop" },
+            { source: "backprop", target: "training" }
+          ] },
+          (if (== @entity.selectedLabel "")
+            { type: stack, direction: horizontal, gap: sm, align: center, children: [
+              { type: icon, name: "mouse-pointer-click", size: sm, color: muted },
+              { type: typography, content: (i18n/t "map.hint"), variant: small, color: muted }
+            ] }
+            { type: stack, direction: vertical, gap: xs, children: [
+              { type: stack, direction: horizontal, gap: sm, align: center, wrap: true, children: [
+                { type: typography, content: @entity.selectedLabel, variant: body, weight: semibold },
+                { type: typography, content: @entity.selectedGroup, variant: caption, color: muted }
+              ] },
+              { type: typography, content: @entity.selectedDescription, variant: small, color: muted }
+            ] })
+        ] }]
+      }
+        @label "Hero knowledge map"
+        @tier "internal"
+    }
+  }
+
+  trait KflowLandingSubjects = Proof.traits.ProofRender -> KflowLandingView {
+    config {
+      proofLook: marquee
+      heading: (i18n/t "subjects.heading")
+      lede: (i18n/t "subjects.lede")
+      surface: muted
+      markIcon: "book-open"
+      entries: [
+        { name: (i18n/t "subjects.physics"), icon: "atom" },
+        { name: (i18n/t "subjects.math"), icon: "sigma" },
+        { name: (i18n/t "subjects.biology"), icon: "dna" },
+        { name: (i18n/t "subjects.chemistry"), icon: "flask-conical" },
+        { name: (i18n/t "subjects.algorithms"), icon: "route" },
+        { name: (i18n/t "subjects.probability"), icon: "dices" },
+        { name: (i18n/t "subjects.economics"), icon: "trending-up" },
+        { name: (i18n/t "subjects.linguistics"), icon: "languages" },
+        { name: (i18n/t "subjects.logic"), icon: "binary" },
+        { name: (i18n/t "subjects.geography"), icon: "map" },
+        { name: (i18n/t "subjects.history"), icon: "landmark" },
+        { name: (i18n/t "subjects.psychology"), icon: "brain" },
+        { name: (i18n/t "subjects.sociology"), icon: "users" },
+        { name: (i18n/t "subjects.civics"), icon: "scale" },
+        { name: (i18n/t "subjects.earth"), icon: "mountain" },
+        { name: (i18n/t "subjects.astronomy"), icon: "orbit" }
+      ]
+    }
+  }
+
+  trait KflowLandingSteps = Steps.traits.StepsRender -> KflowLandingView {
+    config {
+      heading: (i18n/t "howItWorks.title")
+      lede: (i18n/t "howItWorks.subtitle")
+      layout: "row"
+      surface: "plain"
+      steps: [
+        { title: (i18n/t "step.goal.title"), description: (i18n/t "step.goal.desc"), icon: "target" },
+        { title: (i18n/t "step.map.title"), description: (i18n/t "step.map.desc"), icon: "network" },
+        { title: (i18n/t "step.learn.title"), description: (i18n/t "step.learn.desc"), icon: "book-open" },
+        { title: (i18n/t "step.master.title"), description: (i18n/t "step.master.desc"), icon: "trophy" }
+      ]
+    }
+  }
+
+  trait KflowLandingLessonDemo -> KflowLandingLesson [client] {
+    initial: reading
+
+    state reading {
+      INIT -> reading
+        (render-ui main @config.lessonView)
+      LESSON_ASK -> prompting
+        (set @entity.prompt ?selectedText)
+        (render-ui modal @config.signInPrompt)
+      LESSON_NOTE -> prompting
+        (set @entity.prompt ?selectedText)
+        (render-ui modal @config.signInPrompt)
+    }
+
+    state prompting {
+      INIT -> reading
+        (render-ui modal null)
+        (render-ui main @config.lessonView)
+      CLOSE -> reading
+        (render-ui modal null)
+        (render-ui main @config.lessonView)
+    }
+
+    listens {
+      LESSON_ASK {
+        selectedText : string!
+      }
+        @description "The reader selected text in the sample lesson and picked Ask."
+        @tier "internal"
+      LESSON_NOTE {
+        selectedText : string!
+      }
+        @description "The reader selected text in the sample lesson and picked Note."
+        @tier "internal"
+      CLOSE {
+      }
+        @description "The sign-in prompt was dismissed."
+        @tier "internal"
+    }
+
+    config {
+      signIn : string = @config.signInHref
+        @label "Sign-in address"
+        @tier "internal"
+      lessonView : render-ui = {
+        type: stack
+        direction: vertical
+        gap: md
+        children: [
+          { type: stack, direction: horizontal, gap: sm, align: center, justify: between, wrap: true, children: [
+            { type: stack, direction: vertical, gap: xs, children: [
+              { type: typography, content: (i18n/t "lesson.sampleLevel"), variant: caption, color: muted },
+              { type: typography, content: (i18n/t "lesson.sampleTitle"), variant: h3 }
+            ] },
+            { type: typography, content: (i18n/t "lesson.sampleBadge"), variant: caption, color: muted }
+          ] },
+          { type: segment-renderer, segments: [{ type: "activate", question: (i18n/t "lesson.sampleActivate") }, { type: "connect", content: (i18n/t "lesson.sampleConnect") }, { type: "markdown", content: (i18n/t "lesson.sampleIntro") }, { type: "code", language: "text", content: (i18n/t "lesson.sampleCode"), runnable: false }, { type: "markdown", content: (i18n/t "lesson.sampleBody") }, { type: "reflect", prompt: (i18n/t "lesson.sampleReflect") }, { type: "bloom", level: "apply", question: (i18n/t "lesson.sampleBloomQuestion"), answer: (i18n/t "lesson.sampleBloomAnswer") }], askEvent: LESSON_ASK, noteEvent: LESSON_NOTE, askLabel: (i18n/t "lesson.askLabel"), noteLabel: (i18n/t "lesson.noteLabel") }
+        ]
+      }
+        @label "Sample lesson"
+        @tier "internal"
+      signInPrompt : render-ui = {
+        type: stack
+        direction: vertical
+        gap: md
+        children: [
+          { type: typography, content: (i18n/t "lesson.promptTitle"), variant: h4 },
+          { type: card, children: [{ type: typography, content: @entity.prompt, variant: body }] },
+          { type: typography, content: (i18n/t "lesson.promptBody"), variant: body, color: muted },
+          { type: stack, direction: horizontal, gap: sm, justify: end, children: [
+            { type: button, variant: ghost, label: (i18n/t "lesson.promptLater"), action: CLOSE },
+            { type: button, variant: primary, icon: "arrow-right", label: (i18n/t "lesson.promptSignIn"), href: @config.signIn }
+          ] }
+        ]
+      }
+        @label "Sign-in prompt"
+        @tier "internal"
+    }
+  }
+
+  trait KflowLandingPendulumClock = Pendulum.traits.PendulumTransport {
+    config {
+      title: ""
+    }
+  }
+
+  trait KflowLandingPendulum = Pendulum.traits.PendulumSim {
+  }
+
+  trait KflowLandingUnitCircleClock = UnitCircle.traits.MathUnitCircleTransport {
+    config {
+      title: ""
+    }
+  }
+
+  trait KflowLandingUnitCircle = UnitCircle.traits.MathUnitCircleSim {
+  }
+
+  trait KflowLandingCellClock = Cell.traits.BioCellTransport {
+    config {
+      title: ""
+    }
+  }
+
+  trait KflowLandingCell = Cell.traits.BioCellSim {
+  }
+
+  trait KflowLandingReactionClock = Reaction.traits.ChemReactionTransport {
+    config {
+      title: ""
+    }
+  }
+
+  trait KflowLandingReaction = Reaction.traits.ChemReactionSim {
+  }
+
+  trait KflowLandingDijkstraClock = Dijkstra.traits.DijkstraTransport {
+    config {
+      title: ""
+    }
+  }
+
+  trait KflowLandingDijkstra = Dijkstra.traits.DijkstraSim {
+  }
+
+  trait KflowLandingGaltonClock = Galton.traits.GaltonTransport {
+    config {
+      title: ""
+    }
+  }
+
+  trait KflowLandingGalton = Galton.traits.GaltonSim {
+  }
+
+  trait KflowLandingMarket = Market.traits.EconMarketSim {
+  }
+
+  trait KflowLandingSyntax = Syntax.traits.LingSyntaxtreeSim {
+  }
+
+  trait KflowLandingNumbers = StatBand.traits.StatBandRender -> KflowLandingView {
+    config {
+      heading: (i18n/t "numbers.heading")
+      surface: "plain"
+      items: [
+        { value: "130+", label: (i18n/t "numbers.instruments") },
+        { value: "16", label: (i18n/t "numbers.subjects") },
+        { value: "6", label: (i18n/t "numbers.bloom") },
+        { value: "3", label: (i18n/t "numbers.languages") }
+      ]
+    }
+  }
+
+  trait KflowLandingBanner = Hero.traits.HeroRender -> KflowLandingView {
+    config {
+      look: "banner"
+      surface: "accent"
+      texture: true
+      edgeTop: "curve"
+      edgeColor: "background"
+      headline: (i18n/t "cta.title")
+      lede: (i18n/t "cta.description")
+      primaryLabel: (i18n/t "cta.button")
+      primaryHref: @config.signInHref
+    }
+  }
+
+  trait KflowLandingFooter = Chrome.traits.KflowSiteFooter -> KflowLandingView {
+  }
+
+  page "/" as KflowLandingRoute -> KflowLandingPage, KflowLandingSignedIn, KflowLandingAnalytics, KflowLandingHeader, KflowLandingHero, KflowLandingMapDemo, KflowLandingSteps, KflowLandingLessonDemo, KflowLandingPendulumClock, KflowLandingPendulum, KflowLandingUnitCircleClock, KflowLandingUnitCircle, KflowLandingCellClock, KflowLandingCell, KflowLandingReactionClock, KflowLandingReaction, KflowLandingDijkstraClock, KflowLandingDijkstra, KflowLandingGaltonClock, KflowLandingGalton, KflowLandingMarket, KflowLandingSyntax, KflowLandingNumbers, KflowLandingBanner, KflowLandingFooter, KflowLandingSubjects [
+    access: public,
+    indexing: index,
+    title: (i18n/t "meta.title"),
+    description: (i18n/t "meta.description")
+  ]
+}

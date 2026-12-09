@@ -1,0 +1,157 @@
+app kflow-path-store [
+  version: "1.0.0",
+  description: "kflow-path-store — every path of the learner kept whole on the device (std-kv-prefetch). Once the path map names the learner's paths, each one whose last update differs from the kept copy is downloaded in the background, newest first, with its levels and every concept's lesson, notes and questions. While a page is open, the path map is asked again every minute in the background, so a path changed elsewhere is downloaded too. A path page or concept page then paints from the kept path at once, and the host's answer still arrives over it. Signing out empties the store.",
+  kv: { prefetched: [read, write] }
+]
+
+type KflowAnswerRow = { id : string }
+type KflowMapPath = { id : string!, updatedAt : number }
+type KflowLayerRow = { layerNumber : number! }
+type KflowBundleConcept = { id : string!, routeKey : string }
+type KflowBundleDetail = { concept : KflowBundleConcept!, pathTitle : string!, lessonId : string!, lesson : string!, prerequisites : [KflowAnswerRow]!, parents : [KflowAnswerRow]!, previous : [KflowAnswerRow]!, next : [KflowAnswerRow]!, notes : [KflowAnswerRow]!, questions : [KflowAnswerRow]! }
+type KflowPathBundle = { key : CallKey!, graphId : string!, title : string!, goal : string!, seedConcept : string!, layers : [KflowLayerRow]!, details : [KflowBundleDetail]! }
+type KflowPathStamp = { id : string!, version : string! }
+type KflowPendingAsk = { key : string!, graphId : string!, routeKey : string! }
+
+orbital KflowPathStore {
+  uses Prefetch from "std/behaviors/std-kv-prefetch"
+
+  entity KflowPathPrefetchRun [runtime] {
+    id : string!
+    queue : [KflowPathStamp] = []
+    known : [KflowPathStamp] = []
+    loaded : boolean = false
+    current : string = ""
+    currentVersion : string = ""
+    wantedAt : instant? = null
+  }
+
+  entity KflowPathStoreRun [runtime] {
+    id : string!
+    pending : [KflowPendingAsk] @description "Layer and concept asks waiting on the kept path, by the key they were asked under." = []
+    fresh : [string] @description "Keys the host has already answered since they were asked: the kept path is older, so it is not painted." = []
+  }
+
+  trait KflowPathPrefetch :: a KflowPathBundle = Prefetch.traits.KvPrefetch -> KflowPathPrefetchRun {
+    events {
+      FETCH: PATH_FETCH
+      REFRESH: PATHS_REFRESH
+    }
+    listens {
+      *.PATHS_WANTED -> WANTED
+      *.PATH_FETCHED -> FETCHED
+      *.PATH_FETCH_FAILED -> FETCH_FAILED
+      *.SIGNED_OUT -> CLEAR
+    }
+  }
+
+  trait KflowPathBridge -> KflowPathStoreRun [client] {
+    @description "Turns the learner's path map into the list of paths to keep, newest update first; asks the host for each whole path the prefetcher fetches; and answers a path's levels and a concept's detail from the kept path the moment a page asks."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MAP_HEARD -> idle
+        (emit PATHS_WANTED { items: (array/map (array/sort ?paths updatedAt desc) (fn p { id: (object/get @p id ""), version: (str/concat "" (object/get @p updatedAt 0)) })) })
+      REFRESH_ASKED -> idle
+        (emit KNOWLEDGE_PATH_MAP { key: (as (str/concat @config.callScope "|" @config.callName "|PATH_MAP_REFRESH") CallKey) })
+      PATH_FETCH_ASKED -> idle
+        (emit KNOWLEDGE_PATH_BUNDLE { graphId: ?id, key: (as (str/concat @config.callScope "|" @config.callName "|PATH_BUNDLED") CallKey) })
+      BUNDLED -> idle
+        (emit PATH_FETCHED { id: ?graphId, value: @payload })
+      BUNDLE_FAILED -> idle
+        (emit PATH_FETCH_FAILED {})
+      LAYERS_ASKED -> idle when (and (validate/string ?key) (validate/string ?graphId))
+        (set @entity.pending (array/append (array/filter @entity.pending (fn p (!= (object/get @p key "") ?key))) { key: ?key, graphId: ?graphId, routeKey: "" }))
+        (set @entity.fresh (array/filter @entity.fresh (fn k (!= @k ?key))))
+        (kv/get @config.store ?graphId { key: ?key, emit: { success: LAYERS_READ, failure: LOCAL_MISSED } })
+      LAYERS_ASKED -> idle when (not (and (validate/string ?key) (validate/string ?graphId)))
+      LAYERS_READ -> idle when (and ?found (validate/required ?value) (not (array/includes @entity.fresh ?key)) (array/some @entity.pending (fn p (and (= (object/get @p key "") ?key) (= (object/get @p graphId "") (object/get (default ?value { key: "", graphId: "", title: "", goal: "", seedConcept: "", layers: [], details: [] }) graphId ""))))))
+        (let ((path (default ?value { key: "", graphId: "", title: "", goal: "", seedConcept: "", layers: [], details: [] })))
+          (emit KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT { key: (as ?key CallKey), graphId: (object/get @path graphId ""), title: (object/get @path title ""), goal: (object/get @path goal ""), seedConcept: (object/get @path seedConcept ""), layers: (object/get @path layers []) }))
+      LAYERS_READ -> idle when (not (and ?found (validate/required ?value) (not (array/includes @entity.fresh ?key)) (array/some @entity.pending (fn p (and (= (object/get @p key "") ?key) (= (object/get @p graphId "") (object/get (default ?value { key: "", graphId: "", title: "", goal: "", seedConcept: "", layers: [], details: [] }) graphId "")))))))
+      LAYERS_ANSWERED -> idle when (validate/string ?key)
+        (set @entity.fresh (array/append (array/filter @entity.fresh (fn k (!= @k ?key))) ?key))
+        (set @entity.pending (array/filter @entity.pending (fn p (!= (object/get @p key "") ?key))))
+      LAYERS_ANSWERED -> idle when (not (validate/string ?key))
+      DETAIL_ASKED -> idle when (and (validate/string ?key) (validate/string ?graphId) (validate/string ?routeKey))
+        (set @entity.pending (array/append (array/filter @entity.pending (fn p (!= (object/get @p key "") ?key))) { key: ?key, graphId: ?graphId, routeKey: ?routeKey }))
+        (set @entity.fresh (array/filter @entity.fresh (fn k (!= @k ?key))))
+        (kv/get @config.store ?graphId { key: ?key, emit: { success: DETAIL_READ, failure: LOCAL_MISSED } })
+      DETAIL_ASKED -> idle when (not (and (validate/string ?key) (validate/string ?graphId) (validate/string ?routeKey)))
+      DETAIL_READ -> idle when (and ?found (validate/required ?value) (not (array/includes @entity.fresh ?key)))
+        (let (
+            (path (default ?value { key: "", graphId: "", title: "", goal: "", seedConcept: "", layers: [], details: [] }))
+            (ask (array/find @entity.pending (fn p (= (object/get @p key "") ?key))))
+          )
+          (let ((detail (if (and (validate/required @ask) (= (object/get (default @ask { key: "", graphId: "", routeKey: "" }) graphId "") (object/get @path graphId ""))) (array/find (object/get @path details []) (fn d (= (object/get (object/get @d concept { id: "", routeKey: "" }) routeKey "") (object/get (default @ask { key: "", graphId: "", routeKey: "" }) routeKey "")))) null)))
+            (when (validate/required @detail)
+              (let ((d (default @detail { concept: { id: "", routeKey: "" }, pathTitle: "", lessonId: "", lesson: "", prerequisites: [], parents: [], previous: [], next: [], notes: [], questions: [] })))
+                (emit KNOWLEDGE_CONCEPT_DETAIL_RESULT { key: (as ?key CallKey), concept: (object/get @d concept { id: "", routeKey: "" }), pathTitle: (object/get @d pathTitle ""), lessonId: (object/get @d lessonId ""), lesson: (object/get @d lesson ""), prerequisites: (object/get @d prerequisites []), parents: (object/get @d parents []), previous: (object/get @d previous []), next: (object/get @d next []), notes: (object/get @d notes []), questions: (object/get @d questions []) })))))
+      DETAIL_READ -> idle when (not (and ?found (validate/required ?value) (not (array/includes @entity.fresh ?key))))
+      DETAIL_ANSWERED -> idle when (validate/string ?key)
+        (set @entity.fresh (array/append (array/filter @entity.fresh (fn k (!= @k ?key))) ?key))
+        (set @entity.pending (array/filter @entity.pending (fn p (!= (object/get @p key "") ?key))))
+      DETAIL_ANSWERED -> idle when (not (validate/string ?key))
+      LOCAL_MISSED -> idle
+    }
+
+    config {
+      store : string = "prefetched"
+        @label "Store"
+        @description "The kv store the prefetcher keeps whole paths in, under each path's id."
+      callScope : string = ""
+        @label "Request scope"
+        @description "Tells this bridge's path downloads from another bridge's in the same program."
+        @tier "policy"
+      callName : string = "KflowPathBridge"
+        @label "Request name"
+        @description "Names this bridge's path downloads, so their answers come back to it."
+        @tier "policy"
+    }
+
+    emits {
+      PATHS_WANTED -> external { items : [KflowPathStamp]! }
+        @description "The learner's paths to keep on this device, newest update first."
+      PATH_FETCHED -> external { id : string!, value : KflowPathBundle! }
+      PATH_FETCH_FAILED -> external {}
+      KNOWLEDGE_PATH_MAP -> external { key : CallKey, pageBound : boolean }
+        @description "Ask the host for the learner's path map again, so paths changed elsewhere are downloaded in the background."
+        @tier "primary"
+      KNOWLEDGE_PATH_BUNDLE -> external { graphId : string!, key : CallKey! }
+        @description "Download one whole path."
+        @tier "primary"
+      KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT -> external { key : CallKey!, graphId : string!, title : string!, goal : string!, seedConcept : string!, layers : [KflowLayerRow]! }
+        @description "A path's levels, painted from the kept path."
+        @tier "primary"
+      KNOWLEDGE_CONCEPT_DETAIL_RESULT -> external { key : CallKey!, concept : KflowBundleConcept!, pathTitle : string!, lessonId : string!, lesson : string!, prerequisites : [KflowAnswerRow]!, parents : [KflowAnswerRow]!, previous : [KflowAnswerRow]!, next : [KflowAnswerRow]!, notes : [KflowAnswerRow]!, questions : [KflowAnswerRow]! }
+        @description "A concept's detail, painted from the kept path."
+        @tier "primary"
+    }
+
+    listens {
+      *.KNOWLEDGE_PATH_MAP_RESULT -> MAP_HEARD when (validate/string ?key)
+      MAP_HEARD { paths : [KflowMapPath]!, key : string }
+      *.PATHS_REFRESH -> REFRESH_ASKED
+      *.KNOWLEDGE_WRITTEN -> REFRESH_ASKED when (> (array/len ?written) 0)
+      REFRESH_ASKED {}
+      *.PATH_FETCH -> PATH_FETCH_ASKED
+      PATH_FETCH_ASKED { id : string! }
+      *.KNOWLEDGE_PATH_BUNDLE_RESULT -> BUNDLED when (= ?key (str/concat @config.callScope "|" @config.callName "|PATH_BUNDLED"))
+      BUNDLED { key : CallKey!, graphId : string!, title : string!, goal : string!, seedConcept : string!, layers : [KflowLayerRow]!, details : [KflowBundleDetail]! }
+      *.KNOWLEDGE_FAILED -> BUNDLE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PATH_BUNDLED"))
+      BUNDLE_FAILED { action : string!, code : string!, error : string!, key : CallKey }
+      *.KNOWLEDGE_CONCEPTS_BY_LAYER -> LAYERS_ASKED when (validate/string ?key)
+      LAYERS_ASKED { graphId : string, key : string }
+      *.KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT -> LAYERS_ANSWERED when (validate/string ?key)
+      LAYERS_ANSWERED { key : string }
+      *.KNOWLEDGE_CONCEPT_DETAIL -> DETAIL_ASKED when (validate/string ?key)
+      DETAIL_ASKED { graphId : string, routeKey : string, key : string }
+      *.KNOWLEDGE_CONCEPT_DETAIL_RESULT -> DETAIL_ANSWERED when (validate/string ?key)
+      DETAIL_ANSWERED { key : string }
+      LAYERS_READ { found : boolean!, value : KflowPathBundle, key : string }
+      DETAIL_READ { found : boolean!, value : KflowPathBundle, key : string }
+      LOCAL_MISSED { error : string, kind : string }
+    }
+  }
+}

@@ -1,0 +1,249 @@
+{
+  "atom": "knowledge/atoms/knowledge-feed.lolo",
+  "trait": "FeedSignaler",
+  "note": "knowledge-feed FeedSignaler takes each signal and explore ask on a row keyed by viewer and call key, and answers or fails under the key the ask came with; an ask that arrives during a run waits in that row's queue.",
+  "cases": [
+    {
+      "id": "a-kept-signal-answers-under-the-asks-key",
+      "config": {},
+      "steps": [
+        {
+          "event": "SignalDone",
+          "from": "idle",
+          "entity": {
+            "id": "u1|Card|Like|FEED_SIGNAL",
+            "callKey": "Card|Like|FEED_SIGNAL",
+            "op": "feedSignal"
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_FEED_SIGNAL_RESULT",
+                "payload": {
+                  "saved": true,
+                  "key": "Card|Like|FEED_SIGNAL"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-added-explore-answers-under-the-asks-key",
+      "config": {},
+      "steps": [
+        {
+          "event": "SignalDone",
+          "from": "idle",
+          "entity": {
+            "id": "u1|Card|Add|ADD_EXPLORE",
+            "callKey": "Card|Add|ADD_EXPLORE",
+            "op": "addExplore",
+            "name": "Ownership"
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_ADD_EXPLORE_RESULT",
+                "payload": {
+                  "conceptId": "Ownership",
+                  "routeKey": "T3duZXJzaGlw",
+                  "key": "Card|Add|ADD_EXPLORE"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-run-answers-under-the-asks-key",
+      "config": {},
+      "steps": [
+        {
+          "event": "SignalFail",
+          "from": "idle",
+          "entity": {
+            "id": "u1|Card|Like|FEED_SIGNAL",
+            "callKey": "Card|Like|FEED_SIGNAL",
+            "op": "feedSignal"
+          },
+          "payload": {
+            "message": "store down"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_FAILED",
+                "payload": {
+                  "action": "feedSignal",
+                  "code": "SERVICE_ERROR",
+                  "error": "store down",
+                  "key": "Card|Like|FEED_SIGNAL"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-ask-during-a-run-waits-in-the-queue",
+      "config": {},
+      "steps": [
+        {
+          "event": "KNOWLEDGE_FEED_SIGNAL",
+          "from": "working",
+          "entity": {
+            "id": "u1|Card|Like|FEED_SIGNAL",
+            "callKey": "Card|Like|FEED_SIGNAL",
+            "op": "feedSignal",
+            "queue": []
+          },
+          "payload": {
+            "graphId": "g1",
+            "conceptId": "c1",
+            "signal": "seen",
+            "key": "Card|Like|FEED_SIGNAL"
+          },
+          "expect": {
+            "state": "working",
+            "emitCounts": {
+              "KNOWLEDGE_FAILED": 0,
+              "SignalStart": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-with-an-empty-queue-the-run-ends-quietly",
+      "config": {},
+      "steps": [
+        {
+          "event": "SignalNext",
+          "from": "idle",
+          "entity": {
+            "id": "u1|Card|Like|FEED_SIGNAL",
+            "callKey": "Card|Like|FEED_SIGNAL",
+            "queue": []
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emitCounts": {
+              "SignalStart": 0,
+              "KNOWLEDGE_FAILED": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-written-concept-for-the-row-finishes-the-add",
+      "config": {},
+      "steps": [
+        {
+          "event": "SignalWritten",
+          "from": "writing",
+          "entity": {
+            "id": "u1|Feed|Page|FEED_LOADED",
+            "callKey": "Feed|Page|FEED_LOADED",
+            "op": "addExplore"
+          },
+          "payload": {
+            "askKey": "u1|Feed|Page|FEED_LOADED",
+            "requester": "explore",
+            "key": "A",
+            "written": [
+              "A"
+            ],
+            "failed": []
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SignalDone",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-write-for-the-row-fails-the-add",
+      "config": {},
+      "steps": [
+        {
+          "event": "SignalWritten",
+          "from": "writing",
+          "entity": {
+            "id": "u1|Feed|Page|FEED_LOADED",
+            "callKey": "Feed|Page|FEED_LOADED",
+            "op": "addExplore"
+          },
+          "payload": {
+            "askKey": "u1|Feed|Page|FEED_LOADED",
+            "requester": "explore",
+            "key": "A",
+            "written": [],
+            "failed": [
+              {
+                "ref": "concept",
+                "reason": "duplicate"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SignalFail",
+                "payload": {
+                  "message": "The concept could not be added: duplicate"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-write-answer-while-idle-changes-nothing",
+      "config": {},
+      "steps": [
+        {
+          "event": "SignalWritten",
+          "from": "idle",
+          "entity": {
+            "id": "u1|Feed|Page|FEED_LOADED",
+            "callKey": "Feed|Page|FEED_LOADED"
+          },
+          "payload": {
+            "askKey": "u1|Feed|Page|FEED_LOADED",
+            "requester": "explore",
+            "key": "A",
+            "written": [
+              "A"
+            ],
+            "failed": []
+          },
+          "expect": {
+            "state": "idle",
+            "emitCounts": {
+              "SignalDone": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

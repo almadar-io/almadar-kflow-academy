@@ -1,0 +1,31 @@
+{
+ "atom": "kflow/atoms/kflow-lesson.lolo",
+ "trait": "LessonBody",
+ "note": "kflow-lesson LessonBody shows the learner's saved warm-up answer when the concept page loads (G-BEHAVIORS-212): the concept view carries it from the learner's progress row.",
+ "cases": [
+  {
+   "id": "a-saved-warm-up-answer-is-shown-again-when-the-lesson-loads",
+   "steps": [
+    {
+     "event": "DETAIL_LOADED",
+     "from": "loading",
+     "entity": { "id": "l", "graphId": "g1", "activationResponse": "" },
+     "payload": { "concept": { "id": "c1", "name": "Stacks", "activationResponse": "LIFO, like plates" }, "pathTitle": "Data structures", "lessonId": "lesson-c1", "lesson": "# Stacks", "prerequisites": [], "parents": [], "previous": [], "next": [], "notes": [], "questions": [] },
+     "expect": { "state": "viewing", "entity": { "activationResponse": "LIFO, like plates" } }
+    }
+   ]
+  },
+  {
+   "id": "control-a-concept-with-no-saved-answer-leaves-the-warm-up-empty",
+   "steps": [
+    {
+     "event": "DETAIL_LOADED",
+     "from": "loading",
+     "entity": { "id": "l", "graphId": "g1", "activationResponse": "typed on another concept" },
+     "payload": { "concept": { "id": "c2", "name": "Queues" }, "pathTitle": "Data structures", "lessonId": "lesson-c2", "lesson": "# Queues", "prerequisites": [], "parents": [], "previous": [], "next": [], "notes": [], "questions": [] },
+     "expect": { "state": "viewing", "entity": { "activationResponse": "" } }
+    }
+   ]
+  }
+ ]
+}

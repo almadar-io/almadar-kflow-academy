@@ -1,0 +1,16 @@
+{
+  "connection.discussing": "Discussing {{topic}}",
+  "connection.startDiscussion": "Say hello and ask about {{topic}}.",
+  "connection.flaggedOffTopic": "Off-topic",
+  "connection.flaggedReason": "Flagged: {{reason}}",
+  "connection.composerPlaceholder": "Discuss the topic…",
+  "connection.archived": "Archived",
+  "connection.archivedNotice": "This discussion is archived. You can read it but not reply.",
+  "connection.back": "Back",
+  "connection.sendFailed": "Message not sent.",
+  "connection.loadFailed": "Couldn't load this discussion.",
+  "connection.badgeFailed": "Couldn't change the topic.",
+  "connection.refreshFailed": "Couldn't refresh the discussion.",
+  "connection.topics": "Topics",
+  "connection.retry": "Try again"
+}

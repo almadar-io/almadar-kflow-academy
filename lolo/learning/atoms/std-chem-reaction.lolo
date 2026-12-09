@@ -1,0 +1,356 @@
+app std-chem-reaction [
+  version: "2.0.0",
+  description: "Reversible reaction engine — pairCount A+B pairs run one kinetic interval per Step: each dissociated pair draws against kf to form, each bonded pair draws against kr to break, and positions glide toward the bonded center or back to their home over substeps; bonds mark forming/breaking/highlight and narration claims equilibrium only when the bonded count doesn't net change. The Step/Run-Pause/Reset transport and the step clock come from the std-learn-transport atom (ChemReactionTransport); the reaction kinetics live in the sibling ChemReactionSim trait, which transitions directly on the transport's LEARN_STEP (applies one kf/kr draw-and-glide interval), LEARN_RESET (reseeds atoms, pairs, bonds, and readouts from config), and LEARN_UPDATED (full-shell repaint) broadcasts — delivered by the same bare-event cascade the lab routers use — and owns the full-shell scene render (the transport strip is embedded via @trait.ChemReactionTransport — one render authority per shared entity). Reaction never explicitly terminates in this atom — done stays false, there is no rest/completion condition currently wired. Standalone by default; behind a lab router set matchMode and it renders only when MODE_SELECTED matches."
+]
+orbital ChemReactionEngineOrbital {
+  type ChemAtom = {
+    id : string
+    x : number!
+    y : number!
+    element : string
+    radius : number
+    color : string
+    home : number
+    pairId : string
+  }
+  type ChemBond = {
+    from : string!
+    to : string!
+    type : "single" | "double" | "triple"
+    state : "default" | "forming" | "breaking" | "highlight"
+  }
+  type ChemPairState = {
+    id : string
+    bonded : boolean
+  }
+  type ChemReadout = {
+    label : string
+    value : string
+  }
+
+  entity ChemReactionState [runtime, shared] {
+    id : string!
+    active : boolean = false
+    title : string
+    running : boolean = false
+    steps : int = 0
+    elapsedMs : number = 0
+    done : boolean = false
+atoms : [ChemAtom] = []
+    pairs : [ChemPairState] = []
+bonds : [ChemBond] = []
+    readouts : [ChemReadout] = []
+    narration : string = ""
+  }
+
+  uses LearnTransport from "std/behaviors/std-learn-transport"
+
+  trait ChemReactionTransport = LearnTransport.traits.LearnTransportSim -> ChemReactionState {
+    config {
+      summary: "Reactants are rearranged into products as the reaction proceeds."
+      title: "Chemical Reaction"
+      stepIntervalMs: 550
+    }
+    listens {
+      ChemReactionSim.TOGGLE_RUN -> TOGGLE_RUN
+      ChemReactionSim.STEP -> STEP
+      ChemReactionSim.RESET -> RESET
+      SPEED_SET {
+        speed : number
+      }
+      MODE_SELECTED {
+        mode : string
+      }
+    }
+  }
+
+  trait ChemReactionSim -> @rebindable ChemReactionState [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle when (== @config.matchMode "")
+        (set @entity.done false)
+        (set @entity.pairs (array/map (array/range @config.pairCount) (fn j
+          { id: (str/concat "p" (str/concat "" @j)), bonded: false })))
+        (set @entity.atoms (array/flatten (array/map (array/range @config.pairCount) (fn j
+          (let (
+              (rowY (* @config.height (/ (+ @j 0.5) @config.pairCount)))
+              (homeA (* @config.width 0.25))
+              (homeB (* @config.width 0.75))
+            )
+            [ { id: (str/concat "a" (str/concat "" @j)), x: @homeA, y: @rowY, element: "A", radius: @config.atomRadius, color: @config.colorA, home: @homeA, pairId: (str/concat "p" (str/concat "" @j)) },
+              { id: (str/concat "b" (str/concat "" @j)), x: @homeB, y: @rowY, element: "B", radius: @config.atomRadius, color: @config.colorB, home: @homeB, pairId: (str/concat "p" (str/concat "" @j)) } ])))))
+        (set @entity.bonds (array/map @entity.pairs (fn pr
+          { from: (str/concat "a" (str/concat "" (default (object/get @pr id) ""))), to: (str/concat "b" (str/concat "" (default (object/get @pr id) ""))), type: "single", state: "default" })))
+        (set @entity.readouts [
+          { label: "A", value: (str/concat "" @config.pairCount) },
+          { label: "B", value: (str/concat "" @config.pairCount) },
+          { label: "AB", value: "0" }
+        ])
+        (set @entity.narration (str/concat "" (str/concat @config.pairCount " A+B pairs at rest — press Step to run one reaction interval")))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.ChemReactionTransport,
+                { type: chemistry-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, equation: @config.equation, atoms: @entity.atoms, bonds: @entity.bonds, readouts: @entity.readouts },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+        (emit REACTION_UPDATED { atoms: @entity.atoms, bonds: @entity.bonds, readouts: @entity.readouts, narration: @entity.narration })
+
+      MODE_SELECTED -> idle when (and (not (== @config.matchMode "")) (not (== ?mode @config.matchMode)))
+        (render-ui main null)
+
+      MODE_SELECTED -> idle when (== ?mode @config.matchMode)
+        (set @entity.done false)
+        (set @entity.pairs (array/map (array/range @config.pairCount) (fn j
+          { id: (str/concat "p" (str/concat "" @j)), bonded: false })))
+        (set @entity.atoms (array/flatten (array/map (array/range @config.pairCount) (fn j
+          (let (
+              (rowY (* @config.height (/ (+ @j 0.5) @config.pairCount)))
+              (homeA (* @config.width 0.25))
+              (homeB (* @config.width 0.75))
+            )
+            [ { id: (str/concat "a" (str/concat "" @j)), x: @homeA, y: @rowY, element: "A", radius: @config.atomRadius, color: @config.colorA, home: @homeA, pairId: (str/concat "p" (str/concat "" @j)) },
+              { id: (str/concat "b" (str/concat "" @j)), x: @homeB, y: @rowY, element: "B", radius: @config.atomRadius, color: @config.colorB, home: @homeB, pairId: (str/concat "p" (str/concat "" @j)) } ])))))
+        (set @entity.bonds (array/map @entity.pairs (fn pr
+          { from: (str/concat "a" (str/concat "" (default (object/get @pr id) ""))), to: (str/concat "b" (str/concat "" (default (object/get @pr id) ""))), type: "single", state: "default" })))
+        (set @entity.readouts [
+          { label: "A", value: (str/concat "" @config.pairCount) },
+          { label: "B", value: (str/concat "" @config.pairCount) },
+          { label: "AB", value: "0" }
+        ])
+        (set @entity.narration (str/concat "" (str/concat @config.pairCount " A+B pairs at rest — press Step to run one reaction interval")))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.ChemReactionTransport,
+                { type: chemistry-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, equation: @config.equation, atoms: @entity.atoms, bonds: @entity.bonds, readouts: @entity.readouts },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+        (emit REACTION_UPDATED { atoms: @entity.atoms, bonds: @entity.bonds, readouts: @entity.readouts, narration: @entity.narration })
+
+      LEARN_STEP -> idle when (and (== @entity.active true) (not (== @entity.done true)))
+        (let (
+            (decided (array/map @entity.pairs (fn pr
+              (let (
+                  (prevBonded (default (object/get @pr bonded) false))
+                  (roll (math/random))
+                )
+                (let (
+                    (newBonded (if @prevBonded (>= @roll @config.kr) (< @roll @config.kf)))
+                  )
+                  { id: (object/get @pr id), bonded: @newBonded, prevBonded: @prevBonded })))))
+          )
+          (let (
+              (formedCount (array/len (array/filter @decided (fn d (and (object/get @d bonded) (not (object/get @d prevBonded)))))))
+              (brokenCount (array/len (array/filter @decided (fn d (and (not (object/get @d bonded)) (object/get @d prevBonded))))))
+            )
+            (let (
+                (moved (array/reduce (array/range @config.substeps) @entity.atoms (fn acc i
+                  (array/map @acc (fn a
+                    (let (
+                        (pr (array/find @decided (fn d (== (object/get @d id) (object/get @a pairId)))))
+                      )
+                      (let (
+                          (bonded (if (!= @pr null) (object/get @pr bonded) false))
+                        )
+                        (let (
+                            (targetX (if @bonded (* @config.width 0.5) (object/get @a home)))
+                          )
+                          (object/merge @a { x: (math/lerp (object/get @a x) @targetX (/ 1 @config.substeps)) })))))))))
+              )
+              (let (
+                  (bonds (array/map @decided (fn d
+                    { from: (str/concat "a" (str/concat "" (default (object/get @d id) ""))), to: (str/concat "b" (str/concat "" (default (object/get @d id) ""))), type: "single",
+                      state: (if (and (object/get @d bonded) (not (object/get @d prevBonded))) "forming"
+                               (if (and (not (object/get @d bonded)) (object/get @d prevBonded)) "breaking"
+                                 (if (object/get @d bonded) "highlight" "default"))) })))
+                  (newPairs (array/map @decided (fn d { id: (object/get @d id), bonded: (object/get @d bonded) })))
+                  (bondedCount (array/len (array/filter @decided (fn d (object/get @d bonded)))))
+                  (totalPairs (array/len @decided))
+                  (netChange (- @formedCount @brokenCount))
+                )
+                (do
+                  (set @entity.atoms @moved)
+                  (set @entity.pairs @newPairs)
+                  (set @entity.bonds @bonds)
+                  (set @entity.readouts [
+                    { label: "A", value: (str/concat "" (- @totalPairs @bondedCount)) },
+                    { label: "B", value: (str/concat "" (- @totalPairs @bondedCount)) },
+                    { label: "AB", value: (str/concat "" @bondedCount) }
+                  ])
+                  (set @entity.narration (if (== @netChange 0)
+                    (str/concat "at equilibrium — " (str/concat (str/concat "" @formedCount) (str/concat " formed, " (str/concat (str/concat "" @brokenCount) (str/concat " broke this step, AB=" (str/concat "" @bondedCount))))))
+                    (str/concat "reacting — " (str/concat (str/concat "" @formedCount) (str/concat " formed, " (str/concat (str/concat "" @brokenCount) (str/concat " broke this step, AB=" (str/concat "" @bondedCount))))))))))))
+        )
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.ChemReactionTransport,
+                { type: chemistry-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, equation: @config.equation, atoms: @entity.atoms, bonds: @entity.bonds, readouts: @entity.readouts },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+        (emit REACTION_UPDATED { atoms: @entity.atoms, bonds: @entity.bonds, readouts: @entity.readouts, narration: @entity.narration })
+
+      LEARN_RESET -> idle when (== @entity.active true)
+        (set @entity.done false)
+        (set @entity.pairs (array/map (array/range @config.pairCount) (fn j
+          { id: (str/concat "p" (str/concat "" @j)), bonded: false })))
+        (set @entity.atoms (array/flatten (array/map (array/range @config.pairCount) (fn j
+          (let (
+              (rowY (* @config.height (/ (+ @j 0.5) @config.pairCount)))
+              (homeA (* @config.width 0.25))
+              (homeB (* @config.width 0.75))
+            )
+            [ { id: (str/concat "a" (str/concat "" @j)), x: @homeA, y: @rowY, element: "A", radius: @config.atomRadius, color: @config.colorA, home: @homeA, pairId: (str/concat "p" (str/concat "" @j)) },
+              { id: (str/concat "b" (str/concat "" @j)), x: @homeB, y: @rowY, element: "B", radius: @config.atomRadius, color: @config.colorB, home: @homeB, pairId: (str/concat "p" (str/concat "" @j)) } ])))))
+        (set @entity.bonds (array/map @entity.pairs (fn pr
+          { from: (str/concat "a" (str/concat "" (default (object/get @pr id) ""))), to: (str/concat "b" (str/concat "" (default (object/get @pr id) ""))), type: "single", state: "default" })))
+        (set @entity.readouts [
+          { label: "A", value: (str/concat "" @config.pairCount) },
+          { label: "B", value: (str/concat "" @config.pairCount) },
+          { label: "AB", value: "0" }
+        ])
+        (set @entity.narration (str/concat "" (str/concat @config.pairCount " A+B pairs at rest — press Step to run one reaction interval")))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.ChemReactionTransport,
+                { type: chemistry-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, equation: @config.equation, atoms: @entity.atoms, bonds: @entity.bonds, readouts: @entity.readouts },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+        (emit REACTION_UPDATED { atoms: @entity.atoms, bonds: @entity.bonds, readouts: @entity.readouts, narration: @entity.narration })
+
+      LEARN_UPDATED -> idle when (== @entity.active true)
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.ChemReactionTransport,
+                { type: chemistry-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, equation: @config.equation, atoms: @entity.atoms, bonds: @entity.bonds, readouts: @entity.readouts },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+    }
+
+    listens {
+      ChemReactionTransport.LEARN_RESET -> LEARN_RESET
+      ChemReactionTransport.LEARN_STEP -> LEARN_STEP
+      ChemReactionTransport.LEARN_UPDATED -> LEARN_UPDATED
+      MODE_SELECTED {
+        mode : string
+      }
+        @description "Lab router broadcast naming the active mode; this instrument renders when the mode equals matchMode, otherwise renders null."
+        @tier "domain"
+      LEARN_STEP {
+        steps : int
+      }
+        @description "One step of the transport clock or Step button (from the composed std-learn-transport trait); applies one kf/kr bond draw-and-glide reaction interval."
+        @tier "domain"
+      LEARN_RESET {
+      }
+        @description "Transport Reset broadcast (from the composed std-learn-transport trait); reseeds the atoms, pairs, bonds, and readouts from config."
+        @tier "domain"
+      LEARN_UPDATED {
+        running : boolean
+        steps : int
+      }
+        @description "Transport state broadcast on load and Run/Pause toggle (from the composed std-learn-transport trait); repaints the full shell so the strip's Run/Pause label and step caption stay fresh."
+        @tier "domain"
+    }
+
+    emits {
+      REACTION_UPDATED -> external {
+        atoms : [ChemAtom]
+        bonds : [ChemBond]
+        readouts : [ChemReadout]
+        narration : string
+      }
+        @description "The atom/bond scene and A/B/AB readouts after each step/toggle/reset — a composed listener (graph, readout, mirror canvas) can subscribe; a harmless no-op when the atom runs standalone."
+        @synonyms "reversible reaction, chemical equilibrium, forward rate, reverse rate, bond forming, bond breaking, kinetics"
+        @tier "domain"
+      RESET {
+      }
+        @tier "presentation"
+      STEP {
+      }
+        @tier "presentation"
+      TOGGLE_RUN {
+      }
+        @tier "presentation"
+    }
+
+    config {
+      matchMode : string = ""
+        @label "Match Mode"
+        @description "When composed behind a lab router, the MODE_SELECTED mode value this instrument responds to. Empty string means standalone — render immediately on INIT."
+        @tier "presentation"
+      pairCount : number = 4
+        @label "Pair Count"
+        @description "Number of independent A+B pairs tracked; each draws its own kf/kr roll every interval."
+        @tier "domain"
+      kf : number = 0.35
+        @label "Forward Rate (kf)"
+        @description "Probability a currently-dissociated pair forms a bond this interval."
+        @synonyms "forward rate constant, association probability, bond formation rate"
+        @tier "domain"
+      kr : number = 0.25
+        @label "Reverse Rate (kr)"
+        @description "Probability a currently-bonded pair breaks this interval."
+        @synonyms "reverse rate constant, dissociation probability, bond breaking rate"
+        @tier "domain"
+      substeps : number = 8
+        @label "Substeps"
+        @description "Position-glide iterations applied per Step press or per tick, easing each atom toward the bonded center or back to its home."
+        @tier "domain"
+      atomRadius : number = 12
+        @label "Atom Radius"
+        @description "Drawn radius of each atom, in pixels."
+        @tier "presentation"
+      colorA : string = "series-2"
+        @label "Species A Color"
+        @description "Fill color for A atoms."
+        @tier "presentation"
+      colorB : string = "series-1"
+        @label "Species B Color"
+        @description "Fill color for B atoms."
+        @tier "presentation"
+      equation : string = "A + B ⇌ AB"
+        @label "Equation"
+        @description "Reaction equation shown centered above the canvas."
+        @tier "presentation"
+      width : number = 600
+        @label "Width"
+        @description "Canvas width in pixels; the bonded center is width * 0.5."
+        @tier "presentation"
+      height : number = 400
+        @label "Height"
+        @description "Canvas height in pixels."
+        @tier "presentation"
+      backgroundColor : string = ""
+        @label "Background Color"
+        @description "Canvas background color."
+        @tier "presentation"
+    }
+  }
+
+  page "/chem-reaction" as ChemReactionEnginePage -> ChemReactionTransport, ChemReactionSim
+}

@@ -1,0 +1,260 @@
+{
+  "atom": "knowledge/atoms/knowledge-enrich.lolo",
+  "trait": "EnrichApplier",
+  "note": "knowledge-enrich EnrichApplier answers each apply under the key the caller sent and keeps its own row per viewer and key: the answer, a refusal and a failure carry that key, and a re-ask during a run is kept (latest wins) and sent again to the row once the run answered.",
+  "cases": [
+    {
+      "id": "an-apply-with-nothing-to-write-answers-under-the-callers-key",
+      "steps": [
+        {
+          "event": "ApplyWriteGo",
+          "from": "working",
+          "entity": {
+            "id": "r",
+            "callKey": "k1",
+            "opList": [],
+            "failedList": []
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "KNOWLEDGE_ENRICH_APPLY_RESULT",
+                "payload": {
+                  "applied": 0,
+                  "failed": [],
+                  "key": "k1"
+                }
+              },
+              {
+                "event": "ApplyAgain",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-failure-goes-out-under-the-callers-key",
+      "steps": [
+        {
+          "event": "ApplyFail",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "callKey": "k1"
+          },
+          "payload": {
+            "message": "boom"
+          },
+          "expect": {
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "KNOWLEDGE_FAILED",
+                "payload": {
+                  "action": "enrichApply",
+                  "code": "SERVICE_ERROR",
+                  "error": "boom",
+                  "key": "k1"
+                }
+              },
+              {
+                "event": "ApplyAgain",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-refusal-in-the-resting-state-goes-out-under-the-asks-own-key",
+      "steps": [
+        {
+          "event": "KNOWLEDGE_ENRICH_APPLY",
+          "from": "idle",
+          "entity": {
+            "id": "r"
+          },
+          "payload": {
+            "graphId": "",
+            "items": [],
+            "key": "k2"
+          },
+          "expect": {
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "KNOWLEDGE_FAILED",
+                "payload": {
+                  "action": "enrichApply",
+                  "code": "VALIDATION_ERROR",
+                  "error": "graphId: String must contain at least 1 character(s)",
+                  "key": "k2"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-re-ask-during-a-run-is-kept-and-answers-nothing-yet",
+      "steps": [
+        {
+          "event": "KNOWLEDGE_ENRICH_APPLY",
+          "from": "working",
+          "entity": {
+            "id": "r",
+            "callKey": "k1"
+          },
+          "payload": {
+            "graphId": "g2",
+            "items": [],
+            "key": "k1"
+          },
+          "expect": {
+            "state": "working",
+            "exactEmits": []
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "control-a-kept-re-ask-is-sent-again-to-the-row-once-the-run-answered",
+      "steps": [
+        {
+          "event": "ApplyAgain",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "callKey": "k1",
+            "again": true,
+            "againReq": {
+              "graphId": "g2",
+              "items": []
+            }
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_ENRICH_APPLY",
+                "payload": {
+                  "graphId": "g2",
+                  "items": [],
+                  "key": "k1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "control-with-no-re-ask-nothing-is-sent-again",
+      "steps": [
+        {
+          "event": "ApplyAgain",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "callKey": "k1",
+            "again": false
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "exactEmits": []
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "the-write-ask-carries-the-rows-id-as-its-askKey",
+      "steps": [
+        {
+          "event": "ApplyWriteGo",
+          "from": "working",
+          "entity": {
+            "id": "r",
+            "callKey": "k1",
+            "graphId": "g",
+            "opList": [
+              {
+                "kind": "addEdge",
+                "ref": "a",
+                "source": "x",
+                "target": "y",
+                "edgeType": "hasPrerequisite"
+              }
+            ],
+            "failedList": []
+          },
+          "payload": {},
+          "expect": {
+            "state": "applying",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_WRITE",
+                "payload": {
+                  "askKey": "r",
+                  "requester": "enrich",
+                  "graphId": "g"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-write-answer-heard-on-the-row-answers-the-caller",
+      "steps": [
+        {
+          "event": "ApplyWritten",
+          "from": "applying",
+          "entity": {
+            "id": "r",
+            "callKey": "k1",
+            "appliedCount": 1,
+            "failedList": []
+          },
+          "payload": {
+            "askKey": "r",
+            "requester": "enrich",
+            "key": "g",
+            "written": [
+              "a"
+            ],
+            "failed": []
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_ENRICH_APPLY_RESULT",
+                "payload": {
+                  "applied": 1,
+                  "key": "k1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    }
+  ]
+}

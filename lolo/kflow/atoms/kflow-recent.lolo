@@ -1,0 +1,72 @@
+app kflow-recent [
+  version: "1.0.0",
+  description: "kflow-recent — the learner's most recently touched paths, asked once for the whole app. This orbital is mounted beside every signed-in page; its one source asks the knowledge base when a page is entered and again when a path is created or deleted, and announces the list as KFLOW_RECENT_PATHS. Every page's sidebar (kflow-chrome's KflowRecent) only paints what it hears, so creating a path asks once, not once per page and language."
+]
+
+orbital KflowRecentHub {
+  entity KflowRecentFeed [runtime] {
+    id : string!
+  }
+
+  type KflowRecentItem = { id : string!, title : string, seedConcept : string, conceptCount : number }
+
+  trait KflowRecentSource -> KflowRecentFeed [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (emit KNOWLEDGE_LIST_PATHS { sort: "recent", limit: @config.recentLimit, key: (as (str/concat @config.callName "|RECENT") CallKey) })
+      RECENT_WANTED -> idle
+        (emit KFLOW_RECENT_RELOADING {})
+        (emit KNOWLEDGE_LIST_PATHS { sort: "recent", limit: @config.recentLimit, key: (as (str/concat @config.callName "|RECENT") CallKey) })
+      RECENT_ANSWERED -> idle
+        (emit KFLOW_RECENT_PATHS { items: ?items, total: ?total })
+      RECENT_UNANSWERED -> idle
+        (emit KFLOW_RECENT_FAILED {})
+    }
+
+    emits {
+      KNOWLEDGE_LIST_PATHS -> external { search : string, sort : string, clusterId : string, page : number, limit : number, key : CallKey, pageBound : boolean }
+      KFLOW_RECENT_PATHS -> external { items : [KflowRecentItem]!, total : number! }
+        @description "The learner's most recent paths, for every page's sidebar."
+        @tier "internal"
+      KFLOW_RECENT_FAILED -> external {}
+        @description "The recent paths could not be loaded."
+        @tier "internal"
+      KFLOW_RECENT_RELOADING -> external {}
+        @description "The list is being asked again; every sidebar shows its placeholder until it arrives."
+        @tier "internal"
+    }
+
+    listens {
+      *.KFLOW_PATH_CREATED -> RECENT_WANTED
+      *.KFLOW_PATH_DELETED -> RECENT_WANTED
+      *.KFLOW_RECENT_RETRY -> RECENT_WANTED
+      RECENT_WANTED
+        @description "A path was created or deleted, or a sidebar asked again: the list is asked once more."
+        @tier "internal"
+      *.KNOWLEDGE_LIST_PATHS_RESULT -> RECENT_ANSWERED when (= ?key (str/concat @config.callName "|RECENT"))
+      *.KNOWLEDGE_FAILED -> RECENT_UNANSWERED when (= ?key (str/concat @config.callName "|RECENT"))
+      RECENT_ANSWERED {
+        items : [KflowRecentItem]!
+        total : number!
+      }
+        @description "The learner's most recent paths arrived."
+        @tier "internal"
+      RECENT_UNANSWERED
+        @description "The recent paths could not be loaded."
+        @tier "internal"
+    }
+
+    config {
+      recentLimit : number = 5
+        @label "Recent paths shown"
+        @description "How many of the learner's most recently touched paths the sidebars list."
+        @tier "presentation"
+      callName : string = "KflowRecentSource"
+        @label "Request name"
+        @description "Tells this source's list request from every other list request in the app."
+        @tier "policy"
+    }
+  }
+}

@@ -4,7 +4,14 @@ build/
 .firebase/
 .env
 .env.*
+!.env.example
 *.log
 .DS_Store
-dist/
+dist/auth.orb
+dist/client/__/
 .orbital/
+AGENTS.md
+CLAUDE.md
+Almadar_Gaps.md
+.claude/
+kflow-film.*

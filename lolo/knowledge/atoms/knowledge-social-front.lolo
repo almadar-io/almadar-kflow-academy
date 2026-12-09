@@ -1,0 +1,288 @@
+app knowledge-social-front [
+  version: "1.0.0",
+  description: "knowledge-social-front — the per-visitor front of knowledge-social: it takes the requests one at a time, forwards each to the workers and answers under the key the request came with.",
+]
+type KnowledgePeerView = { peerRef : string!, handle : string!, conceptsCompleted : number, convergencePct : number, activeNow : boolean }
+type SocialBadgeView = { id : string!, label : string!, kind : string, active : boolean }
+type SocialMessageView = { id : string!, fromViewer : boolean, content : string, createdAt : instant, flagged : boolean, moderationReason : string }
+type SocialFrontAsk = { event : string!, key : CallKey!, nodeKey : string, peerRef : string, originKind : "concept" | "path", canonicalId : string, connectionId : string, badgeId : string, content : string, activeBadgeId : string? }
+orbital KnowledgeSocialFrontOrbital {
+  entity SocialFrontRun [runtime] {
+    id : string!
+    key : CallKey
+    cancelled : boolean = false
+    event : string = ""
+    backlog : [SocialFrontAsk] = []
+  }
+
+  trait SocialFront -> SocialFrontRun [client] {
+    @description "Takes the atom's requests one at a time and answers each with the key it came with: a request that arrives while another runs waits its turn, and the answer, the failure and the progress of the running one are sent out under its key so a caller hears only its own."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      KNOWLEDGE_CANCEL -> idle
+      KNOWLEDGE_TOUCH_NODE -> idle when (= ?nodeKey null)
+        (emit KNOWLEDGE_FAILED { action: "touchNode", code: "VALIDATION_ERROR", error: (str/join [(if (= ?nodeKey null) "nodeKey: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_TOUCH_NODE -> busy when (not (= ?nodeKey null))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "touchNode")
+        (emit FWD_KNOWLEDGE_TOUCH_NODE { nodeKey: ?nodeKey })
+      KNOWLEDGE_PEERS -> idle when (= ?nodeKey null)
+        (emit KNOWLEDGE_FAILED { action: "peers", code: "VALIDATION_ERROR", error: (str/join [(if (= ?nodeKey null) "nodeKey: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_PEERS -> busy when (not (= ?nodeKey null))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "peers")
+        (emit FWD_KNOWLEDGE_PEERS { nodeKey: ?nodeKey })
+      KNOWLEDGE_OPEN_CONNECTION -> idle when (or (= ?peerRef null) (= ?originKind null) (= ?canonicalId null))
+        (emit KNOWLEDGE_FAILED { action: "openConnection", code: "VALIDATION_ERROR", error: (str/join [(if (= ?peerRef null) "peerRef: Required" ""), (if (= ?originKind null) "originKind: Required" ""), (if (= ?canonicalId null) "canonicalId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_OPEN_CONNECTION -> busy when (not (or (= ?peerRef null) (= ?originKind null) (= ?canonicalId null)))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "openConnection")
+        (emit FWD_KNOWLEDGE_OPEN_CONNECTION { peerRef: ?peerRef, originKind: ?originKind, canonicalId: ?canonicalId })
+      KNOWLEDGE_CONNECTION -> idle when (= ?connectionId null)
+        (emit KNOWLEDGE_FAILED { action: "connection", code: "VALIDATION_ERROR", error: (str/join [(if (= ?connectionId null) "connectionId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_CONNECTION -> busy when (not (= ?connectionId null))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "connection")
+        (emit FWD_KNOWLEDGE_CONNECTION { connectionId: ?connectionId })
+      KNOWLEDGE_SET_ACTIVE_BADGE -> idle when (or (= ?connectionId null) (= ?badgeId null))
+        (emit KNOWLEDGE_FAILED { action: "setActiveBadge", code: "VALIDATION_ERROR", error: (str/join [(if (= ?connectionId null) "connectionId: Required" ""), (if (= ?badgeId null) "badgeId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_SET_ACTIVE_BADGE -> busy when (not (or (= ?connectionId null) (= ?badgeId null)))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "setActiveBadge")
+        (emit FWD_KNOWLEDGE_SET_ACTIVE_BADGE { connectionId: ?connectionId, badgeId: ?badgeId })
+      KNOWLEDGE_SEND_MESSAGE -> idle when (or (= ?connectionId null) (= ?content null))
+        (emit KNOWLEDGE_FAILED { action: "sendMessage", code: "VALIDATION_ERROR", error: (str/join [(if (= ?connectionId null) "connectionId: Required" ""), (if (= ?content null) "content: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_SEND_MESSAGE -> busy when (not (or (= ?connectionId null) (= ?content null)))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "sendMessage")
+        (emit FWD_KNOWLEDGE_SEND_MESSAGE { connectionId: ?connectionId, content: ?content, activeBadgeId: ?activeBadgeId })
+      FrontNext -> idle when (= (array/len @entity.backlog) 0)
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_TOUCH_NODE"))
+        (set @entity.key (object/get (array/first @entity.backlog) key))
+        (set @entity.cancelled false)
+        (set @entity.event "touchNode")
+        (emit FWD_KNOWLEDGE_TOUCH_NODE { nodeKey: (object/get (array/first @entity.backlog) nodeKey null) })
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_PEERS"))
+        (set @entity.key (object/get (array/first @entity.backlog) key))
+        (set @entity.cancelled false)
+        (set @entity.event "peers")
+        (emit FWD_KNOWLEDGE_PEERS { nodeKey: (object/get (array/first @entity.backlog) nodeKey null) })
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_OPEN_CONNECTION"))
+        (set @entity.key (object/get (array/first @entity.backlog) key))
+        (set @entity.cancelled false)
+        (set @entity.event "openConnection")
+        (emit FWD_KNOWLEDGE_OPEN_CONNECTION { peerRef: (object/get (array/first @entity.backlog) peerRef null), originKind: (object/get (array/first @entity.backlog) originKind null), canonicalId: (object/get (array/first @entity.backlog) canonicalId null) })
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_CONNECTION"))
+        (set @entity.key (object/get (array/first @entity.backlog) key))
+        (set @entity.cancelled false)
+        (set @entity.event "connection")
+        (emit FWD_KNOWLEDGE_CONNECTION { connectionId: (object/get (array/first @entity.backlog) connectionId null) })
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_SET_ACTIVE_BADGE"))
+        (set @entity.key (object/get (array/first @entity.backlog) key))
+        (set @entity.cancelled false)
+        (set @entity.event "setActiveBadge")
+        (emit FWD_KNOWLEDGE_SET_ACTIVE_BADGE { connectionId: (object/get (array/first @entity.backlog) connectionId null), badgeId: (object/get (array/first @entity.backlog) badgeId null) })
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_SEND_MESSAGE"))
+        (set @entity.key (object/get (array/first @entity.backlog) key))
+        (set @entity.cancelled false)
+        (set @entity.event "sendMessage")
+        (emit FWD_KNOWLEDGE_SEND_MESSAGE { connectionId: (object/get (array/first @entity.backlog) connectionId null), content: (object/get (array/first @entity.backlog) content null), activeBadgeId: (object/get (array/first @entity.backlog) activeBadgeId null) })
+        (set @entity.backlog (array/drop @entity.backlog 1))
+    }
+
+    state busy for 1500s {
+      INIT -> busy
+      KNOWLEDGE_TOUCH_NODE -> busy when (= ?nodeKey null)
+        (emit KNOWLEDGE_FAILED { action: "touchNode", code: "VALIDATION_ERROR", error: (str/join [(if (= ?nodeKey null) "nodeKey: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_TOUCH_NODE -> busy when (not (= ?nodeKey null))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_TOUCH_NODE", key: ?key, nodeKey: ?nodeKey }))
+      KNOWLEDGE_PEERS -> busy when (= ?nodeKey null)
+        (emit KNOWLEDGE_FAILED { action: "peers", code: "VALIDATION_ERROR", error: (str/join [(if (= ?nodeKey null) "nodeKey: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_PEERS -> busy when (not (= ?nodeKey null))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_PEERS", key: ?key, nodeKey: ?nodeKey }))
+      KNOWLEDGE_OPEN_CONNECTION -> busy when (or (= ?peerRef null) (= ?originKind null) (= ?canonicalId null))
+        (emit KNOWLEDGE_FAILED { action: "openConnection", code: "VALIDATION_ERROR", error: (str/join [(if (= ?peerRef null) "peerRef: Required" ""), (if (= ?originKind null) "originKind: Required" ""), (if (= ?canonicalId null) "canonicalId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_OPEN_CONNECTION -> busy when (not (or (= ?peerRef null) (= ?originKind null) (= ?canonicalId null)))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_OPEN_CONNECTION", key: ?key, peerRef: ?peerRef, originKind: ?originKind, canonicalId: ?canonicalId }))
+      KNOWLEDGE_CONNECTION -> busy when (= ?connectionId null)
+        (emit KNOWLEDGE_FAILED { action: "connection", code: "VALIDATION_ERROR", error: (str/join [(if (= ?connectionId null) "connectionId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_CONNECTION -> busy when (not (= ?connectionId null))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_CONNECTION", key: ?key, connectionId: ?connectionId }))
+      KNOWLEDGE_SET_ACTIVE_BADGE -> busy when (or (= ?connectionId null) (= ?badgeId null))
+        (emit KNOWLEDGE_FAILED { action: "setActiveBadge", code: "VALIDATION_ERROR", error: (str/join [(if (= ?connectionId null) "connectionId: Required" ""), (if (= ?badgeId null) "badgeId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_SET_ACTIVE_BADGE -> busy when (not (or (= ?connectionId null) (= ?badgeId null)))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_SET_ACTIVE_BADGE", key: ?key, connectionId: ?connectionId, badgeId: ?badgeId }))
+      KNOWLEDGE_SEND_MESSAGE -> busy when (or (= ?connectionId null) (= ?content null))
+        (emit KNOWLEDGE_FAILED { action: "sendMessage", code: "VALIDATION_ERROR", error: (str/join [(if (= ?connectionId null) "connectionId: Required" ""), (if (= ?content null) "content: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_SEND_MESSAGE -> busy when (not (or (= ?connectionId null) (= ?content null)))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_SEND_MESSAGE", key: ?key, connectionId: ?connectionId, content: ?content, activeBadgeId: ?activeBadgeId }))
+      Done_KNOWLEDGE_TOUCH_NODE_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_TOUCH_NODE_RESULT { touched: ?touched, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_TOUCH_NODE_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      ;; no key means no ask in flight, so there is no caller to answer and the queue moves on
+      Done_KNOWLEDGE_TOUCH_NODE_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Done_KNOWLEDGE_PEERS_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_PEERS_RESULT { peers: ?peers, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_PEERS_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_PEERS_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Done_KNOWLEDGE_OPEN_CONNECTION_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_OPEN_CONNECTION_RESULT { connectionId: ?connectionId, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_OPEN_CONNECTION_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_OPEN_CONNECTION_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Done_KNOWLEDGE_CONNECTION_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_CONNECTION_RESULT { status: ?status, peerHandle: ?peerHandle, originKind: ?originKind, originLabel: ?originLabel, badges: ?badges, messages: ?messages, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_CONNECTION_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_CONNECTION_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Done_KNOWLEDGE_SET_ACTIVE_BADGE_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_SET_ACTIVE_BADGE_RESULT { saved: ?saved, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_SET_ACTIVE_BADGE_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_SET_ACTIVE_BADGE_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Done_KNOWLEDGE_SEND_MESSAGE_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_SEND_MESSAGE_RESULT { messageId: ?messageId, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_SEND_MESSAGE_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_SEND_MESSAGE_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Fail_Front -> busy when (!= ?action @entity.event)
+      Fail_Front -> idle when (and (and (= ?action @entity.event) (not @entity.cancelled)) (!= @entity.key null))
+        (emit KNOWLEDGE_FAILED { action: ?action, error: ?error, code: ?code, key: @entity.key })
+        (emit FrontNext)
+      Fail_Front -> idle when (and (and (= ?action @entity.event) @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Fail_Front -> idle when (= @entity.key null)
+        (emit FrontNext)
+      KNOWLEDGE_CANCEL -> busy when (= ?key @entity.key)
+        (set @entity.cancelled true)
+      KNOWLEDGE_CANCEL -> busy when (and (!= ?key @entity.key) (array/some @entity.backlog (fn a (= (object/get @a key "") ?key))))
+        (set @entity.backlog (array/filter @entity.backlog (fn a (!= (object/get @a key "") ?key))))
+        (emit KNOWLEDGE_CANCELLED { key: ?key })
+      KNOWLEDGE_CANCEL -> busy when (and (!= ?key @entity.key) (not (array/some @entity.backlog (fn a (= (object/get @a key "") ?key)))))
+      TIMEOUT -> idle when (!= @entity.key null)
+        (emit KNOWLEDGE_FAILED { action: @entity.event, code: "SERVICE_ERROR", error: "The request was not answered in time", key: @entity.key })
+        (emit FrontNext)
+      TIMEOUT -> idle when (= @entity.key null)
+        (emit FrontNext)
+    }
+
+    emits {
+      KNOWLEDGE_TOUCH_NODE_RESULT -> external { touched : boolean!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_PEERS_RESULT -> external { peers : [KnowledgePeerView]!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_OPEN_CONNECTION_RESULT -> external { connectionId : string!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_CONNECTION_RESULT -> external { status : string!, peerHandle : string!, originKind : string!, originLabel : string!, badges : [SocialBadgeView]!, messages : [SocialMessageView]!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_SET_ACTIVE_BADGE_RESULT -> external { saved : boolean!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_SEND_MESSAGE_RESULT -> external { messageId : string!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_FAILED -> external { action : string!, error : string!, code : string!, key : CallKey }
+        @description "The request failed: the action, a code (VALIDATION_ERROR, AUTH_ERROR, SERVICE_ERROR), the reason and the key the request came with."
+        @tier "primary"
+      FWD_KNOWLEDGE_TOUCH_NODE -> external { nodeKey : string? }
+      FWD_KNOWLEDGE_PEERS -> external { nodeKey : string? }
+      FWD_KNOWLEDGE_OPEN_CONNECTION -> external { peerRef : string?, originKind : "concept" | "path"?, canonicalId : string? }
+      FWD_KNOWLEDGE_CONNECTION -> external { connectionId : string? }
+      FWD_KNOWLEDGE_SET_ACTIVE_BADGE -> external { connectionId : string?, badgeId : string? }
+      FWD_KNOWLEDGE_SEND_MESSAGE -> external { connectionId : string?, content : string?, activeBadgeId : string? }
+      KNOWLEDGE_CANCELLED -> external { key : CallKey! }
+        @description "A request was cancelled before its answer was sent: the key it came with. The model step already running is not stopped; its answer is dropped."
+        @tier "secondary"
+      FrontNext
+    }
+
+    listens {
+      *.KNOWLEDGE_CANCEL -> KNOWLEDGE_CANCEL
+      KNOWLEDGE_CANCEL -> input { key : CallKey! }
+        @description "Cancel the request that came with this key: if it waits it is removed, if it runs its answer is dropped."
+        @tier "secondary"
+      *.KNOWLEDGE_TOUCH_NODE -> KNOWLEDGE_TOUCH_NODE
+      KNOWLEDGE_TOUCH_NODE -> input { nodeKey : string!, key : CallKey! }
+        @description "Record that the learner is on this concept or path (concept:<canonical key> or path:<id>) right now."
+        @synonyms "touch node, presence, visit"
+        @tier "domain"
+      *.KNOWLEDGE_PEERS -> KNOWLEDGE_PEERS
+      KNOWLEDGE_PEERS -> input { nodeKey : string!, key : CallKey! }
+        @description "List the peers active on a node."
+        @synonyms "find peers, who else is here"
+        @tier "domain"
+      *.KNOWLEDGE_OPEN_CONNECTION -> KNOWLEDGE_OPEN_CONNECTION
+      KNOWLEDGE_OPEN_CONNECTION -> input { peerRef : string!, originKind : "concept" | "path"!, canonicalId : string!, key : CallKey! }
+        @description "Open an anonymous discussion with the peer a reference stands for."
+        @synonyms "connect, open connection"
+        @tier "domain"
+      *.KNOWLEDGE_CONNECTION -> KNOWLEDGE_CONNECTION
+      KNOWLEDGE_CONNECTION -> input { connectionId : string!, key : CallKey! }
+        @description "Read a connection and its messages; only a participant may."
+        @synonyms "open conversation, read thread"
+        @tier "domain"
+      *.KNOWLEDGE_SET_ACTIVE_BADGE -> KNOWLEDGE_SET_ACTIVE_BADGE
+      KNOWLEDGE_SET_ACTIVE_BADGE -> input { connectionId : string!, badgeId : string!, key : CallKey! }
+        @description "Choose the active topic of a connection."
+        @synonyms "choose topic"
+        @tier "domain"
+      *.KNOWLEDGE_SEND_MESSAGE -> KNOWLEDGE_SEND_MESSAGE
+      KNOWLEDGE_SEND_MESSAGE -> input { connectionId : string!, content : string!, activeBadgeId : string?, key : CallKey! }
+        @description "Send a message on an active connection under the given or current topic."
+        @synonyms "send message"
+        @tier "domain"
+      *.KNOWLEDGE_TOUCH_NODE_ANSWERED -> Done_KNOWLEDGE_TOUCH_NODE_RESULT
+      Done_KNOWLEDGE_TOUCH_NODE_RESULT { touched : boolean! }
+      *.KNOWLEDGE_PEERS_ANSWERED -> Done_KNOWLEDGE_PEERS_RESULT
+      Done_KNOWLEDGE_PEERS_RESULT { peers : [KnowledgePeerView]! }
+      *.KNOWLEDGE_OPEN_CONNECTION_ANSWERED -> Done_KNOWLEDGE_OPEN_CONNECTION_RESULT
+      Done_KNOWLEDGE_OPEN_CONNECTION_RESULT { connectionId : string! }
+      *.KNOWLEDGE_CONNECTION_ANSWERED -> Done_KNOWLEDGE_CONNECTION_RESULT
+      Done_KNOWLEDGE_CONNECTION_RESULT { status : string!, peerHandle : string!, originKind : string!, originLabel : string!, badges : [SocialBadgeView]!, messages : [SocialMessageView]! }
+      *.KNOWLEDGE_SET_ACTIVE_BADGE_ANSWERED -> Done_KNOWLEDGE_SET_ACTIVE_BADGE_RESULT
+      Done_KNOWLEDGE_SET_ACTIVE_BADGE_RESULT { saved : boolean! }
+      *.KNOWLEDGE_SEND_MESSAGE_ANSWERED -> Done_KNOWLEDGE_SEND_MESSAGE_RESULT
+      Done_KNOWLEDGE_SEND_MESSAGE_RESULT { messageId : string! }
+      *.KNOWLEDGE_ASK_FAILED -> Fail_Front
+      Fail_Front { action : string!, error : string!, code : string! }
+    }
+  }
+}

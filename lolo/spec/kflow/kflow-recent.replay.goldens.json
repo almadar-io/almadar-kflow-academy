@@ -1,0 +1,31 @@
+{
+ "atom": "kflow/atoms/kflow-recent.lolo",
+ "trait": "KflowRecentSource",
+ "note": "kflow-recent: one source asks for the learner's recent paths for the whole app and announces them; a created or deleted path asks once (G-CROSS-887).",
+ "cases": [
+  {
+   "id": "a-page-entry-asks-for-the-recent-paths-once",
+   "steps": [
+    { "event": "INIT", "from": "idle", "expect": { "state": "idle", "emits": [{ "event": "KNOWLEDGE_LIST_PATHS", "payload": { "sort": "recent", "limit": 5, "key": "KflowRecentSource|RECENT" } }] } }
+   ]
+  },
+  {
+   "id": "a-created-path-announces-the-reload-then-asks-once",
+   "steps": [
+    { "event": "RECENT_WANTED", "from": "idle", "expect": { "state": "idle", "emits": [{ "event": "KFLOW_RECENT_RELOADING", "payload": {} }, { "event": "KNOWLEDGE_LIST_PATHS", "payload": { "sort": "recent", "limit": 5, "key": "KflowRecentSource|RECENT" } }] } }
+   ]
+  },
+  {
+   "id": "the-answer-is-announced-to-every-sidebar",
+   "steps": [
+    { "event": "RECENT_ANSWERED", "from": "idle", "payload": { "items": [{ "id": "p1", "title": "Hash Tables", "seedConcept": "Hash Tables", "conceptCount": 1 }], "total": 1 }, "expect": { "state": "idle", "emits": [{ "event": "KFLOW_RECENT_PATHS", "payload": { "items": [{ "id": "p1", "title": "Hash Tables", "seedConcept": "Hash Tables", "conceptCount": 1 }], "total": 1 } }] } }
+   ]
+  },
+  {
+   "id": "control-a-failed-ask-is-announced-as-a-failure-not-a-list",
+   "steps": [
+    { "event": "RECENT_UNANSWERED", "from": "idle", "expect": { "state": "idle", "emits": [{ "event": "KFLOW_RECENT_FAILED", "payload": {} }], "neverEmits": ["KFLOW_RECENT_PATHS"] } }
+   ]
+  }
+ ]
+}

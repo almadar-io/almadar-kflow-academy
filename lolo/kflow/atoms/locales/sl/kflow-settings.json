@@ -1,0 +1,15 @@
+{
+  "title": "Nastavitve",
+  "aiModels": "Modeli umetne inteligence",
+  "aiModelsHint": "Izberite, kateri model opravlja posamezno nalogo. Spremembe se shranijo takoj.",
+  "expandModel": "Model za razširitev",
+  "expandModelHint": "Zgradi naslednjo raven učne poti.",
+  "explainModel": "Model za razlago",
+  "explainModelHint": "Napiše lekcijo za koncept.",
+  "saved": "Nastavitev shranjena",
+  "saveError": "Nastavitve ni bilo mogoče shraniti. Poskusite znova.",
+  "loadError": "Nastavitev ni bilo mogoče naložiti.",
+  "retry": "Poskusi znova",
+  "account": "Račun",
+  "accountHint": "Ime in e-naslov, s katerima ste se prijavili."
+}

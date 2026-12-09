@@ -1,0 +1,222 @@
+{
+  "atom": "knowledge/atoms/knowledge-progress.lolo",
+  "trait": "ProgressRecorder",
+  "note": "knowledge-progress ProgressRecorder runs on a keyed row per viewer and call key: the answer and the failure go out under the key the ask came with, and an ask that reaches a running row waits in that row's queue.",
+  "cases": [
+    {
+      "id": "the-answer-goes-out-under-the-callers-key",
+      "config": {},
+      "steps": [
+        {
+          "event": "ProgressDone",
+          "from": "idle",
+          "entity": {
+            "id": "u1|k1",
+            "callKey": "k1",
+            "op": "markLearned",
+            "queue": []
+          },
+          "payload": {
+            "masteryLevel": 3
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_PROGRESS_RESULT",
+                "payload": {
+                  "action": "markLearned",
+                  "masteryLevel": 3,
+                  "key": "k1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-failure-goes-out-under-the-callers-key",
+      "config": {},
+      "steps": [
+        {
+          "event": "ProgressFail",
+          "from": "idle",
+          "entity": {
+            "id": "u1|k1",
+            "callKey": "k1",
+            "op": "recordLessonProgress",
+            "queue": []
+          },
+          "payload": {
+            "message": "Path p not found"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_FAILED",
+                "payload": {
+                  "action": "recordLessonProgress",
+                  "code": "SERVICE_ERROR",
+                  "error": "Path p not found",
+                  "key": "k1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-re-ask-during-a-run-waits-in-the-queue",
+      "config": {},
+      "steps": [
+        {
+          "event": "KNOWLEDGE_MARK_LEARNED",
+          "from": "checking",
+          "entity": {
+            "id": "u1|k1",
+            "callKey": "k1",
+            "op": "markLearned",
+            "queue": []
+          },
+          "payload": {
+            "graphId": "g",
+            "conceptId": "c",
+            "learned": true,
+            "key": "k1"
+          },
+          "expect": {
+            "state": "checking",
+            "emitCounts": {
+              "KNOWLEDGE_FAILED": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-with-an-empty-queue-the-run-ends-quietly",
+      "config": {},
+      "steps": [
+        {
+          "event": "ProgressNext",
+          "from": "idle",
+          "entity": {
+            "id": "u1|k1",
+            "callKey": "k1",
+            "op": "markLearned",
+            "queue": []
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emitCounts": {
+              "ProgressStart": 0,
+              "KNOWLEDGE_FAILED": 0,
+              "KNOWLEDGE_PROGRESS_RESULT": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-mastery-answer-with-the-rows-key-steps-the-row",
+      "config": {},
+      "steps": [
+        {
+          "event": "MasteryRecorded",
+          "from": "recording",
+          "entity": {
+            "id": "u1|k1",
+            "callKey": "k1",
+            "op": "markLearned",
+            "graphId": "g",
+            "conceptId": "c",
+            "queue": []
+          },
+          "payload": {
+            "askKey": "u1|k1",
+            "groupId": "g",
+            "itemId": "c",
+            "masteryLevel": 3
+          },
+          "expect": {
+            "state": "recording"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-mastery-failure-with-the-rows-key-ends-the-run",
+      "config": {},
+      "steps": [
+        {
+          "event": "MasteryRecordFailed",
+          "from": "recording",
+          "entity": {
+            "id": "u1|k1",
+            "callKey": "k1",
+            "op": "markLearned",
+            "graphId": "g",
+            "conceptId": "c",
+            "queue": []
+          },
+          "payload": {
+            "askKey": "u1|k1",
+            "error": "boom"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "ProgressFail",
+                "payload": {
+                  "message": "boom"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-the-ask-carries-the-rows-id",
+      "config": {},
+      "steps": [
+        {
+          "event": "ProgressConceptLoaded",
+          "from": "checking",
+          "entity": {
+            "id": "u1|k1",
+            "callKey": "k1",
+            "op": "markLearned",
+            "graphId": "g",
+            "conceptId": "c",
+            "queue": []
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "g:c",
+                "nodeType": "Concept"
+              }
+            ]
+          },
+          "expect": {
+            "state": "recording",
+            "emits": [
+              {
+                "event": "MASTERY_MARK_LEARNED",
+                "payload": {
+                  "askKey": "u1|k1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

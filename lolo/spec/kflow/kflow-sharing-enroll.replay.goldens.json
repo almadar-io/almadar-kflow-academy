@@ -1,0 +1,262 @@
+{
+ "atom": "kflow/atoms/kflow-sharing.lolo",
+ "trait": "SharingEnroll",
+ "cases": [
+  {
+   "id": "a-reader-of-an-open-course-is-enrolled-by-the-server",
+   "steps": [
+    {
+     "from": "ready",
+     "entity": {
+      "id": "f",
+      "sharedCourseId": "sc1"
+     },
+     "event": "ENROLL_OPEN_READ",
+     "payload": {
+      "data": {
+       "id": "sc1",
+       "mentorId": "m1",
+       "title": "Ship agentic workflows with Orb",
+       "package": "{}",
+       "studentEmails": [],
+       "open": true,
+       "publishedAt": "2026-12-04T10:00:00.000Z",
+       "sourceGraphId": "g1"
+      }
+     },
+     "identity": {
+      "id": "r1",
+      "name": "Reader",
+      "email": "r@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "ready",
+      "effects": [
+       {
+        "type": "fetch",
+        "arg0": "Enrollment"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-course-that-is-not-open-refuses-the-reader",
+   "steps": [
+    {
+     "from": "ready",
+     "entity": {
+      "id": "f",
+      "sharedCourseId": "sc1"
+     },
+     "event": "ENROLL_OPEN_READ",
+     "payload": {
+      "data": {
+       "id": "sc1",
+       "mentorId": "m1",
+       "title": "Ship agentic workflows with Orb",
+       "package": "{}",
+       "studentEmails": [],
+       "open": false,
+       "publishedAt": "2026-12-04T10:00:00.000Z",
+       "sourceGraphId": "g1"
+      }
+     },
+     "identity": {
+      "id": "r1",
+      "name": "Reader",
+      "email": "r@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "ENROLL_ANSWERED",
+        "payload": {
+         "ask": "open",
+         "ok": false,
+         "reason": "not-open",
+         "enrollmentId": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-reader-with-no-enrollment-gets-a-new-one",
+   "steps": [
+    {
+     "from": "ready",
+     "entity": {
+      "id": "f",
+      "sharedCourseId": "sc1",
+      "courseTitle": "Ship agentic workflows with Orb",
+      "mentorId": "m1"
+     },
+     "event": "ENROLL_EXISTING_READ",
+     "payload": {
+      "data": [],
+      "totalCount": 0
+     },
+     "identity": {
+      "id": "r1",
+      "name": "Reader",
+      "email": "r@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "ready",
+      "effects": [
+       {
+        "type": "persist",
+        "arg0": "create",
+        "arg1": "Enrollment"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-reader-already-enrolled-gets-the-same-enrollment",
+   "steps": [
+    {
+     "from": "ready",
+     "entity": {
+      "id": "f",
+      "sharedCourseId": "sc1",
+      "courseTitle": "Ship agentic workflows with Orb",
+      "mentorId": "m1"
+     },
+     "event": "ENROLL_EXISTING_READ",
+     "payload": {
+      "data": [
+       {
+        "id": "e1",
+        "courseId": "sc1",
+        "courseTitle": "Ship agentic workflows with Orb",
+        "mentorId": "m1",
+        "studentEmail": "r@example.com",
+        "status": "invited"
+       }
+      ],
+      "totalCount": 1
+     },
+     "identity": {
+      "id": "r1",
+      "name": "Reader",
+      "email": "r@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "ENROLL_ANSWERED",
+        "payload": {
+         "ask": "open",
+         "ok": true,
+         "reason": "",
+         "enrollmentId": "e1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-mentor-invites-to-their-own-course",
+   "steps": [
+    {
+     "from": "ready",
+     "entity": {
+      "id": "f",
+      "sharedCourseId": "sc1",
+      "email": "s@example.com"
+     },
+     "event": "ENROLL_INVITE_READ",
+     "payload": {
+      "data": {
+       "id": "sc1",
+       "mentorId": "m1",
+       "title": "Ship agentic workflows with Orb",
+       "package": "{}",
+       "studentEmails": [],
+       "open": false,
+       "publishedAt": "2026-12-04T10:00:00.000Z",
+       "sourceGraphId": "g1"
+      }
+     },
+     "identity": {
+      "id": "m1",
+      "name": "Mentor",
+      "email": "m@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "ready",
+      "effects": [
+       {
+        "type": "persist",
+        "arg0": "create",
+        "arg1": "Enrollment"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-someone-else-cannot-invite-to-the-course",
+   "steps": [
+    {
+     "from": "ready",
+     "entity": {
+      "id": "f",
+      "sharedCourseId": "sc1",
+      "email": "s@example.com"
+     },
+     "event": "ENROLL_INVITE_READ",
+     "payload": {
+      "data": {
+       "id": "sc1",
+       "mentorId": "m1",
+       "title": "Ship agentic workflows with Orb",
+       "package": "{}",
+       "studentEmails": [],
+       "open": false,
+       "publishedAt": "2026-12-04T10:00:00.000Z",
+       "sourceGraphId": "g1"
+      }
+     },
+     "identity": {
+      "id": "r1",
+      "name": "Reader",
+      "email": "r@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "ENROLL_ANSWERED",
+        "payload": {
+         "ask": "invite",
+         "ok": false,
+         "reason": "not-mentor",
+         "enrollmentId": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

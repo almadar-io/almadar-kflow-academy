@@ -1,0 +1,273 @@
+app knowledge-lesson-front [
+  version: "1.0.0",
+  description: "knowledge-lesson-front — the per-visitor front of knowledge-lesson: it takes the requests one at a time, forwards each to the workers and answers under the key the request came with.",
+]
+type KnowledgeConceptView = { id : string!, name : string!, description : string, layer : number, isSeed : boolean, sequence : number, prerequisites : [string], parents : [string], masteryLevel : number, hasLesson : boolean, canonicalKey : string, routeKey : string, activationResponse : string }
+type KnowledgeLessonConceptRef = { id : string!, name : string!, routeKey : string! }
+type NoteView = { id : string!, text : string!, selectedText : string!, timestamp : instant! }
+type QuestionView = { id : string!, question : string!, answer : string!, selectedText : string!, timestamp : instant! }
+type FrontAsk_KNOWLEDGE_SAVE_LESSON = { event : "KNOWLEDGE_SAVE_LESSON"!, key : CallKey!, req : FrontReq_KNOWLEDGE_SAVE_LESSON! }
+type FrontAsk_KNOWLEDGE_ADD_NOTE = { event : "KNOWLEDGE_ADD_NOTE"!, key : CallKey!, req : FrontReq_KNOWLEDGE_ADD_NOTE! }
+type FrontAsk_KNOWLEDGE_DELETE_NOTE = { event : "KNOWLEDGE_DELETE_NOTE"!, key : CallKey!, req : FrontReq_KNOWLEDGE_DELETE_NOTE! }
+type FrontAsk_KNOWLEDGE_DELETE_QUESTION = { event : "KNOWLEDGE_DELETE_QUESTION"!, key : CallKey!, req : FrontReq_KNOWLEDGE_DELETE_QUESTION! }
+type FrontAsk_KNOWLEDGE_CONCEPT_DETAIL = { event : "KNOWLEDGE_CONCEPT_DETAIL"!, key : CallKey!, req : FrontReq_KNOWLEDGE_CONCEPT_DETAIL! }
+type LessonFrontAsk = FrontAsk_KNOWLEDGE_SAVE_LESSON | FrontAsk_KNOWLEDGE_ADD_NOTE | FrontAsk_KNOWLEDGE_DELETE_NOTE | FrontAsk_KNOWLEDGE_DELETE_QUESTION | FrontAsk_KNOWLEDGE_CONCEPT_DETAIL
+type FrontReq_KNOWLEDGE_SAVE_LESSON = { graphId : string!, lessonId : string!, content : string! }
+type FrontReq_KNOWLEDGE_ADD_NOTE = { graphId : string!, lessonId : string!, text : string!, selectedText : string? }
+type FrontReq_KNOWLEDGE_DELETE_NOTE = { graphId : string!, lessonId : string!, noteId : string! }
+type FrontReq_KNOWLEDGE_DELETE_QUESTION = { graphId : string!, lessonId : string!, questionId : string! }
+type FrontReq_KNOWLEDGE_CONCEPT_DETAIL = { graphId : string!, routeKey : string! }
+orbital KnowledgeLessonFrontOrbital {
+  entity LessonFrontRun [runtime] {
+    id : string!
+    key : CallKey
+    cancelled : boolean = false
+    event : string = ""
+    backlog : [LessonFrontAsk] = []
+  }
+
+  trait LessonFront -> LessonFrontRun [client] {
+    @description "Takes the atom's requests one at a time and answers each with the key it came with: a request that arrives while another runs waits its turn, and the answer, the failure and the progress of the running one are sent out under its key so a caller hears only its own."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      KNOWLEDGE_CANCEL -> idle
+      KNOWLEDGE_SAVE_LESSON -> idle when (or (= ?graphId null) (= ?lessonId null) (= ?content null))
+        (emit KNOWLEDGE_FAILED { action: "saveLesson", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?lessonId null) "lessonId: Required" ""), (if (= ?content null) "content: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_SAVE_LESSON -> busy when (not (or (= ?graphId null) (= ?lessonId null) (= ?content null)))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "saveLesson")
+        (emit FWD_KNOWLEDGE_SAVE_LESSON { graphId: ?graphId, lessonId: ?lessonId, content: ?content })
+      KNOWLEDGE_ADD_NOTE -> idle when (or (= ?graphId null) (= ?lessonId null) (= ?text null))
+        (emit KNOWLEDGE_FAILED { action: "addNote", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?lessonId null) "lessonId: Required" ""), (if (= ?text null) "text: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_ADD_NOTE -> busy when (not (or (= ?graphId null) (= ?lessonId null) (= ?text null)))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "addNote")
+        (emit FWD_KNOWLEDGE_ADD_NOTE { graphId: ?graphId, lessonId: ?lessonId, text: ?text, selectedText: ?selectedText })
+      KNOWLEDGE_DELETE_NOTE -> idle when (or (= ?graphId null) (= ?lessonId null) (= ?noteId null))
+        (emit KNOWLEDGE_FAILED { action: "deleteNote", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?lessonId null) "lessonId: Required" ""), (if (= ?noteId null) "noteId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_DELETE_NOTE -> busy when (not (or (= ?graphId null) (= ?lessonId null) (= ?noteId null)))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "deleteNote")
+        (emit FWD_KNOWLEDGE_DELETE_NOTE { graphId: ?graphId, lessonId: ?lessonId, noteId: ?noteId })
+      KNOWLEDGE_DELETE_QUESTION -> idle when (or (= ?graphId null) (= ?lessonId null) (= ?questionId null))
+        (emit KNOWLEDGE_FAILED { action: "deleteQuestion", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?lessonId null) "lessonId: Required" ""), (if (= ?questionId null) "questionId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_DELETE_QUESTION -> busy when (not (or (= ?graphId null) (= ?lessonId null) (= ?questionId null)))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "deleteQuestion")
+        (emit FWD_KNOWLEDGE_DELETE_QUESTION { graphId: ?graphId, lessonId: ?lessonId, questionId: ?questionId })
+      KNOWLEDGE_CONCEPT_DETAIL -> idle when (or (= ?graphId null) (= ?routeKey null))
+        (emit KNOWLEDGE_FAILED { action: "conceptDetail", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?routeKey null) "routeKey: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_CONCEPT_DETAIL -> busy when (not (or (= ?graphId null) (= ?routeKey null)))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "conceptDetail")
+        (emit FWD_KNOWLEDGE_CONCEPT_DETAIL { graphId: ?graphId, routeKey: ?routeKey })
+      FrontNext -> idle when (= (array/len @entity.backlog) 0)
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_SAVE_LESSON") (!= (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_SAVE_LESSON) null))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_SAVE_LESSON)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "saveLesson")
+            (emit FWD_KNOWLEDGE_SAVE_LESSON { graphId: (object/get (object/get @ask req) graphId), lessonId: (object/get (object/get @ask req) lessonId), content: (object/get (object/get @ask req) content) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_ADD_NOTE") (!= (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_ADD_NOTE) null))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_ADD_NOTE)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "addNote")
+            (emit FWD_KNOWLEDGE_ADD_NOTE { graphId: (object/get (object/get @ask req) graphId), lessonId: (object/get (object/get @ask req) lessonId), text: (object/get (object/get @ask req) text), selectedText: (object/get (object/get @ask req) selectedText null) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_DELETE_NOTE") (!= (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_DELETE_NOTE) null))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_DELETE_NOTE)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "deleteNote")
+            (emit FWD_KNOWLEDGE_DELETE_NOTE { graphId: (object/get (object/get @ask req) graphId), lessonId: (object/get (object/get @ask req) lessonId), noteId: (object/get (object/get @ask req) noteId) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_DELETE_QUESTION") (!= (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_DELETE_QUESTION) null))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_DELETE_QUESTION)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "deleteQuestion")
+            (emit FWD_KNOWLEDGE_DELETE_QUESTION { graphId: (object/get (object/get @ask req) graphId), lessonId: (object/get (object/get @ask req) lessonId), questionId: (object/get (object/get @ask req) questionId) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_CONCEPT_DETAIL") (!= (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_CONCEPT_DETAIL) null))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_CONCEPT_DETAIL)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "conceptDetail")
+            (emit FWD_KNOWLEDGE_CONCEPT_DETAIL { graphId: (object/get (object/get @ask req) graphId), routeKey: (object/get (object/get @ask req) routeKey) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+    }
+
+    state busy for 1500s {
+      INIT -> busy
+      KNOWLEDGE_SAVE_LESSON -> busy when (or (= ?graphId null) (= ?lessonId null) (= ?content null))
+        (emit KNOWLEDGE_FAILED { action: "saveLesson", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?lessonId null) "lessonId: Required" ""), (if (= ?content null) "content: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_SAVE_LESSON -> busy when (not (or (= ?graphId null) (= ?lessonId null) (= ?content null)))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_SAVE_LESSON", key: ?key, req: { graphId: ?graphId, lessonId: ?lessonId, content: ?content } }))
+      KNOWLEDGE_ADD_NOTE -> busy when (or (= ?graphId null) (= ?lessonId null) (= ?text null))
+        (emit KNOWLEDGE_FAILED { action: "addNote", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?lessonId null) "lessonId: Required" ""), (if (= ?text null) "text: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_ADD_NOTE -> busy when (not (or (= ?graphId null) (= ?lessonId null) (= ?text null)))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_ADD_NOTE", key: ?key, req: { graphId: ?graphId, lessonId: ?lessonId, text: ?text, selectedText: ?selectedText } }))
+      KNOWLEDGE_DELETE_NOTE -> busy when (or (= ?graphId null) (= ?lessonId null) (= ?noteId null))
+        (emit KNOWLEDGE_FAILED { action: "deleteNote", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?lessonId null) "lessonId: Required" ""), (if (= ?noteId null) "noteId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_DELETE_NOTE -> busy when (not (or (= ?graphId null) (= ?lessonId null) (= ?noteId null)))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_DELETE_NOTE", key: ?key, req: { graphId: ?graphId, lessonId: ?lessonId, noteId: ?noteId } }))
+      KNOWLEDGE_DELETE_QUESTION -> busy when (or (= ?graphId null) (= ?lessonId null) (= ?questionId null))
+        (emit KNOWLEDGE_FAILED { action: "deleteQuestion", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?lessonId null) "lessonId: Required" ""), (if (= ?questionId null) "questionId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_DELETE_QUESTION -> busy when (not (or (= ?graphId null) (= ?lessonId null) (= ?questionId null)))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_DELETE_QUESTION", key: ?key, req: { graphId: ?graphId, lessonId: ?lessonId, questionId: ?questionId } }))
+      KNOWLEDGE_CONCEPT_DETAIL -> busy when (or (= ?graphId null) (= ?routeKey null))
+        (emit KNOWLEDGE_FAILED { action: "conceptDetail", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?routeKey null) "routeKey: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_CONCEPT_DETAIL -> busy when (not (or (= ?graphId null) (= ?routeKey null)))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_CONCEPT_DETAIL", key: ?key, req: { graphId: ?graphId, routeKey: ?routeKey } }))
+      Done_KNOWLEDGE_SAVE_LESSON_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_SAVE_LESSON_RESULT { saved: ?saved, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_SAVE_LESSON_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      ;; no key means no ask in flight, so there is no caller to answer and the queue moves on
+      Done_KNOWLEDGE_SAVE_LESSON_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Done_KNOWLEDGE_ADD_NOTE_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_ADD_NOTE_RESULT { note: ?note, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_ADD_NOTE_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_ADD_NOTE_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Done_KNOWLEDGE_DELETE_NOTE_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_DELETE_NOTE_RESULT { deleted: ?deleted, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_DELETE_NOTE_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_DELETE_NOTE_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Done_KNOWLEDGE_DELETE_QUESTION_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_DELETE_QUESTION_RESULT { deleted: ?deleted, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_DELETE_QUESTION_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_DELETE_QUESTION_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Done_KNOWLEDGE_CONCEPT_DETAIL_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_CONCEPT_DETAIL_RESULT { concept: ?concept, pathTitle: ?pathTitle, lessonId: ?lessonId, lesson: ?lesson, prerequisites: ?prerequisites, parents: ?parents, previous: ?previous, next: ?next, notes: ?notes, questions: ?questions, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_CONCEPT_DETAIL_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_CONCEPT_DETAIL_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Fail_Front -> busy when (!= ?action @entity.event)
+      Fail_Front -> idle when (and (and (= ?action @entity.event) (not @entity.cancelled)) (!= @entity.key null))
+        (emit KNOWLEDGE_FAILED { action: ?action, error: ?error, code: ?code, key: @entity.key })
+        (emit FrontNext)
+      Fail_Front -> idle when (and (and (= ?action @entity.event) @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Fail_Front -> idle when (= @entity.key null)
+        (emit FrontNext)
+      KNOWLEDGE_CANCEL -> busy when (= ?key @entity.key)
+        (set @entity.cancelled true)
+      KNOWLEDGE_CANCEL -> busy when (and (!= ?key @entity.key) (array/some @entity.backlog (fn a (= (object/get @a key "") ?key))))
+        (set @entity.backlog (array/filter @entity.backlog (fn a (!= (object/get @a key "") ?key))))
+        (emit KNOWLEDGE_CANCELLED { key: ?key })
+      KNOWLEDGE_CANCEL -> busy when (and (!= ?key @entity.key) (not (array/some @entity.backlog (fn a (= (object/get @a key "") ?key)))))
+      TIMEOUT -> idle when (!= @entity.key null)
+        (emit KNOWLEDGE_FAILED { action: @entity.event, code: "SERVICE_ERROR", error: "The request was not answered in time", key: @entity.key })
+        (emit FrontNext)
+      TIMEOUT -> idle when (= @entity.key null)
+        (emit FrontNext)
+    }
+
+    emits {
+      KNOWLEDGE_SAVE_LESSON_RESULT -> external { saved : boolean!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_ADD_NOTE_RESULT -> external { note : NoteView!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_DELETE_NOTE_RESULT -> external { deleted : boolean!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_DELETE_QUESTION_RESULT -> external { deleted : boolean!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_CONCEPT_DETAIL_RESULT -> external { concept : KnowledgeConceptView!, pathTitle : string!, lessonId : string!, lesson : string!, prerequisites : [KnowledgeLessonConceptRef]!, parents : [KnowledgeLessonConceptRef]!, previous : [KnowledgeLessonConceptRef]!, next : [KnowledgeLessonConceptRef]!, notes : [NoteView]!, questions : [QuestionView]!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_FAILED -> external { action : string!, error : string!, code : string!, key : CallKey }
+        @description "The request failed: the action, a code (VALIDATION_ERROR, AUTH_ERROR, SERVICE_ERROR), the reason and the key the request came with."
+        @tier "primary"
+      FWD_KNOWLEDGE_SAVE_LESSON -> external { graphId : string!, lessonId : string!, content : string! }
+      FWD_KNOWLEDGE_ADD_NOTE -> external { graphId : string!, lessonId : string!, text : string!, selectedText : string? }
+      FWD_KNOWLEDGE_DELETE_NOTE -> external { graphId : string!, lessonId : string!, noteId : string! }
+      FWD_KNOWLEDGE_DELETE_QUESTION -> external { graphId : string!, lessonId : string!, questionId : string! }
+      FWD_KNOWLEDGE_CONCEPT_DETAIL -> external { graphId : string!, routeKey : string! }
+      KNOWLEDGE_CANCELLED -> external { key : CallKey! }
+        @description "A request was cancelled before its answer was sent: the key it came with. The model step already running is not stopped; its answer is dropped."
+        @tier "secondary"
+      FrontNext
+    }
+
+    listens {
+      *.KNOWLEDGE_CANCEL -> KNOWLEDGE_CANCEL
+      KNOWLEDGE_CANCEL -> input { key : CallKey! }
+        @description "Cancel the request that came with this key: if it waits it is removed, if it runs its answer is dropped."
+        @tier "secondary"
+      *.KNOWLEDGE_SAVE_LESSON -> KNOWLEDGE_SAVE_LESSON
+      KNOWLEDGE_SAVE_LESSON -> input { graphId : string!, lessonId : string!, content : string!, key : CallKey! }
+        @description "Replace a lesson's text with what the learner edited."
+        @synonyms "save lesson, edit lesson"
+        @tier "domain"
+      *.KNOWLEDGE_ADD_NOTE -> KNOWLEDGE_ADD_NOTE
+      KNOWLEDGE_ADD_NOTE -> input { graphId : string!, lessonId : string!, text : string!, selectedText : string?, key : CallKey! }
+        @description "Keep a note on a lesson, optionally about the text the learner selected."
+        @synonyms "add note, take note"
+        @tier "domain"
+      *.KNOWLEDGE_DELETE_NOTE -> KNOWLEDGE_DELETE_NOTE
+      KNOWLEDGE_DELETE_NOTE -> input { graphId : string!, lessonId : string!, noteId : string!, key : CallKey! }
+        @description "Delete a note from a lesson."
+        @synonyms "remove note"
+        @tier "domain"
+      *.KNOWLEDGE_DELETE_QUESTION -> KNOWLEDGE_DELETE_QUESTION
+      KNOWLEDGE_DELETE_QUESTION -> input { graphId : string!, lessonId : string!, questionId : string!, key : CallKey! }
+        @description "Delete a kept question and its answer from a lesson."
+        @synonyms "remove question"
+        @tier "domain"
+      *.KNOWLEDGE_CONCEPT_DETAIL -> KNOWLEDGE_CONCEPT_DETAIL
+      KNOWLEDGE_CONCEPT_DETAIL -> input { graphId : string!, routeKey : string!, key : CallKey! }
+        @description "Read one concept of a path by its route key (the base64url of the concept id that every concept view carries)."
+        @synonyms "concept detail, open concept, lesson"
+        @tier "domain"
+      *.KNOWLEDGE_SAVE_LESSON_ANSWERED -> Done_KNOWLEDGE_SAVE_LESSON_RESULT
+      Done_KNOWLEDGE_SAVE_LESSON_RESULT { saved : boolean! }
+      *.KNOWLEDGE_ADD_NOTE_ANSWERED -> Done_KNOWLEDGE_ADD_NOTE_RESULT
+      Done_KNOWLEDGE_ADD_NOTE_RESULT { note : NoteView! }
+      *.KNOWLEDGE_DELETE_NOTE_ANSWERED -> Done_KNOWLEDGE_DELETE_NOTE_RESULT
+      Done_KNOWLEDGE_DELETE_NOTE_RESULT { deleted : boolean! }
+      *.KNOWLEDGE_DELETE_QUESTION_ANSWERED -> Done_KNOWLEDGE_DELETE_QUESTION_RESULT
+      Done_KNOWLEDGE_DELETE_QUESTION_RESULT { deleted : boolean! }
+      *.KNOWLEDGE_CONCEPT_DETAIL_ANSWERED -> Done_KNOWLEDGE_CONCEPT_DETAIL_RESULT
+      Done_KNOWLEDGE_CONCEPT_DETAIL_RESULT { concept : KnowledgeConceptView!, pathTitle : string!, lessonId : string!, lesson : string!, prerequisites : [KnowledgeLessonConceptRef]!, parents : [KnowledgeLessonConceptRef]!, previous : [KnowledgeLessonConceptRef]!, next : [KnowledgeLessonConceptRef]!, notes : [NoteView]!, questions : [QuestionView]! }
+      *.KNOWLEDGE_ASK_FAILED -> Fail_Front
+      Fail_Front { action : string!, error : string!, code : string! }
+    }
+  }
+}

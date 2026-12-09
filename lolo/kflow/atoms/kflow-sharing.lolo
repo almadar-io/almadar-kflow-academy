@@ -1,0 +1,1414 @@
+app kflow-sharing [
+  version: "1.0.0",
+  description: "kflow-sharing — how a KFlow-family mentor shares a course and follows students' progress without anyone opening another person's knowledge graph. A mentor PUBLISH_COURSE { graphId, courseId } packs one of their courses (knowledge.coursePackage) into a SharedCourse; INVITE { sharedCourseId, email } adds a student by email. The invited student sees the invite (an Enrollment readable by its email), ACCEPT { enrollmentId } copies the course into their own paths (knowledge.importItems) and starts an EnrollmentProgress; SYNC_PROGRESS { graphId } re-reads that path's mastery and writes it to the EnrollmentProgress, which only the student writes and only the student and their mentor read. Access is enforced by each entity's policy on the server.",
+  locales: [en, ar, sl]
+]
+
+type EnrollmentLesson = { ref : string!, lessonId : string!, conceptId : string }
+type ImportPlacement = { ref : string!, nodeId : string!, lessonId : string! }
+type RefreshEnrollment = { id : string!, courseId : string!, graphId : string, lessons : [EnrollmentLesson], syncedAt : instant? }
+type LessonPush = { graphId : string!, lessonId : string!, content : string! }
+type RefreshStale = { id : string!, graphId : string!, lessons : [EnrollmentLesson], publishedAt : instant?, package : string! }
+type ImportItem = { ref : string, targetEntity : string, title : string, parentRef : string, content : string, front : string?, back : string?, sourceRef : string? }
+type EnrollmentRow = { id : string!, courseTitle : string!, status : string!, graphId : string! }
+type PublishedCourseRow = { id : string!, title : string!, sourceGraphId : string! }
+type OpenCourseRow = { id : string!, title : string!, mentorName : string!, description : string! }
+type ConceptMastery = { name : string!, mastery : number! }
+type ConceptMasteryList = [ConceptMastery]
+type PackageConcept = { name : string!, description : string, lesson : string, layer : number, sourceRef : string? }
+type PackageModule = { title : string!, concepts : [PackageConcept]! }
+type CoursePackage = { title : string!, description : string, modules : [PackageModule]! }
+type SharingPathConcept = { id : string!, name : string!, masteryLevel : number! }
+type SharingPathLayer = { layerNumber : number!, concepts : [SharingPathConcept]! }
+type ReadConcept = { name : string!, description : string!, lesson : string!, routeKey : string!, number : number!, module : string! }
+type ReadModule = { title : string!, concepts : [ReadConcept]! }
+type ReadConceptRow = { id : string!, name : string! }
+type LessonBloomLevel = "remember" | "understand" | "apply" | "analyze" | "evaluate" | "create"
+type LessonVisualKind = "algorithms" | "math" | "physics" | "biology" | "chemistry" | "probability"
+type LessonMarkdown = { type : "markdown"!, content : string! }
+type LessonCode = { type : "code"!, language : string!, content : string!, runnable : boolean }
+type LessonQuiz = { type : "quiz"!, question : string!, answer : string! }
+type LessonActivate = { type : "activate"!, question : string! }
+type LessonConnect = { type : "connect"!, content : string! }
+type LessonReflect = { type : "reflect"!, prompt : string! }
+type LessonBloom = { type : "bloom"!, level : LessonBloomLevel!, question : string!, answer : string! }
+type LessonVisualization = { type : "visualization"!, visualizationType : LessonVisualKind!, description : string! }
+type LessonSegment = LessonMarkdown | LessonCode | LessonQuiz | LessonActivate | LessonConnect | LessonReflect | LessonBloom | LessonVisualization
+
+orbital KflowSharing {
+  uses Segments from "std/behaviors/std-lesson-segments"
+
+  config {
+    pathPrefix : string = ""
+      @label "Language path prefix"
+      @description "Empty for English, /ar or /sl; prefixed to the KFlow path links."
+    kflowOrigin : string = ""
+      @label "KFlow address"
+      @description "Where joined courses open: empty opens the lesson on the same site (KFlow, Nata and Rawi each host the lesson page); set it only to send learners to another site."
+  }
+
+  expects entity Learner [identity] {
+    id : string!
+    name : string
+    email : email
+    role : "learner" | "admin"
+  }
+
+  entity SharedCourse [persistent: shared_courses] {
+    @read   (or (= (object/get @entity mentorId) @user.id) (array/includes (object/get @entity studentEmails) @user.email) (= (object/get @entity open) true))
+    @create (= (object/get @entity mentorId) @user.id)
+    @update (= (object/get @entity mentorId) @user.id)
+    @delete (= (object/get @entity mentorId) @user.id)
+    id : string!
+    mentorId : Learner! @description "The mentor who published the course."
+    mentorName : string @description "The mentor's display name, shown to students."
+    title : string! @description "The course title." @synonyms "name"
+    description : string @description "What the course covers."
+    package : string! @description "The course's modules, concepts and lessons as published (a knowledge coursePackage, as JSON)."
+    studentEmails : [string] @description "The emails invited to the course; only they can read it." = []
+    sourceGraphId : string @description "The mentor's path the course was published from." = ""
+    sourceCourseId : string @description "The mentor's course this is the published copy of; publishing again updates this copy." = ""
+    publishedAt : instant @description "When the course was published."
+    open : boolean @description "Anyone may read the course, signed in or not, and any signed-in person may join it; set when it is first published from an app that publishes open courses." = false
+  }
+
+  entity Enrollment [persistent: enrollments] {
+    @read   (or (= (object/get @entity mentorId) @user.id) (= (object/get @entity studentEmail) @user.email))
+    @create server "created by SharingEnroll after the server checks the inviter is the course's mentor or the course is open"
+    @update (or (= (object/get @entity mentorId) @user.id) (= (object/get @entity studentEmail) @user.email))
+    @delete (= (object/get @entity mentorId) @user.id)
+    id : string!
+    courseId : SharedCourse! @description "The shared course."
+    courseTitle : string @description "The course title, shown on the invite."
+    mentorId : Learner! @description "The mentor who invited the student."
+    studentEmail : string! @description "The invited email."
+    studentId : string @description "The student, once they accept." = ""
+    graphId : string @description "The student's own copy of the course, once they accept." = ""
+    status : "invited" | "active" | "left" @description "Where the enrollment stands." = invited
+    lessons : [EnrollmentLesson] @description "Each course concept's lesson in the student's copy, by the concept's import ref (c-<name>), so a republished lesson rewrites the same lesson and its notes and questions stay." = []
+    syncedAt : instant @description "When the student's copy last read the course; a publish after it is pushed into the copy."
+  }
+
+  entity EnrollmentProgress [persistent: enrollment_progress] {
+    @read   (or (= (object/get @entity studentId) @user.id) (= (object/get @entity mentorId) @user.id))
+    @create (= (object/get @entity studentId) @user.id)
+    @update (= (object/get @entity studentId) @user.id)
+    @delete none "progress stays on the mentor's record after a student leaves; leaving is Enrollment.status"
+    id : string!
+    enrollmentId : Enrollment! @description "The enrollment this progress belongs to."
+    studentId : Learner! @description "The student; only they write it."
+    studentName : string @description "The student's display name, shown to the mentor."
+    mentorId : Learner! @description "The mentor, who may read it."
+    learned : number @description "Concepts of the course the student has learned." = 0
+    total : number @description "Concepts in the course." = 0
+    concepts : [ConceptMastery] @description "Each concept of the course with the student's mastery (0–3)." = []
+    updatedAt : instant @description "When the student last made progress."
+  }
+
+  entity SharingFlow [runtime] {
+    id : string!
+    graphId : string = ""
+    courseId : string = ""
+    sharedCourseId : string = ""
+    enrollmentId : string = ""
+    email : email
+    courseTitle : string = ""
+    mentorId : string = ""
+    packageJson : string = ""
+    publishOpen : boolean = false
+    slug : string = ""
+    replyKey : string @description "The key the publish was asked with, carried on its answer." = ""
+    readAt : instant
+  }
+
+  entity SharingReadView [runtime] {
+    id : string!
+    courseId : string = ""
+    routeKey : string = ""
+    phase : "loading" | "outline" | "lesson" | "missing" | "failed" = loading
+    title : string = ""
+    description : string = ""
+    mentorName : string = ""
+    modules : [ReadModule] = []
+    concepts : [ReadConcept] @description "Every concept of the course in reading order, numbered from 1." = []
+    concept : ReadConcept = { name: "", description: "", lesson: "", routeKey: "", number: 0, module: "" }
+    prev : ReadConcept @description "The lesson before the one open; number 0 when it is the first." = { name: "", description: "", lesson: "", routeKey: "", number: 0, module: "" }
+    next : ReadConcept @description "The lesson after the one open; number 0 when it is the last." = { name: "", description: "", lesson: "", routeKey: "", number: 0, module: "" }
+    segments : [LessonSegment] = []
+    error : string = ""
+  }
+
+  entity SharingJoinRun [runtime] {
+    id : string!
+    courseId : string = ""
+    routeKey : string = ""
+    enrollmentId : string = ""
+    phase : "joining" | "failed" = joining
+    error : string = ""
+  }
+
+  entity SharingRefreshRun [runtime] {
+    id : string!
+    enrollments : [RefreshEnrollment] = []
+    stale : [RefreshStale] = []
+    pushes : [LessonPush] = []
+    marks : [string] = []
+    checkedAt : instant
+    pushed : number = 0
+  }
+
+  entity SharingConnectRun [runtime] {
+    id : string!
+    enrollmentId : string = ""
+    courseId : string = ""
+    courseTitle : string = ""
+    mentorId : string = ""
+    studentId : string = ""
+    mentorName : string = ""
+  }
+
+  entity SharingCoursesView [runtime] {
+    id : string!
+    invites : [EnrollmentRow] = []
+    joined : [EnrollmentRow] = []
+    published : [PublishedCourseRow] @description "The courses the viewer published as their mentor, when showPublished is on." = []
+    openCourses : [OpenCourseRow] @description "The open courses, when showOpen is on." = []
+    enrolledCourseIds : [string] @description "The shared courses the viewer has an enrollment in on this page, so an open course already joined is not offered again." = []
+    error : string = ""
+    page : number @intrinsic @description "The page the list shows." = 1
+    total : number @intrinsic @description "How many enrollments the viewer has, for the page count." = 0
+  }
+
+  trait SharingCourses -> SharingCoursesView [optimistic] {
+    initial: loading
+
+    state loading {
+      INIT -> loading
+        (render-ui main @config.loadingView)
+        (set @entity.page 1)
+        (fetch Enrollment { filter: (= (object/get @entity studentEmail) @user.email), orderBy: "courseTitle", limit: @config.pageSize, offset: 0, emit: { success: COURSES_LOADED, failure: COURSES_FAILED } })
+        (fetch SharedCourse { filter: (and @config.showPublished (= (object/get @entity mentorId) @user.id)), orderBy: "title", limit: @config.pageSize, emit: { success: PUBLISHED_LOADED, failure: COURSES_FAILED } })
+        (fetch SharedCourse { filter: (and @config.showOpen (= (object/get @entity open) true)), orderBy: "title", limit: @config.pageSize, emit: { success: OPEN_LOADED, failure: COURSES_FAILED } })
+      COURSES_LOADED -> ready
+        (set @entity.total ?totalCount)
+        (set @entity.invites (array/filter (array/map ?data (fn e { id: (object/get @e id), courseTitle: (object/get @e courseTitle ""), status: (object/get @e status), graphId: (object/get @e graphId "") })) (fn r (= (object/get @r status) "invited"))))
+        (set @entity.joined (array/filter (array/map ?data (fn e { id: (object/get @e id), courseTitle: (object/get @e courseTitle ""), status: (object/get @e status), graphId: (object/get @e graphId "") })) (fn r (= (object/get @r status) "active"))))
+        (set @entity.enrolledCourseIds (array/map ?data (fn e (object/get @e courseId))))
+        (render-ui main { type: stack, direction: vertical, gap: md, children: [@config.readyView, { type: pagination, currentPage: @entity.page, totalPages: (math/max 1 (math/ceil (/ @entity.total @config.pageSize))), pageChangeEvent: REFETCH_PAGE, showPageSize: false }] })
+      COURSES_FAILED -> failed
+        (set @entity.error ?error)
+        (render-ui main @config.failedView)
+      PUBLISHED_LOADED -> loading
+        (set @entity.published (array/map ?data (fn c { id: (object/get @c id), title: (object/get @c title ""), sourceGraphId: (object/get @c sourceGraphId "") })))
+      OPEN_LOADED -> loading
+        (set @entity.openCourses (array/map ?data (fn c { id: (object/get @c id), title: (object/get @c title ""), mentorName: (object/get @c mentorName ""), description: (object/get @c description "") })))
+    }
+
+    state ready {
+      INIT -> loading
+        (render-ui main @config.loadingView)
+        (set @entity.page 1)
+        (fetch Enrollment { filter: (= (object/get @entity studentEmail) @user.email), orderBy: "courseTitle", limit: @config.pageSize, offset: 0, emit: { success: COURSES_LOADED, failure: COURSES_FAILED } })
+        (fetch SharedCourse { filter: (and @config.showPublished (= (object/get @entity mentorId) @user.id)), orderBy: "title", limit: @config.pageSize, emit: { success: PUBLISHED_LOADED, failure: COURSES_FAILED } })
+        (fetch SharedCourse { filter: (and @config.showOpen (= (object/get @entity open) true)), orderBy: "title", limit: @config.pageSize, emit: { success: OPEN_LOADED, failure: COURSES_FAILED } })
+      JOIN -> ready
+        (emit COURSE_ACCEPT_REQUESTED { enrollmentId: ?enrollmentId })
+      START_COURSE -> ready when @config.showOpen
+        (emit ENROLL_OPEN { sharedCourseId: ?sharedCourseId })
+      OPEN_ENROLLED -> ready
+        (emit COURSE_ACCEPT_REQUESTED { enrollmentId: ?enrollmentId })
+      OPEN_REFUSED -> ready
+        (notify error (i18n/t "sharing.joinFailed" { error: ?reason }))
+      OPEN_LOADED -> ready
+        (set @entity.openCourses (array/map ?data (fn c { id: (object/get @c id), title: (object/get @c title ""), mentorName: (object/get @c mentorName ""), description: (object/get @c description "") })))
+        (render-ui main { type: stack, direction: vertical, gap: md, children: [@config.readyView, { type: pagination, currentPage: @entity.page, totalPages: (math/max 1 (math/ceil (/ @entity.total @config.pageSize))), pageChangeEvent: REFETCH_PAGE, showPageSize: false }] })
+      ASK_MENTOR -> ready when @config.askMentor
+        (emit COURSE_CONNECT_REQUESTED { enrollmentId: ?enrollmentId })
+      REFETCH_PAGE -> loading
+        (set @entity.page ?page)
+        (fetch Enrollment { filter: (= (object/get @entity studentEmail) @user.email), orderBy: "courseTitle", limit: @config.pageSize, offset: (* (- ?page 1) @config.pageSize), emit: { success: COURSES_LOADED, failure: COURSES_FAILED } })
+      JOINED -> loading
+        (render-ui main @config.loadingView)
+        (set @entity.page 1)
+        (fetch Enrollment { filter: (= (object/get @entity studentEmail) @user.email), orderBy: "courseTitle", limit: @config.pageSize, offset: 0, emit: { success: COURSES_LOADED, failure: COURSES_FAILED } })
+      PUBLISHED_LOADED -> ready
+        (set @entity.published (array/map ?data (fn c { id: (object/get @c id), title: (object/get @c title ""), sourceGraphId: (object/get @c sourceGraphId "") })))
+        (render-ui main { type: stack, direction: vertical, gap: md, children: [@config.readyView, { type: pagination, currentPage: @entity.page, totalPages: (math/max 1 (math/ceil (/ @entity.total @config.pageSize))), pageChangeEvent: REFETCH_PAGE, showPageSize: false }] })
+      COURSES_FAILED -> failed
+        (set @entity.error ?error)
+        (render-ui main @config.failedView)
+    }
+
+    state failed {
+      INIT -> loading
+        (render-ui main @config.loadingView)
+        (set @entity.page 1)
+        (fetch Enrollment { filter: (= (object/get @entity studentEmail) @user.email), orderBy: "courseTitle", limit: @config.pageSize, offset: 0, emit: { success: COURSES_LOADED, failure: COURSES_FAILED } })
+        (fetch SharedCourse { filter: (and @config.showPublished (= (object/get @entity mentorId) @user.id)), orderBy: "title", limit: @config.pageSize, emit: { success: PUBLISHED_LOADED, failure: COURSES_FAILED } })
+        (fetch SharedCourse { filter: (and @config.showOpen (= (object/get @entity open) true)), orderBy: "title", limit: @config.pageSize, emit: { success: OPEN_LOADED, failure: COURSES_FAILED } })
+      RETRY -> loading
+        (render-ui main @config.loadingView)
+        (set @entity.page 1)
+        (fetch Enrollment { filter: (= (object/get @entity studentEmail) @user.email), orderBy: "courseTitle", limit: @config.pageSize, offset: 0, emit: { success: COURSES_LOADED, failure: COURSES_FAILED } })
+        (fetch SharedCourse { filter: (and @config.showPublished (= (object/get @entity mentorId) @user.id)), orderBy: "title", limit: @config.pageSize, emit: { success: PUBLISHED_LOADED, failure: COURSES_FAILED } })
+        (fetch SharedCourse { filter: (and @config.showOpen (= (object/get @entity open) true)), orderBy: "title", limit: @config.pageSize, emit: { success: OPEN_LOADED, failure: COURSES_FAILED } })
+    }
+
+    emits {
+      COURSE_ACCEPT_REQUESTED {
+        enrollmentId : string!
+      }
+        @tier "internal"
+      COURSE_CONNECT_REQUESTED {
+        enrollmentId : string!
+      }
+        @tier "internal"
+      ENROLL_OPEN {
+        sharedCourseId : string!
+      }
+        @description "Asks the server to enrol the viewer in an open course."
+        @tier "internal"
+      OPEN_LOADED {
+        data : [SharedCourse]!
+        totalCount : number!
+      }
+        @tier "internal"
+      COURSES_LOADED {
+        data : [Enrollment]!
+        totalCount : number!
+      }
+        @tier "internal"
+      COURSES_FAILED {
+        error : string!
+      }
+        @tier "internal"
+      PUBLISHED_LOADED {
+        data : [SharedCourse]!
+        totalCount : number!
+      }
+        @tier "internal"
+    }
+
+    listens {
+      REFETCH_PAGE {
+        page : number!
+      }
+        @description "Load another page of the learner's courses."
+        @tier "domain"
+      JOIN {
+        enrollmentId : string!
+      }
+        @description "The student accepted an invite."
+        @tier "internal"
+      ASK_MENTOR {
+        enrollmentId : string!
+      }
+        @description "The student asked to talk with the mentor of a joined course."
+        @tier "internal"
+      START_COURSE {
+        sharedCourseId : string!
+      }
+        @description "The viewer started an open course."
+        @tier "internal"
+      SharingEnroll.ENROLL_ANSWERED -> OPEN_ENROLLED when (and (= ?ask "open") (= ?ok true)) with { enrollmentId: ?enrollmentId }
+      SharingEnroll.ENROLL_ANSWERED -> OPEN_REFUSED when (and (= ?ask "open") (= ?ok false)) with { reason: ?reason }
+      OPEN_ENROLLED {
+        enrollmentId : string!
+      }
+        @tier "internal"
+      OPEN_REFUSED {
+        reason : string!
+      }
+        @tier "internal"
+      SharingAccept.COURSE_JOINED -> JOINED
+      JOINED {
+        graphId : string!
+      }
+        @tier "internal"
+      RETRY {
+      }
+        @tier "internal"
+    }
+
+    config {
+      pageSize : number = 20
+        @label "Page size"
+        @description "Enrollments shown per page."
+        @tier "presentation"
+      showPublished : boolean = false
+        @label "Courses you published"
+        @description "Also list the courses the viewer published as a mentor, each opening the path it was published from, so a mentor sees their own course on the student's site. Off lists only the viewer's invites and joined courses."
+        @tier "presentation"
+      showOpen : boolean = false
+        @label "Open courses"
+        @description "Also list every open course the viewer has not joined, each with Start course, which enrols them on the server and joins it. Off lists only invites, joined and published courses."
+        @tier "presentation"
+      askMentor : boolean = false
+        @label "Ask your mentor"
+        @description "Show Ask your mentor on each joined course; on only where the page also carries SharingConnect and SharingConnectOpen and the app has the /connections/:id discussion page."
+        @tier "presentation"
+      origin : string = @config.kflowOrigin
+        @label "KFlow address"
+        @tier "internal"
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @tier "internal"
+      loadingView : render-ui = {
+        type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+          { type: typography, variant: h1, content: (i18n/t "courses.title") },
+          { type: skeleton, variant: card },
+          { type: skeleton, variant: card }
+        ] }]
+      }
+        @label "Loading view"
+        @tier "internal"
+      failedView : render-ui = {
+        type: container, size: md, padding: lg, children: [{ type: error-state, title: (i18n/t "courses.failed"), message: @entity.error, retryEvent: RETRY }]
+      }
+        @label "Failed view"
+        @tier "internal"
+      readyView : render-ui = {
+        type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: xl, enter: rise, children: [
+          { type: stack, direction: vertical, gap: xs, children: [
+            { type: typography, variant: h1, content: (i18n/t "courses.title") },
+            { type: typography, variant: body, color: muted, content: (i18n/t "courses.lede") }
+          ] },
+          (if (> (array/len @entity.invites) 0)
+            { type: stack, direction: vertical, gap: md, children: [
+              { type: typography, variant: h3, content: (i18n/t "courses.invites") },
+              { type: stack, direction: vertical, gap: sm, children: (array/map @entity.invites (fn i { type: card, children: [{ type: stack, direction: horizontal, gap: md, align: center, justify: between, wrap: true, children: [
+                { type: stack, direction: vertical, gap: xs, children: [
+                  { type: typography, variant: h4, content: (object/get @i courseTitle) },
+                  { type: typography, variant: caption, color: muted, content: (i18n/t "courses.invitedCaption") }
+                ] },
+                { type: button, variant: primary, icon: "check", label: (i18n/t "courses.accept"), action: JOIN, actionPayload: { enrollmentId: (object/get @i id) } }
+              ] }] })) }
+            ] }
+            null),
+          (if (> (array/len @entity.joined) 0)
+            { type: stack, direction: vertical, gap: md, children: [
+              { type: typography, variant: h3, content: (i18n/t "courses.joined") },
+              { type: stack, direction: vertical, gap: sm, children: (array/map @entity.joined (fn j { type: card, children: [{ type: stack, direction: horizontal, gap: md, align: center, justify: between, wrap: true, children: [
+                { type: typography, variant: h4, content: (object/get @j courseTitle) },
+                { type: stack, direction: horizontal, gap: sm, wrap: true, children: [
+                  (if @config.askMentor { type: button, variant: ghost, icon: "message-circle", label: (i18n/t "courses.askMentor"), action: ASK_MENTOR, actionPayload: { enrollmentId: (object/get @j id) } } null),
+                  { type: button, variant: secondary, rightIcon: "arrow-right", label: (i18n/t "courses.open"), href: (str/concat @config.origin @config.prefix "/paths/" (object/get @j graphId)) }
+                ] }
+              ] }] })) }
+            ] }
+            null),
+          (if (> (array/len @entity.published) 0)
+            { type: stack, direction: vertical, gap: md, children: [
+              { type: typography, variant: h3, content: (i18n/t "courses.published") },
+              { type: stack, direction: vertical, gap: sm, children: (array/map @entity.published (fn c { type: card, children: [{ type: stack, direction: horizontal, gap: md, align: center, justify: between, wrap: true, children: [
+                { type: stack, direction: vertical, gap: xs, children: [
+                  { type: typography, variant: h4, content: (object/get @c title) },
+                  { type: typography, variant: caption, color: muted, content: (i18n/t "courses.publishedCaption") }
+                ] },
+                { type: button, variant: secondary, rightIcon: "arrow-right", label: (i18n/t "courses.open"), href: (str/concat @config.origin @config.prefix "/paths/" (object/get @c sourceGraphId)) }
+              ] }] })) }
+            ] }
+            null),
+          (if (> (array/len (array/filter @entity.openCourses (fn o (not (array/includes @entity.enrolledCourseIds (object/get @o id)))))) 0)
+            { type: stack, direction: vertical, gap: md, children: [
+              { type: typography, variant: h3, content: (i18n/t "courses.openTitle") },
+              { type: stack, direction: vertical, gap: sm, children: (array/map (array/filter @entity.openCourses (fn o (not (array/includes @entity.enrolledCourseIds (object/get @o id))))) (fn o { type: card, children: [{ type: stack, direction: horizontal, gap: md, align: center, justify: between, wrap: true, children: [
+                { type: stack, direction: vertical, gap: xs, children: [
+                  { type: typography, variant: h4, content: (object/get @o title) },
+                  (if (!= (object/get @o description) "") { type: typography, variant: body, color: muted, content: (object/get @o description) } null),
+                  { type: typography, variant: caption, color: muted, content: (i18n/t "courses.openCaption" { mentor: (object/get @o mentorName) }) }
+                ] },
+                { type: button, variant: primary, icon: "play", label: (i18n/t "courses.start"), action: START_COURSE, actionPayload: { sharedCourseId: (object/get @o id) } }
+              ] }] })) }
+            ] }
+            null),
+          (if (= (+ (+ (+ (array/len @entity.invites) (array/len @entity.joined)) (array/len @entity.published)) (array/len (array/filter @entity.openCourses (fn o (not (array/includes @entity.enrolledCourseIds (object/get @o id))))))) 0)
+            { type: empty-state, icon: "graduation-cap", title: (i18n/t "courses.emptyTitle"), description: (i18n/t "courses.emptyBody") }
+            null)
+        ] }]
+      }
+        @label "Courses view"
+        @tier "internal"
+    }
+  }
+
+  trait SharingPublish -> SharingFlow [optimistic] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      PUBLISH_COURSE -> publishing
+        (set @entity.graphId ?graphId)
+        (set @entity.courseId ?courseId)
+        (set @entity.publishOpen (default ?open false))
+        (set @entity.slug (default ?slug ""))
+        (set @entity.replyKey (default ?key ""))
+        (emit KNOWLEDGE_COURSE_PACKAGE { graphId: ?graphId, courseId: ?courseId, key: (as (str/concat @config.callScope "|" @config.callName "|PACKAGED") CallKey) })
+    }
+
+    state publishing {
+      INIT -> idle
+      PACKAGED -> publishing
+        (set @entity.packageJson (json/stringify ?package))
+        (fetch SharedCourse { filter: (and (= (object/get @entity mentorId) @user.id) (= (object/get @entity sourceCourseId) @entity.courseId) (= (object/get @entity sourceGraphId) @entity.graphId)), limit: 1, emit: { success: PUBLISHED_COPY_LOADED, failure: SHARE_FAILED } })
+      PUBLISHED_COPY_LOADED -> publishing when (and (= (array/len ?data) 0) (!= @entity.slug ""))
+        (persist create SharedCourse { id: @entity.slug, mentorId: @user.id, mentorName: (default @user.name ""), title: (object/get (default (json/parse @entity.packageJson CoursePackage) { title: "", description: "", modules: [] }) title), description: (object/get (default (json/parse @entity.packageJson CoursePackage) { title: "", description: "", modules: [] }) description ""), package: @entity.packageJson, studentEmails: [], sourceGraphId: @entity.graphId, sourceCourseId: @entity.courseId, publishedAt: (time/now), open: @entity.publishOpen } {
+          emit: { success: SHARED, failure: SHARE_FAILED }
+        })
+      PUBLISHED_COPY_LOADED -> publishing when (and (= (array/len ?data) 0) (= @entity.slug ""))
+        (persist create SharedCourse { mentorId: @user.id, mentorName: (default @user.name ""), title: (object/get (default (json/parse @entity.packageJson CoursePackage) { title: "", description: "", modules: [] }) title), description: (object/get (default (json/parse @entity.packageJson CoursePackage) { title: "", description: "", modules: [] }) description ""), package: @entity.packageJson, studentEmails: [], sourceGraphId: @entity.graphId, sourceCourseId: @entity.courseId, publishedAt: (time/now), open: @entity.publishOpen } {
+          emit: { success: SHARED, failure: SHARE_FAILED }
+        })
+      PUBLISHED_COPY_LOADED -> publishing when (> (array/len ?data) 0)
+        (persist update SharedCourse { id: (object/get (array/first ?data) id), title: (object/get (default (json/parse @entity.packageJson CoursePackage) { title: "", description: "", modules: [] }) title), description: (object/get (default (json/parse @entity.packageJson CoursePackage) { title: "", description: "", modules: [] }) description ""), package: @entity.packageJson, publishedAt: (time/now) } {
+          emit: { success: SHARED, failure: SHARE_FAILED }
+        })
+      SHARED -> idle
+        (notify success (i18n/t "sharing.published"))
+        (emit COURSE_PUBLISHED { sharedCourseId: ?id, key: @entity.replyKey })
+      SHARE_FAILED -> idle
+        (notify error (i18n/t "sharing.publishFailed" { error: ?error }))
+        (emit PUBLISH_REJECTED { error: ?error, key: @entity.replyKey })
+    }
+
+    emits {
+      COURSE_PUBLISHED -> external {
+        sharedCourseId : string!
+        key : string!
+      }
+        @description "A course was published for invited students."
+        @tier "domain"
+      PUBLISH_REJECTED -> external {
+        error : string!
+        key : string!
+      }
+        @description "The course could not be published."
+        @tier "domain"
+      PUBLISHED_COPY_LOADED {
+        data : [SharedCourse]!
+      }
+        @tier "internal"
+      SHARED {
+        id : string!
+      }
+        @tier "internal"
+      SHARE_FAILED {
+        error : string!
+      }
+        @tier "internal"
+      KNOWLEDGE_COURSE_PACKAGE -> external { graphId : string!, courseId : string!, key : CallKey }
+    }
+
+    listens {
+      PUBLISH_COURSE -> input {
+        graphId : string!
+        courseId : string!
+        open : boolean?
+        slug : string?
+        key : string?
+      }
+        @description "Publish one of the mentor's courses for invited students; open, the first time it is published, lets anyone read it (on the reader pages, signed in or not) and any signed-in person join it; slug, the first time it is published, becomes the published course's id, so its reader address is fixed (/read/<slug>). Publishing again never changes whether a course is open or its id. key, when given, comes back on COURSE_PUBLISHED or PUBLISH_REJECTED, so a caller running several publishes tells its answers apart."
+        @synonyms "share, publish course"
+      *.KNOWLEDGE_COURSE_PACKAGE_RESULT -> PACKAGED when (= ?key (str/concat @config.callScope "|" @config.callName "|PACKAGED"))
+      *.KNOWLEDGE_FAILED -> SHARE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PACKAGED"))
+      PACKAGED {
+        package : CoursePackage!
+      }
+        @tier "internal"
+    }
+    config {
+      callName : string = "SharingPublish"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+  }
+
+  trait SharingInvite -> SharingFlow [optimistic] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      INVITE -> inviting
+        (set @entity.sharedCourseId ?sharedCourseId)
+        (set @entity.email ?email)
+        (fetch SharedCourse { id: ?sharedCourseId, emit: { success: INVITE_COURSE_LOADED, failure: INVITE_FAILED } })
+    }
+
+    state inviting {
+      INIT -> idle
+      INVITE_COURSE_LOADED -> inviting when (and (validate/required @entity.email) (array/includes (object/get ?data studentEmails []) @entity.email))
+        (notify info (i18n/t "sharing.alreadyInvited" { email: @entity.email }))
+        (emit INVITE_DONE {})
+      INVITE_COURSE_LOADED -> inviting when (not (and (validate/required @entity.email) (array/includes (object/get ?data studentEmails []) @entity.email)))
+        (set @entity.courseTitle (object/get ?data title))
+        (persist update SharedCourse { id: @entity.sharedCourseId, studentEmails: (array/append (object/get ?data studentEmails []) @entity.email) } {
+          emit: { success: INVITE_COURSE_SAVED, failure: INVITE_FAILED }
+        })
+      INVITE_COURSE_SAVED -> inviting when (validate/required @entity.email)
+        (emit ENROLL_INVITE { sharedCourseId: @entity.sharedCourseId, email: @entity.email })
+      INVITE_COURSE_SAVED -> idle when (not (validate/required @entity.email))
+        (notify error (i18n/t "sharing.inviteFailed" { error: "no student email" }))
+        (emit INVITE_REJECTED { error: "no student email" })
+      INVITE_SAVED -> idle when (validate/required @entity.email)
+        (notify success (i18n/t "sharing.invited" { email: @entity.email }))
+        (emit STUDENT_INVITED { sharedCourseId: @entity.sharedCourseId, email: @entity.email })
+      INVITE_SAVED -> idle when (not (validate/required @entity.email))
+        (notify error (i18n/t "sharing.inviteFailed" { error: "no student email" }))
+        (emit INVITE_REJECTED { error: "no student email" })
+      INVITE_DONE -> idle
+      INVITE_FAILED -> idle
+        (notify error (i18n/t "sharing.inviteFailed" { error: ?error }))
+        (emit INVITE_REJECTED { error: ?error })
+    }
+
+    emits {
+      STUDENT_INVITED -> external {
+        sharedCourseId : string!
+        email : email!
+      }
+        @description "A student was invited to a shared course."
+        @tier "domain"
+      INVITE_REJECTED -> external {
+        error : string!
+      }
+        @description "The invite could not be sent."
+        @tier "domain"
+      INVITE_COURSE_LOADED {
+        data : SharedCourse!
+      }
+        @tier "internal"
+      INVITE_COURSE_SAVED {
+        id : string!
+      }
+        @tier "internal"
+      ENROLL_INVITE {
+        sharedCourseId : string!
+        email : email!
+      }
+        @description "Asks the server to write the invited student's enrollment."
+        @tier "internal"
+      INVITE_DONE {
+      }
+        @tier "internal"
+      INVITE_FAILED {
+        error : string!
+      }
+        @tier "internal"
+    }
+
+    listens {
+      INVITE -> input {
+        sharedCourseId : string!
+        email : email!
+      }
+        @description "Invite a student, by email, to a shared course."
+        @synonyms "invite, add student"
+      SharingEnroll.ENROLL_ANSWERED -> INVITE_SAVED when (and (= ?ask "invite") (= ?ok true)) with { id: ?enrollmentId }
+      SharingEnroll.ENROLL_ANSWERED -> INVITE_FAILED when (and (= ?ask "invite") (= ?ok false)) with { error: ?reason }
+      INVITE_SAVED {
+        id : string!
+      }
+        @tier "internal"
+    }
+  }
+
+  trait SharingEnroll -> SharingFlow {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      ENROLL_INVITE -> ready
+        (set @entity.sharedCourseId ?sharedCourseId)
+        (set @entity.email ?email)
+        (fetch SharedCourse { id: ?sharedCourseId, emit: { success: ENROLL_INVITE_READ, failure: ENROLL_INVITE_FAILED } })
+      ENROLL_INVITE_READ -> ready when (!= (object/get ?data mentorId) @user.id)
+        (emit ENROLL_ANSWERED { ask: "invite", ok: false, reason: "not-mentor", enrollmentId: "" })
+      ENROLL_INVITE_READ -> ready when (= (object/get ?data mentorId) @user.id)
+        (persist create Enrollment { courseId: @entity.sharedCourseId, courseTitle: (object/get ?data title ""), mentorId: @user.id, studentEmail: @entity.email, status: "invited" } {
+          emit: { success: ENROLL_INVITE_SAVED, failure: ENROLL_INVITE_FAILED }
+        })
+      ENROLL_INVITE_SAVED -> ready
+        (emit ENROLL_ANSWERED { ask: "invite", ok: true, reason: "", enrollmentId: ?id })
+      ENROLL_INVITE_FAILED -> ready
+        (emit ENROLL_ANSWERED { ask: "invite", ok: false, reason: ?error, enrollmentId: "" })
+      ENROLL_OPEN -> ready
+        (set @entity.sharedCourseId ?sharedCourseId)
+        (fetch SharedCourse { id: ?sharedCourseId, emit: { success: ENROLL_OPEN_READ, failure: ENROLL_OPEN_FAILED } })
+      ENROLL_OPEN_READ -> ready when (!= (object/get ?data open false) true)
+        (emit ENROLL_ANSWERED { ask: "open", ok: false, reason: "not-open", enrollmentId: "" })
+      ENROLL_OPEN_READ -> ready when (= (object/get ?data open false) true)
+        (set @entity.courseTitle (object/get ?data title ""))
+        (set @entity.mentorId (object/get ?data mentorId))
+        (fetch Enrollment { filter: (and (= (object/get @entity courseId) @entity.sharedCourseId) (= (object/get @entity studentEmail) @user.email)), limit: 1, emit: { success: ENROLL_EXISTING_READ, failure: ENROLL_OPEN_FAILED } })
+      ENROLL_EXISTING_READ -> ready when (and (> (array/len ?data) 0) (= (object/get (array/first ?data) status) "active"))
+        (emit ENROLL_ANSWERED { ask: "open", ok: false, reason: "already-joined", enrollmentId: (object/get (array/first ?data) id) })
+      ENROLL_EXISTING_READ -> ready when (and (> (array/len ?data) 0) (!= (object/get (array/first ?data) status) "active"))
+        (emit ENROLL_ANSWERED { ask: "open", ok: true, reason: "", enrollmentId: (object/get (array/first ?data) id) })
+      ENROLL_EXISTING_READ -> ready when (= (array/len ?data) 0)
+        (persist create Enrollment { courseId: @entity.sharedCourseId, courseTitle: @entity.courseTitle, mentorId: @entity.mentorId, studentEmail: @user.email, status: "invited" } {
+          emit: { success: ENROLL_OPEN_SAVED, failure: ENROLL_OPEN_FAILED }
+        })
+      ENROLL_OPEN_SAVED -> ready
+        (emit ENROLL_ANSWERED { ask: "open", ok: true, reason: "", enrollmentId: ?id })
+      ENROLL_OPEN_FAILED -> ready
+        (emit ENROLL_ANSWERED { ask: "open", ok: false, reason: ?error, enrollmentId: "" })
+    }
+
+    emits {
+      ENROLL_ANSWERED {
+        ask : "invite" | "open"!
+        ok : boolean!
+        reason : string!
+        enrollmentId : string!
+      }
+        @description "Whether the server wrote the enrollment, and its id."
+        @tier "internal"
+      ENROLL_INVITE_READ {
+        data : SharedCourse!
+      }
+        @tier "internal"
+      ENROLL_INVITE_SAVED {
+        id : string!
+      }
+        @tier "internal"
+      ENROLL_INVITE_FAILED {
+        error : string!
+      }
+        @tier "internal"
+      ENROLL_OPEN_READ {
+        data : SharedCourse!
+      }
+        @tier "internal"
+      ENROLL_EXISTING_READ {
+        data : [Enrollment]!
+        totalCount : number!
+      }
+        @tier "internal"
+      ENROLL_OPEN_SAVED {
+        id : string!
+      }
+        @tier "internal"
+      ENROLL_OPEN_FAILED {
+        error : string!
+      }
+        @tier "internal"
+    }
+
+    listens {
+      SharingInvite.ENROLL_INVITE -> ENROLL_INVITE
+      SharingCourses.ENROLL_OPEN -> ENROLL_OPEN
+      SharingJoin.ENROLL_OPEN -> ENROLL_OPEN
+      ENROLL_INVITE {
+        sharedCourseId : string!
+        email : email!
+      }
+        @tier "internal"
+      ENROLL_OPEN {
+        sharedCourseId : string!
+      }
+        @tier "internal"
+    }
+  }
+
+  trait SharingAccept -> SharingFlow [optimistic] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      ACCEPT -> accepting
+        (set @entity.enrollmentId ?enrollmentId)
+        (fetch Enrollment { id: ?enrollmentId, emit: { success: ACCEPT_ENROLLMENT_LOADED, failure: ACCEPT_FAILED } })
+      ACCEPT_FAILED -> idle
+        (notify error (i18n/t "sharing.joinFailed" { error: ?error }))
+    }
+
+    state accepting {
+      INIT -> idle
+      ACCEPT_ENROLLMENT_LOADED -> accepting
+        (set @entity.sharedCourseId (object/get ?data courseId))
+        (set @entity.mentorId (object/get ?data mentorId))
+        (fetch SharedCourse { id: (object/get ?data courseId), emit: { success: ACCEPT_COURSE_LOADED, failure: ACCEPT_FAILED } })
+      ACCEPT_COURSE_LOADED -> accepting
+        (let ((pkg (default (json/parse (object/get ?data package) CoursePackage) { title: "", modules: [] })))
+          (do
+            (set @entity.packageJson (object/get ?data package))
+            (set @entity.readAt (time/now))
+            (emit KNOWLEDGE_IMPORT_ITEMS { title: (object/get @pkg title)
+              items: (array/append
+                (array/flatten (array/map (object/get @pkg modules []) (fn m (array/map (object/get @m concepts []) (fn c { ref: (str/concat "c-" (object/get @c name)), targetEntity: "Concept", title: (object/get @c name), parentRef: "goal", content: (object/get @c lesson ""), sourceRef: (default (object/get @c sourceRef "") "") })))))
+                { ref: "goal", targetEntity: "LearningGoal", title: (object/get @pkg title), parentRef: "", content: (object/get @pkg description "") }), key: (as (str/concat @config.callScope "|" @config.callName "|ACCEPT_IMPORTED") CallKey) })))
+      ACCEPT_IMPORTED -> accepting
+        (set @entity.graphId ?graphId)
+        (persist update Enrollment { id: @entity.enrollmentId, status: "active", studentId: @user.id, graphId: ?graphId, lessons: (array/map (array/filter (default ?placed []) (fn p (!= (object/get @p lessonId "") ""))) (fn p { ref: (object/get @p ref), lessonId: (object/get @p lessonId), conceptId: (object/get @p nodeId) })), syncedAt: (default @entity.readAt (time/now)) } {
+          emit: { success: ACCEPT_ENROLLED, failure: ACCEPT_FAILED }
+        })
+      ACCEPT_ENROLLED -> idle
+        (persist create EnrollmentProgress { enrollmentId: @entity.enrollmentId, studentId: @user.id, studentName: (default @user.name ""), mentorId: @entity.mentorId, learned: 0, total: (array/len (array/flatten (array/map (object/get (default (json/parse @entity.packageJson CoursePackage) { title: "", description: "", modules: [] }) modules []) (fn m (object/get @m concepts []))))), concepts: [], updatedAt: (time/now) } { emit: { failure: ACCEPT_FAILED } })
+        (notify success (i18n/t "sharing.joined"))
+        (emit COURSE_JOINED { graphId: @entity.graphId })
+      ACCEPT_FAILED -> idle
+        (notify error (i18n/t "sharing.joinFailed" { error: ?error }))
+    }
+
+    emits {
+      COURSE_JOINED -> external {
+        graphId : string!
+      }
+        @description "The student joined a course; it is now one of their paths."
+        @tier "domain"
+      ACCEPT_ENROLLMENT_LOADED {
+        data : Enrollment!
+      }
+        @tier "internal"
+      ACCEPT_COURSE_LOADED {
+        data : SharedCourse!
+      }
+        @tier "internal"
+      ACCEPT_ENROLLED {
+        id : string!
+      }
+        @tier "internal"
+      ACCEPT_FAILED {
+        error : string!
+      }
+        @tier "internal"
+      KNOWLEDGE_IMPORT_ITEMS -> external { items : [ImportItem]!, graphId : string, title : string, key : CallKey }
+    }
+
+    listens {
+      ACCEPT -> input {
+        enrollmentId : string!
+      }
+        @description "Accept an invite: the course becomes one of the student's paths."
+        @synonyms "join, accept invite"
+      SharingCourses.COURSE_ACCEPT_REQUESTED -> ACCEPT
+      SharingJoin.COURSE_ACCEPT_REQUESTED -> ACCEPT
+      *.KNOWLEDGE_IMPORT_ITEMS_RESULT -> ACCEPT_IMPORTED when (= ?key (str/concat @config.callScope "|" @config.callName "|ACCEPT_IMPORTED"))
+      *.KNOWLEDGE_FAILED -> ACCEPT_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|ACCEPT_IMPORTED"))
+      ACCEPT_IMPORTED {
+        graphId : string!
+        committed : number
+        placed : [ImportPlacement]
+      }
+        @tier "internal"
+    }
+    config {
+      callName : string = "SharingAccept"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+  }
+
+  trait SharingRefresh -> SharingRefreshRun [optimistic] {
+    initial: idle
+
+    state idle {
+      INIT -> reading
+        (fetch Enrollment { filter: (and (= (object/get @entity studentEmail) @user.email) (= (object/get @entity status) "active")), limit: @config.maxJoined, emit: { success: REFRESH_ENROLLED, failure: REFRESH_FAILED } })
+      JOINED -> reading
+        (fetch Enrollment { filter: (and (= (object/get @entity studentEmail) @user.email) (= (object/get @entity status) "active")), limit: @config.maxJoined, emit: { success: REFRESH_ENROLLED, failure: REFRESH_FAILED } })
+    }
+
+    state reading {
+      INIT -> reading
+      REFRESH_ENROLLED -> idle when (> ?totalCount (array/len ?data))
+        (notify error (i18n/t "sharing.refreshFailed" { error: (str/concat "Enrollment has " ?totalCount " joined courses for this student, over the maxJoined cap of " @config.maxJoined) }))
+      REFRESH_ENROLLED -> idle when (<= (array/len ?data) 0)
+      REFRESH_ENROLLED -> reading when (and (> (array/len ?data) 0) (<= ?totalCount (array/len ?data)))
+        (set @entity.checkedAt (time/now))
+        (set @entity.enrollments (array/map ?data (fn e { id: (object/get @e id), courseId: (object/get @e courseId), graphId: (object/get @e graphId ""), lessons: (object/get @e lessons []), syncedAt: (object/get @e syncedAt) })))
+        (fetch SharedCourse { filter: (array/includes (object/get @entity studentEmails) @user.email), limit: @config.maxJoined, emit: { success: REFRESH_COURSES, failure: REFRESH_FAILED } })
+      REFRESH_COURSES -> reading
+        (set @entity.stale (array/flatten (array/map @entity.enrollments (fn e (array/map (array/filter ?data (fn c (and (= (object/get @c id) (object/get @e courseId)) (!= (object/get @e graphId "") "") (> (array/len (object/get @e lessons [])) 0) (!= (object/get @c publishedAt) null) (or (= (object/get @e syncedAt) null) (time/isBefore (object/get @e syncedAt) (object/get @c publishedAt)))))) (fn c { id: (object/get @e id), graphId: (object/get @e graphId ""), lessons: (object/get @e lessons []), publishedAt: (object/get @c publishedAt), package: (object/get @c package "") }))))))
+        (set @entity.marks (array/map @entity.stale (fn t (object/get @t id))))
+        (set @entity.pushes (array/flatten (array/map @entity.stale (fn t (let ((pkg (default (json/parse (object/get @t package) CoursePackage) { title: "", description: "", modules: [] }))) (array/flatten (array/map (array/flatten (array/map (object/get @pkg modules []) (fn m (object/get @m concepts [])))) (fn c (array/map (array/filter (object/get @t lessons []) (fn l (and (= (object/get @l ref) (str/concat "c-" (object/get @c name))) (!= (str/trim (object/get @c lesson "")) "")))) (fn l { graphId: (object/get @t graphId), lessonId: (object/get @l lessonId), content: (object/get @c lesson "") }))))))))))
+        (set @entity.pushed 0)
+        (emit REFRESH_NEXT)
+      REFRESH_NEXT -> pushing when (> (array/len @entity.pushes) 0)
+        (emit KNOWLEDGE_SAVE_LESSON { graphId: (object/get (default (array/first @entity.pushes) { graphId: "", lessonId: "", content: "" }) graphId), lessonId: (object/get (default (array/first @entity.pushes) { graphId: "", lessonId: "", content: "" }) lessonId), content: (object/get (default (array/first @entity.pushes) { graphId: "", lessonId: "", content: "" }) content), key: (as (str/concat @config.callScope "|" @config.callName "|LESSON_PUSHED") CallKey) })
+      REFRESH_NEXT -> marking when (and (<= (array/len @entity.pushes) 0) (> (array/len @entity.marks) 0))
+        (persist update Enrollment { id: (default (array/first @entity.marks) ""), syncedAt: (default @entity.checkedAt (time/now)) } { emit: { success: REFRESH_MARKED, failure: REFRESH_FAILED } })
+      REFRESH_NEXT -> idle when (and (<= (array/len @entity.pushes) 0) (<= (array/len @entity.marks) 0))
+      REFRESH_FAILED -> idle
+        (notify error (i18n/t "sharing.refreshFailed" { error: ?error }))
+    }
+
+    state pushing {
+      INIT -> pushing
+      LESSON_PUSHED -> marking when (<= (array/len (array/drop @entity.pushes 1)) 0)
+        (set @entity.pushes (array/drop @entity.pushes 1))
+        (set @entity.pushed (+ @entity.pushed 1))
+        (persist update Enrollment { id: (default (array/first @entity.marks) ""), syncedAt: (default @entity.checkedAt (time/now)) } { emit: { success: REFRESH_MARKED, failure: REFRESH_FAILED } })
+      LESSON_PUSHED -> pushing when (> (array/len (array/drop @entity.pushes 1)) 0)
+        (set @entity.pushes (array/drop @entity.pushes 1))
+        (set @entity.pushed (+ @entity.pushed 1))
+        (emit KNOWLEDGE_SAVE_LESSON { graphId: (object/get (default (array/first @entity.pushes) { graphId: "", lessonId: "", content: "" }) graphId), lessonId: (object/get (default (array/first @entity.pushes) { graphId: "", lessonId: "", content: "" }) lessonId), content: (object/get (default (array/first @entity.pushes) { graphId: "", lessonId: "", content: "" }) content), key: (as (str/concat @config.callScope "|" @config.callName "|LESSON_PUSHED") CallKey) })
+      PUSH_FAILED -> idle
+        (notify error (i18n/t "sharing.refreshFailed" { error: (default ?error "") }))
+    }
+
+    state marking {
+      INIT -> marking
+      REFRESH_MARKED -> marking when (> (array/len (array/drop @entity.marks 1)) 0)
+        (set @entity.marks (array/drop @entity.marks 1))
+        (persist update Enrollment { id: (default (array/first @entity.marks) ""), syncedAt: (default @entity.checkedAt (time/now)) } { emit: { success: REFRESH_MARKED, failure: REFRESH_FAILED } })
+      REFRESH_MARKED -> idle when (and (<= (array/len (array/drop @entity.marks 1)) 0) (> @entity.pushed 0))
+        (set @entity.marks [])
+        (notify info (i18n/t "sharing.lessonsUpdated" { count: @entity.pushed }))
+      REFRESH_MARKED -> idle when (and (<= (array/len (array/drop @entity.marks 1)) 0) (<= @entity.pushed 0))
+        (set @entity.marks [])
+      REFRESH_FAILED -> idle
+        (notify error (i18n/t "sharing.refreshFailed" { error: ?error }))
+    }
+
+    emits {
+      KNOWLEDGE_SAVE_LESSON -> external { graphId : string!, lessonId : string!, content : string!, key : CallKey }
+        @description "Rewrite one lesson of the student's copy with the mentor's republished text; the lesson's notes and questions are kept."
+        @tier "domain"
+      REFRESH_ENROLLED {
+        data : [Enrollment]!
+        totalCount : number!
+      }
+        @tier "internal"
+      REFRESH_COURSES {
+        data : [SharedCourse]!
+        totalCount : number!
+      }
+        @tier "internal"
+      REFRESH_MARKED {
+        id : string!
+      }
+        @tier "internal"
+      REFRESH_FAILED {
+        error : string!
+      }
+        @tier "internal"
+      REFRESH_NEXT
+        @tier "internal"
+    }
+
+    listens {
+      INIT
+      SharingAccept.COURSE_JOINED -> JOINED
+      JOINED {
+        graphId : string!
+      }
+        @description "A course was just joined; its enrollment is read again."
+        @tier "internal"
+      *.KNOWLEDGE_SAVE_LESSON_RESULT -> LESSON_PUSHED when (= ?key (str/concat @config.callScope "|" @config.callName "|LESSON_PUSHED"))
+      *.KNOWLEDGE_FAILED -> PUSH_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|LESSON_PUSHED"))
+      LESSON_PUSHED {
+        saved : boolean!
+      }
+        @description "One republished lesson was written into the student's copy."
+        @tier "internal"
+      PUSH_FAILED {
+        error : string
+      }
+        @description "A republished lesson could not be written into the student's copy."
+        @tier "internal"
+    }
+
+    config {
+      maxJoined : number = 200
+        @label "Joined courses read"
+        @description "Most joined courses checked for a newer publish each time the courses list opens; more is refused (logged) rather than refreshing some."
+        @tier "policy"
+      callName : string = "SharingRefresh"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+  }
+
+  trait SharingProgress -> SharingFlow [optimistic] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      SYNC_PROGRESS -> syncing
+        (set @entity.graphId ?graphId)
+        (fetch Enrollment { filter: (and (= (object/get @entity graphId) ?graphId) (= (object/get @entity studentId) @user.id)), limit: 1, emit: { success: SYNC_ENROLLMENTS_LOADED, failure: SYNC_FAILED } })
+      SYNC_FAILED -> idle
+        (notify error (i18n/t "sharing.syncFailed" { error: ?error }))
+    }
+
+    state syncing {
+      INIT -> idle
+      SYNC_ENROLLMENTS_LOADED -> idle when (= (array/len ?data) 0)
+      SYNC_ENROLLMENTS_LOADED -> syncing when (> (array/len ?data) 0)
+        (set @entity.enrollmentId (object/get (array/first ?data) id))
+        (emit KNOWLEDGE_CONCEPTS_BY_LAYER { graphId: @entity.graphId, key: (as (str/concat @config.callScope "|" @config.callName "|SYNC_PATH_LOADED") CallKey) })
+      SYNC_PATH_LOADED -> syncing
+        (set @entity.packageJson (json/stringify (array/flatten (array/map ?layers (fn l (array/map (object/get @l concepts []) (fn c { name: (object/get @c name), mastery: (object/get @c masteryLevel 0) })))))))
+        (fetch EnrollmentProgress { filter: (= (object/get @entity enrollmentId) @entity.enrollmentId), limit: 1, emit: { success: SYNC_PROGRESS_LOADED, failure: SYNC_FAILED } })
+      SYNC_PROGRESS_LOADED -> idle when (= (array/len ?data) 0)
+      SYNC_PROGRESS_LOADED -> idle when (> (array/len ?data) 0)
+        (persist update EnrollmentProgress { id: (object/get (array/first ?data) id), concepts: (default (json/parse @entity.packageJson ConceptMasteryList) []), total: (array/len (default (json/parse @entity.packageJson ConceptMasteryList) [])), learned: (array/len (array/filter (default (json/parse @entity.packageJson ConceptMasteryList) []) (fn c (= (object/get @c mastery 0) 3)))), updatedAt: (time/now) } { emit: { failure: SYNC_FAILED } })
+      SYNC_FAILED -> idle
+        (notify error (i18n/t "sharing.syncFailed" { error: ?error }))
+    }
+
+    emits {
+      SYNC_ENROLLMENTS_LOADED {
+        data : [Enrollment]!
+      }
+        @tier "internal"
+      SYNC_PROGRESS_LOADED {
+        data : [EnrollmentProgress]!
+      }
+        @tier "internal"
+      SYNC_FAILED {
+        error : string!
+      }
+        @tier "internal"
+      KNOWLEDGE_CONCEPTS_BY_LAYER -> external { graphId : string!, key : CallKey, pageBound : boolean }
+    }
+
+    listens {
+      SYNC_PROGRESS -> input {
+        graphId : string!
+      }
+        @description "The student made progress in a path; if it is an enrolled course, report it to the mentor."
+        @synonyms "report progress"
+      *.KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT -> SYNC_PATH_LOADED when (= ?key (str/concat @config.callScope "|" @config.callName "|SYNC_PATH_LOADED"))
+      *.KNOWLEDGE_FAILED -> SYNC_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|SYNC_PATH_LOADED"))
+      SYNC_PATH_LOADED {
+        layers : [SharingPathLayer]!
+      }
+        @tier "internal"
+    }
+    config {
+      callName : string = "SharingProgress"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+  }
+
+  trait SharingConnect -> SharingConnectRun [server] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      CONNECT_PAIR -> loading
+        (set @entity.enrollmentId ?enrollmentId)
+        (fetch Enrollment { id: ?enrollmentId, emit: { success: PAIR_ENROLLMENT_LOADED, failure: PAIR_FAILED } })
+    }
+
+    state loading {
+      INIT -> idle
+      PAIR_ENROLLMENT_LOADED -> idle when (not (and (= (object/get ?data status) "active") (!= (object/get ?data studentId "") "") (or (= (object/get ?data studentId) @user.id) (= (object/get ?data mentorId) @user.id))))
+        (emit PAIR_CONNECT_FAILED { error: "not-paired" })
+      PAIR_ENROLLMENT_LOADED -> loading when (and (= (object/get ?data status) "active") (!= (object/get ?data studentId "") "") (or (= (object/get ?data studentId) @user.id) (= (object/get ?data mentorId) @user.id)))
+        (set @entity.courseId (object/get ?data courseId))
+        (set @entity.courseTitle (object/get ?data courseTitle ""))
+        (set @entity.mentorId (object/get ?data mentorId))
+        (set @entity.studentId (object/get ?data studentId))
+        (fetch SharedCourse { id: (object/get ?data courseId), emit: { success: PAIR_COURSE_LOADED, failure: PAIR_FAILED } })
+      PAIR_COURSE_LOADED -> loading
+        (set @entity.mentorName (object/get ?data mentorName ""))
+        (fetch EnrollmentProgress { filter: (= (object/get @entity enrollmentId) @entity.enrollmentId), limit: 1, emit: { success: PAIR_PROGRESS_LOADED, failure: PAIR_FAILED } })
+      PAIR_PROGRESS_LOADED -> opening when (= @entity.studentId @user.id)
+        (emit KNOWLEDGE_OPEN_NAMED_CONNECTION { peerId: @entity.mentorId, memberName: (object/get (default (array/first ?data) {}) studentName ""), peerName: @entity.mentorName, topic: @entity.courseTitle, originKind: "enrollment", originId: @entity.enrollmentId, key: (as (str/concat @config.callScope "|" @config.callName "|PAIR_OPENED") CallKey) })
+      PAIR_PROGRESS_LOADED -> opening when (!= @entity.studentId @user.id)
+        (emit KNOWLEDGE_OPEN_NAMED_CONNECTION { peerId: @entity.studentId, memberName: @entity.mentorName, peerName: (object/get (default (array/first ?data) {}) studentName ""), topic: @entity.courseTitle, originKind: "enrollment", originId: @entity.enrollmentId, key: (as (str/concat @config.callScope "|" @config.callName "|PAIR_OPENED") CallKey) })
+      PAIR_FAILED -> idle
+        (emit PAIR_CONNECT_FAILED { error: ?error })
+    }
+
+    state opening {
+      INIT -> idle
+      PAIR_OPENED -> idle
+        (emit PAIR_CONNECTION_OPENED { connectionId: ?connectionId })
+      PAIR_FAILED -> idle
+        (emit PAIR_CONNECT_FAILED { error: ?error })
+    }
+
+    emits {
+      PAIR_CONNECTION_OPENED -> external {
+        connectionId : string!
+      }
+        @description "The named discussion between this course's mentor and student is open; its thread is /connections/<connectionId>."
+        @tier "domain"
+      PAIR_CONNECT_FAILED -> external {
+        error : string!
+      }
+        @description "The discussion could not be opened: not-paired when the caller is neither the course's mentor nor its joined student."
+        @tier "domain"
+      PAIR_ENROLLMENT_LOADED {
+        data : Enrollment!
+      }
+        @tier "internal"
+      PAIR_COURSE_LOADED {
+        data : SharedCourse!
+      }
+        @tier "internal"
+      PAIR_PROGRESS_LOADED {
+        data : [EnrollmentProgress]!
+      }
+        @tier "internal"
+      KNOWLEDGE_OPEN_NAMED_CONNECTION -> external { peerId : string!, memberName : string!, peerName : string!, topic : string!, originKind : string!, originId : string!, key : CallKey! }
+    }
+
+    listens {
+      CONNECT_PAIR -> input {
+        enrollmentId : string!
+      }
+        @description "Open the discussion with the other side of an enrollment: a joined student reaches the course's mentor, the mentor reaches that student. The other side is read from the enrollment, never taken from the caller."
+        @synonyms "ask my mentor, connect to mentor, message student"
+      SharingCourses.COURSE_CONNECT_REQUESTED -> CONNECT_PAIR
+      *.KNOWLEDGE_OPEN_CONNECTION_RESULT -> PAIR_OPENED when (= ?key (str/concat @config.callScope "|" @config.callName "|PAIR_OPENED"))
+      *.KNOWLEDGE_FAILED -> PAIR_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PAIR_OPENED"))
+      PAIR_OPENED {
+        connectionId : string!
+      }
+        @tier "internal"
+      PAIR_FAILED {
+        error : string!
+      }
+        @tier "internal"
+    }
+    config {
+      callName : string = "SharingConnect"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+  }
+
+  trait SharingConnectOpen -> SharingFlow [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      PAIR_CONNECTION_OPENED -> idle
+        (navigate (if (== @config.prefix "") (str/concat "/connections/" ?connectionId) (str/concat @config.prefix "/connections/" ?connectionId)))
+      PAIR_CONNECT_FAILED -> idle
+        (notify error (i18n/t "sharing.connectFailed" { error: ?error }))
+    }
+
+    listens {
+      SharingConnect.PAIR_CONNECTION_OPENED -> PAIR_CONNECTION_OPENED
+      SharingConnect.PAIR_CONNECT_FAILED -> PAIR_CONNECT_FAILED
+      PAIR_CONNECTION_OPENED {
+        connectionId : string!
+      }
+        @tier "internal"
+      PAIR_CONNECT_FAILED {
+        error : string!
+      }
+        @tier "internal"
+    }
+    config {
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @description "The language prefix the discussion page opens under."
+        @tier "presentation"
+    }
+  }
+
+  trait SharingRead -> SharingReadView {
+    initial: loading
+
+    state loading {
+      INIT -> loading
+        (set @entity.courseId (default ?courseId ""))
+        (set @entity.routeKey (default ?routeKey ""))
+        (set @entity.phase "loading")
+        (render-ui main @config.readView)
+        (fetch SharedCourse { id: (default ?courseId ""), emit: { success: COURSE_READ, failure: COURSE_UNREAD } })
+      COURSE_READ -> loading when (!= (object/get ?data open false) true)
+        (set @entity.phase "missing")
+        (render-ui main @config.readView)
+      COURSE_READ -> loading when (= (object/get ?data open false) true)
+        (let ((pkg (default (json/parse (object/get ?data package "") CoursePackage) { title: "", description: "", modules: [] })))
+          (let ((flat : [ReadConcept] (array/flatten (array/map (object/get @pkg modules []) (fn m (array/map (object/get @m concepts []) (fn c { name: (object/get @c name ""), description: (object/get @c description ""), lesson: (object/get @c lesson ""), routeKey: (str/replaceAll (str/replaceAll (str/replaceAll (base64/encode (object/get @c name "")) "+" "-") "/" "_") "=" ""), number: 0, module: (object/get @m title "") })))))))
+            (let ((numbered : [ReadConcept] (array/map (array/range (array/len @flat)) (fn i (let ((c : ReadConcept (default (array/nth @flat @i) { name: "", description: "", lesson: "", routeKey: "", number: 0, module: "" }))) { name: @c.name, description: @c.description, lesson: @c.lesson, routeKey: @c.routeKey, number: (+ @i 1), module: @c.module })))))
+              (do
+                (set @entity.title (object/get ?data title ""))
+                (set @entity.description (object/get ?data description ""))
+                (set @entity.mentorName (object/get ?data mentorName ""))
+                (set @entity.concepts @numbered)
+                (set @entity.modules (array/map (object/get @pkg modules []) (fn m { title: (object/get @m title ""), concepts: (array/filter @numbered (fn c (= (object/get @c module) (object/get @m title "")))) })))
+                (emit READ_OPENED { routeKey: @entity.routeKey })))))
+      READ_OPENED -> loading when (= ?routeKey "")
+        (set @entity.phase "outline")
+        (render-ui main @config.readView)
+      READ_OPENED -> loading when (and (!= ?routeKey "") (array/some @entity.concepts (fn c (= (object/get @c routeKey) ?routeKey))))
+        (let ((cur : ReadConcept (default (array/find @entity.concepts (fn c (= (object/get @c routeKey) ?routeKey))) { name: "", description: "", lesson: "", routeKey: "", number: 0, module: "" })))
+          (do
+            (set @entity.concept @cur)
+            (set @entity.prev (default (array/find @entity.concepts (fn c (= (object/get @c number) (- @cur.number 1)))) { name: "", description: "", lesson: "", routeKey: "", number: 0, module: "" }))
+            (set @entity.next (default (array/find @entity.concepts (fn c (= (object/get @c number) (+ @cur.number 1)))) { name: "", description: "", lesson: "", routeKey: "", number: 0, module: "" }))))
+        (set @entity.segments [])
+        (set @entity.phase "lesson")
+        (render-ui main @config.readView)
+        (emit PARSE_LESSON { lessonId: ?routeKey, text: @entity.concept.lesson })
+      READ_OPENED -> loading when (and (!= ?routeKey "") (not (array/some @entity.concepts (fn c (= (object/get @c routeKey) ?routeKey)))))
+        (set @entity.phase "missing")
+        (render-ui main @config.readView)
+      LESSON_SEGMENTS -> loading when (= ?lessonId @entity.routeKey)
+        (set @entity.segments ?segments)
+        (render-ui main @config.readView)
+      LESSON_SEGMENTS -> loading when (!= ?lessonId @entity.routeKey)
+      COURSE_UNREAD -> loading
+        (set @entity.phase "failed")
+        (set @entity.error ?error)
+        (render-ui main @config.readView)
+      OPEN_LESSON -> loading
+        (navigate (if (== @config.prefix "") (str/concat "/read/" @entity.courseId "/concepts/" ?id) (str/concat @config.prefix "/read/" @entity.courseId "/concepts/" ?id)))
+      OPEN_OUTLINE -> loading
+        (navigate (if (== @config.prefix "") (str/concat "/read/" @entity.courseId) (str/concat @config.prefix "/read/" @entity.courseId)))
+      CONTINUE -> loading
+        (navigate (if (== @config.prefix "") (str/concat "/join/" @entity.courseId "/" (if (= @entity.routeKey "") "course" @entity.routeKey)) (str/concat @config.prefix "/join/" @entity.courseId "/" (if (= @entity.routeKey "") "course" @entity.routeKey))))
+    }
+
+    emits {
+      READ_OPENED {
+        routeKey : string!
+      }
+        @tier "internal"
+      PARSE_LESSON -> external {
+        lessonId : string!
+        text : string!
+      }
+        @description "Ask for the lesson's segments."
+        @tier "internal"
+      COURSE_READ {
+        data : SharedCourse!
+      }
+        @tier "internal"
+      COURSE_UNREAD {
+        error : string!
+      }
+        @tier "internal"
+    }
+
+    listens {
+      SharingReadParse.LESSON_SEGMENTS -> LESSON_SEGMENTS
+      INIT {
+        courseId : string
+        routeKey : string
+      }
+        @description "Open an open course's outline, or one of its lessons when the address names one."
+      LESSON_SEGMENTS {
+        lessonId : string!
+        segments : [LessonSegment]!
+      }
+        @tier "internal"
+      OPEN_LESSON {
+        id : string!
+        row : ReadConceptRow
+      }
+        @tier "internal"
+      OPEN_OUTLINE {
+      }
+        @tier "internal"
+      CONTINUE {
+      }
+        @description "Go on with this course in the reader's own account: a visitor is asked to sign in first, then joins the course and opens the same lesson."
+        @tier "internal"
+    }
+
+    config {
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @description "The language prefix the reader and join pages open under."
+        @tier "presentation"
+      readView : render-ui = {
+        type: container
+        size: md
+        enter: rise
+        children: { type: stack, direction: vertical, gap: xl, children: [
+          (if (= @entity.phase "loading") { type: stack, direction: vertical, gap: md, children: [{ type: skeleton, variant: text, rows: 2 }, { type: skeleton, variant: card, rows: 6 }] } null),
+          (if (= @entity.phase "failed") { type: error-state, title: (i18n/t "read.failed"), message: @entity.error } null),
+          (if (= @entity.phase "missing") { type: empty-state, icon: book-open, title: (i18n/t "read.missingTitle"), description: (i18n/t "read.missingBody") } null),
+          (if (= @entity.phase "outline")
+            { type: stack, direction: vertical, gap: xl, children: [
+              { type: stack, direction: vertical, gap: sm, children: [
+                { type: typography, variant: h1, overflow: wrap, content: @entity.title },
+                (if (= @entity.mentorName "") null { type: typography, variant: caption, color: muted, content: (i18n/t "read.by" { name: @entity.mentorName }) }),
+                { type: markdown-content, content: @entity.description }
+              ] },
+              { type: stack, direction: horizontal, gap: sm, wrap: true, children: [
+                (if (> (array/len @entity.concepts) 0) { type: button, variant: primary, rightIcon: chevron-right, label: (i18n/t "read.start"), action: OPEN_LESSON, actionPayload: { id: (object/get (default (array/first @entity.concepts) { name: "", description: "", lesson: "", routeKey: "", number: 0, module: "" }) routeKey) } } null),
+                { type: button, variant: ghost, icon: (if (= @user.role "anonymous") log-in graduation-cap), label: (if (= @user.role "anonymous") (i18n/t "read.signInOutline") (i18n/t "read.continueOutline")), action: CONTINUE }
+              ] },
+              { type: stack, direction: vertical, gap: lg, children: (array/map @entity.modules (fn m { type: card, padding: lg, children: [{ type: stack, direction: vertical, gap: md, children: [
+                { type: typography, variant: h3, content: (object/get @m title) },
+                { type: data-list, pageSize: 0, itemClickEvent: OPEN_LESSON, aria-label: (object/get @m title), entity: (array/map (object/get @m concepts) (fn c { id: (object/get @c routeKey), name: (str/concat (object/get @c number) ". " (object/get @c name)) })), fields: [{ name: name, variant: h5 }] }
+              ] }] })) }
+            ] }
+            null),
+          (if (= @entity.phase "lesson")
+            { type: stack, direction: vertical, gap: xl, children: [
+              { type: breadcrumb, items: [{ label: @entity.title, href: (str/concat @config.prefix "/read/" @entity.courseId) }, { label: @entity.concept.module }] },
+              { type: stack, direction: vertical, gap: sm, children: [
+                { type: typography, variant: caption, color: muted, content: (i18n/t "read.position" { number: @entity.concept.number, total: (array/len @entity.concepts) }) },
+                { type: typography, variant: h1, overflow: wrap, content: @entity.concept.name },
+                (if (= @entity.concept.description "") null { type: typography, variant: body, color: muted, content: @entity.concept.description })
+              ] },
+              { type: card, padding: md, children: [{ type: stack, direction: horizontal, gap: md, align: center, justify: between, wrap: true, children: [
+                { type: stack, direction: horizontal, gap: sm, align: center, children: [
+                  { type: icon, name: (if (= @user.role "anonymous") sparkles graduation-cap), color: primary },
+                  { type: stack, direction: vertical, gap: none, children: [
+                    { type: typography, variant: label, content: (if (= @user.role "anonymous") (i18n/t "read.guestTitle") (i18n/t "read.memberTitle")) },
+                    { type: typography, variant: caption, color: muted, content: (if (= @user.role "anonymous") (i18n/t "read.guestBody") (i18n/t "read.memberBody")) }
+                  ] }
+                ] },
+                { type: button, variant: secondary, size: sm, icon: (if (= @user.role "anonymous") log-in graduation-cap), label: (if (= @user.role "anonymous") (i18n/t "read.signIn") (i18n/t "read.continue")), action: CONTINUE }
+              ] }] },
+              (if (= (array/len @entity.segments) 0) { type: skeleton, variant: card, rows: 8 } { type: segment-renderer, segments: @entity.segments }),
+              { type: stack, direction: horizontal, gap: md, justify: between, align: center, wrap: true, children: [
+                (if (> @entity.prev.number 0) { type: stack, direction: vertical, gap: xs, align: start, className: "min-w-0", children: [{ type: button, variant: ghost, leftIcon: chevron-left, label: (i18n/t "read.previous"), action: OPEN_LESSON, actionPayload: { id: @entity.prev.routeKey } }, { type: typography, variant: caption, color: muted, overflow: wrap, content: @entity.prev.name }] } { type: button, variant: ghost, leftIcon: list, label: (i18n/t "read.outline"), action: OPEN_OUTLINE }),
+                (if (> @entity.next.number 0) { type: stack, direction: vertical, gap: xs, align: end, className: "min-w-0", children: [{ type: button, variant: primary, rightIcon: chevron-right, label: (i18n/t "read.next"), action: OPEN_LESSON, actionPayload: { id: @entity.next.routeKey } }, { type: typography, variant: caption, color: muted, align: right, overflow: wrap, content: @entity.next.name }] } { type: button, variant: primary, icon: (if (= @user.role "anonymous") log-in graduation-cap), label: (if (= @user.role "anonymous") (i18n/t "read.signIn") (i18n/t "read.continue")), action: CONTINUE })
+              ] }
+            ] }
+            null)
+        ] }
+      }
+        @label "Reader view"
+        @tier "internal"
+    }
+  }
+
+  trait SharingReadParse = Segments.traits.LessonSegments {
+    listens {
+      SharingRead.PARSE_LESSON -> PARSE_LESSON
+    }
+  }
+
+  trait SharingJoin -> SharingJoinRun {
+    initial: joining
+
+    state joining {
+      INIT -> joining
+        (set @entity.courseId (default ?courseId ""))
+        (set @entity.routeKey (if (= (default ?routeKey "") "course") "" (default ?routeKey "")))
+        (set @entity.phase "joining")
+        (render-ui main @config.joinView)
+        (emit ENROLL_OPEN { sharedCourseId: (default ?courseId "") })
+      ENROLLED -> joining
+        (set @entity.enrollmentId ?enrollmentId)
+        (emit COURSE_ACCEPT_REQUESTED { enrollmentId: ?enrollmentId })
+      ALREADY_JOINED -> joining
+        (set @entity.enrollmentId ?enrollmentId)
+        (fetch Enrollment { id: ?enrollmentId, emit: { success: JOINED_ENROLLMENT_READ, failure: JOIN_FAILED } })
+      JOINED -> joining
+        (fetch Enrollment { id: @entity.enrollmentId, emit: { success: JOINED_ENROLLMENT_READ, failure: JOIN_FAILED } })
+      JOINED_ENROLLMENT_READ -> joining
+        (let ((lessonName (default (base64/decode (str/padEnd (str/replaceAll (str/replaceAll @entity.routeKey "-" "+") "_" "/") (* 4 (math/ceil (/ (str/len @entity.routeKey) 4))) "=")) "")))
+          (let ((lesson : EnrollmentLesson (default (array/find (object/get ?data lessons []) (fn l (= (object/get @l ref "") (str/concat "c-" @lessonName)))) { ref: "", lessonId: "", conceptId: "" })))
+            (emit JOIN_OPEN { graphId: (object/get ?data graphId ""), conceptId: (if (= @entity.routeKey "") "" (default (object/get @lesson conceptId "") "")) })))
+      JOIN_OPEN -> joining when (= ?conceptId "")
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" ?graphId) (str/concat @config.prefix "/paths/" ?graphId)))
+      JOIN_OPEN -> joining when (!= ?conceptId "")
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" ?graphId "/concepts/" (str/replaceAll (str/replaceAll (str/replaceAll (base64/encode ?conceptId) "+" "-") "/" "_") "=" "")) (str/concat @config.prefix "/paths/" ?graphId "/concepts/" (str/replaceAll (str/replaceAll (str/replaceAll (base64/encode ?conceptId) "+" "-") "/" "_") "=" ""))))
+      JOIN_FAILED -> joining
+        (set @entity.phase "failed")
+        (set @entity.error ?error)
+        (render-ui main @config.joinView)
+      BACK -> joining
+        (navigate (if (== @config.prefix "") (str/concat "/read/" @entity.courseId (if (= @entity.routeKey "") "" (str/concat "/concepts/" @entity.routeKey))) (str/concat @config.prefix "/read/" @entity.courseId (if (= @entity.routeKey "") "" (str/concat "/concepts/" @entity.routeKey)))))
+    }
+
+    emits {
+      ENROLL_OPEN {
+        sharedCourseId : string!
+      }
+        @description "Asks the server to enrol the viewer in the open course."
+        @tier "internal"
+      COURSE_ACCEPT_REQUESTED {
+        enrollmentId : string!
+      }
+        @tier "internal"
+      JOIN_OPEN {
+        graphId : string!
+        conceptId : string!
+      }
+        @tier "internal"
+      JOINED_ENROLLMENT_READ {
+        data : Enrollment!
+      }
+        @tier "internal"
+    }
+
+    listens {
+      SharingEnroll.ENROLL_ANSWERED -> ENROLLED when (and (= ?ask "open") (= ?ok true)) with { enrollmentId: ?enrollmentId }
+      SharingEnroll.ENROLL_ANSWERED -> ALREADY_JOINED when (and (= ?ask "open") (= ?ok false) (= ?reason "already-joined")) with { enrollmentId: ?enrollmentId }
+      SharingEnroll.ENROLL_ANSWERED -> JOIN_FAILED when (and (= ?ask "open") (= ?ok false) (!= ?reason "already-joined")) with { error: ?reason }
+      SharingAccept.COURSE_JOINED -> JOINED
+      INIT {
+        courseId : string
+        routeKey : string
+      }
+        @description "Join the open course the address names and open the lesson it names in the viewer's own copy."
+      ENROLLED {
+        enrollmentId : string!
+      }
+        @tier "internal"
+      ALREADY_JOINED {
+        enrollmentId : string!
+      }
+        @tier "internal"
+      JOINED {
+        graphId : string!
+      }
+        @tier "internal"
+      JOIN_FAILED {
+        error : string!
+      }
+        @tier "internal"
+      BACK {
+      }
+        @tier "internal"
+    }
+
+    config {
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @description "The language prefix the joined lesson opens under."
+        @tier "presentation"
+      joinView : render-ui = {
+        type: container
+        size: sm
+        children: { type: card, padding: lg, children: [
+          (if (= @entity.phase "joining")
+            { type: stack, direction: vertical, gap: md, align: center, aria-live: polite, children: [{ type: spinner, size: md }, { type: typography, variant: body, content: (i18n/t "read.joining") }] }
+            { type: stack, direction: vertical, gap: md, children: [{ type: error-state, title: (i18n/t "read.joinFailed"), message: @entity.error }, { type: button, variant: ghost, icon: arrow-left, label: (i18n/t "read.back"), action: BACK }] })
+        ] }
+      }
+        @label "Join view"
+        @tier "internal"
+    }
+  }
+
+  page "/courses" as KflowSharingCoursesPage -> SharingCourses, SharingAccept, SharingRefresh, SharingPublish, SharingInvite, SharingProgress, SharingConnect, SharingConnectOpen
+  page boot as KflowSharingEnrollStart -> SharingEnroll
+  page "/read/:courseId" as KflowSharingReadPage -> SharingRead, SharingReadParse
+  page "/read/:courseId/concepts/:routeKey" as KflowSharingReadLessonPage -> SharingRead, SharingReadParse
+  page "/join/:courseId/:routeKey" as KflowSharingJoinPage -> SharingJoin, SharingAccept
+}

@@ -1,0 +1,16 @@
+{
+  "connection.discussing": "Pogovor o: {{topic}}",
+  "connection.startDiscussion": "Pozdravi in vprašaj o temi: {{topic}}.",
+  "connection.flaggedOffTopic": "Izven teme",
+  "connection.flaggedReason": "Označeno: {{reason}}",
+  "connection.composerPlaceholder": "Pogovori se o temi …",
+  "connection.archived": "Arhivirano",
+  "connection.archivedNotice": "Ta pogovor je arhiviran. Lahko ga bereš, odgovarjati pa ne.",
+  "connection.back": "Nazaj",
+  "connection.sendFailed": "Sporočilo ni poslano.",
+  "connection.loadFailed": "Tega pogovora ni bilo mogoče naložiti.",
+  "connection.badgeFailed": "Teme ni bilo mogoče spremeniti.",
+  "connection.refreshFailed": "Pogovora ni bilo mogoče osvežiti.",
+  "connection.topics": "Teme",
+  "connection.retry": "Poskusi znova"
+}

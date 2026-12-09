@@ -1,0 +1,751 @@
+app kflow-companion [
+  version: "1.0.0",
+  inbound: ["personas", "persona-sign-in"],
+  description: "kflow-companion — KFlow's learning companion: a chat assistant that reads the learner's paths and concepts and acts on them (create a goal, expand a level, mark a concept learned, add a note) through declared inputs that call the knowledge service, plus proactive suggestions (expand, study, review, connect, discover) the agent proposes on its own and the learner accepts or dismisses from the top-bar bell. Realizes std-agent-assistant (chat) and std-agent-suggestions (proposals): this file holds only KFlow's vocabulary, its tools, its owner-scoped records, the assistant's run history and the /companion page.",
+  locales: [en, ar, sl],
+  egress: ["https://export.arxiv.org"]
+]
+;; Organism wiring (the organism owns the one assistant loop, as std-lms and project-friday do):
+;;   uses Companion from "kflow/kflow-companion"; uses Agent from "std/behaviors/std-agent-assistant"
+;;   uses Suggest from "std/behaviors/std-agent-suggestions"; uses AgentSession from "std/behaviors/std-agent-session"; uses Launcher from "std/behaviors/std-panel-launcher"
+;;   orbital Learner = Companion.orbitals.KflowCompanionRecords {}   (ONCE: the identity roster, the owner-scoped records, the tools and the run-history page)
+;;   orbital KflowCompanionEN/AR/SL = Companion.orbitals.KflowCompanion { config { pathPrefix: "/ar" } }   (the /companion page per language)
+;;   orbital KflowAssistant = Agent.orbitals.AgentAssistantOrbital {
+;;     entities { AgentMessage: LearnerKflowAssistantMessage, AgentMemory: ..KflowAssistantMemory, AgentRun: ..KflowAssistantRun, AgentChat: ..KflowAssistantChat }
+;;     config { tools: [ { event: KflowCompanionRecords.KflowCompanionTools.COMPANION_READ_PATHS }, ..READ_PATH_MAP, ..READ_LEVELS, ..READ_CONCEPT, ..READ_TOPICS,
+;;       ..CREATE_GOAL, ..EXPAND, ..MARK_LEARNED, ..ADD_NOTE ], instructions: <KFLOW_COMPANION_INSTRUCTIONS in the report> } }
+;;   orbital Nudges = Suggest.orbitals.AgentSuggestionsOrbital { entities { AgentSuggestion: LearnerKflowSuggestion, AgentSuggestionRun: LearnerKflowSuggestionRun }
+;;     config { kinds: [expand, study, review, connect, discover], actions: ["open-path", "open-concept", "create-goal"], panelSlot: drawer, startOpen: false,
+;;       tools: [ { event: Nudges.AgentSuggestionProposer.PROPOSE_SUGGESTION }, <the five READ tools>], maxSteps: 12, instructions/prompt: <proactive text in the report> } }
+;;   orbital KflowSuggestionRecords = Suggest.orbitals.AgentSuggestionRecordsOrbital { entity LearnerKflowSuggestion }
+;;   Every page that carries the companion adds XAssistant = AgentSession.traits.AgentConversation and XAssistantDock = Launcher.traits.PanelLauncher; every page that mounts the tools trait also mounts KflowCompanionArxiv and KflowCompanionTopics; every signed-in page mounts the suggestions inbox; the /companion pages mount the records orbital's tools trait.
+;; KFLOW_COMPANION_INSTRUCTIONS (chat assistant `instructions`, then a language sentence per locale):
+;;   "You are KFlow's learning companion. You help the signed-in learner understand and move through their learning paths. Each path is a goal and its levels of concepts; a concept has a mastery from 0 (not started) to 3 (learned) and may have a lesson. Read before you answer: list the paths, read a path's levels, read a concept for its lesson, notes and neighbours, and read the path map to see which paths overlap. Never state a path, concept or progress fact you did not read. The last level of a path is the one that can be expanded; a concept whose prerequisites are not yet learned is a gap to fill first. When the learner asks you to act (create a goal from what they want to learn, expand a path, mark a concept learned, attach a note), do it with the tool and say what changed; a new goal starts empty, so expand it right after creating it. Mark a concept learned only when the learner says they have learned it. When a tool reports a refusal or failure, say so plainly. Keep answers short and concrete and name the path or concept."
+;; KFLOW_PROACTIVE_INSTRUCTIONS (suggestions `instructions`, then the language sentence); prompt: "Look at my learning paths and propose what I could do next, one suggestion at a time."
+;;   "You look at the learner's learning paths on your own and propose the next steps worth taking, one suggestion at a time. Read the paths, the path map and the levels of the paths that matter before you propose. Propose with the suggestion tool, once per suggestion, and give the reason in its body: why this matters for this learner, citing their goal, the concepts they already have and what the step unlocks; every claim must come from what you read. Kinds: expand (a path whose last level is mostly learned is ready for its next level; action open-path, subject the path id, payload graphId), study (the next concept to study, one whose prerequisites are learned; action open-concept, subject the concept id, payload graphId and conceptId), review (paths that share concepts or belong to one cluster; action open-path), connect (paths that meet at shared concepts; action open-path), discover (the learner has no paths or everything is done; action create-goal). When a proposal is refused as a duplicate or because the inbox is full, do not propose again. Propose nothing when nothing is worth suggesting."
+
+type AgentChatMessage = {
+  role : "user" | "assistant"!
+  content : string!
+}
+type AgentToolKind = "input" | "read" | "invalid"
+type AgentToolCallActivity = {
+  type : "tool_call"!
+  tool : string!
+  kind : AgentToolKind
+  argsText : string!
+  timestamp : instant!
+  isExecuting : boolean
+}
+type AgentToolResultActivity = {
+  type : "tool_result"!
+  tool : string!
+  kind : AgentToolKind
+  success : boolean!
+  detail : string
+  rows : number
+  resultText : string!
+  timestamp : instant!
+}
+type AgentLlmCall = {
+  service : string!
+  provider : string!
+  model : string!
+  systemPrompt : string!
+  userPrompt : string!
+  toolCallsJson : string
+  attempt : number
+  durationMs : number!
+  promptTokens : number
+  completionTokens : number
+  cachedPromptTokens : number
+  costUSD : number
+}
+type AgentLlmResponseActivity = {
+  type : "llm_response"!
+  content : string!
+  llm : AgentLlmCall
+  timestamp : instant!
+}
+type AgentActivity = AgentToolCallActivity | AgentToolResultActivity | AgentLlmResponseActivity
+type AgentToolScope = {
+  scope : "declared"!
+  roles : [string]!
+  fireAndForget : boolean
+}
+type AgentToolField = {
+  name : string!
+  type : string!
+  required : boolean
+  values : [string]
+  properties : [AgentToolField]
+  description : string
+}
+type AgentToolInput = {
+  event : EventAddress!
+  roles : [string]!
+  payload : [AgentToolField]
+  fireAndForget : boolean
+  confirm : boolean
+  reports : [string]
+}
+type AgentToolRead = {
+  read : string!
+  roles : [string]!
+  fields : [string]
+}
+type AgentTool = AgentToolScope | AgentToolInput | AgentToolRead
+type SuggestionProposal = {
+  kind : string
+  title : string
+  body : string
+  action : string
+  href : string
+  subject : string
+  signature : string
+  payload : Map string string
+}
+type KnowledgeTopic = { label : string!, keywords : [string], weight : number }
+type ResearchPaper = { id : string!, title : string, summary : string, authors : [string], published : string, url : string }
+type KnowledgePathCluster = { id : string, name : string, size : number }
+type CompanionCourseRef = { nodeId : string!, sourceGraphId : string }
+type CompanionCourseModule = { title : string!, conceptRefs : [CompanionCourseRef] }
+type CompanionCourse = { id : string!, graphId : string!, title : string!, description : string, modules : [CompanionCourseModule], publishStatus : string }
+type KnowledgePath = { id : string!, title : string, description : string, conceptCount : number, levelCount : number, seedConcept : string, clusterId : string, createdAt : number, updatedAt : number }
+type KnowledgeConcept = { id : string!, name : string, description : string, layer : number, isSeed : boolean, sequence : number, prerequisites : [string], parents : [string], masteryLevel : number, hasLesson : boolean, canonicalKey : string, routeKey : string }
+type KnowledgeConceptRef = { id : string!, name : string, routeKey : string }
+type KnowledgeLayer = { layerNumber : number, goal : string, review : string, concepts : [KnowledgeConcept] }
+type KnowledgeNote = { id : string!, text : string, selectedText : string, timestamp : number }
+type KnowledgeQuestion = { id : string!, question : string, answer : string, selectedText : string, timestamp : number }
+type KnowledgeSimilarity = { source : string, target : string, weight : number }
+type KnowledgeSharedConcepts = { source : string, target : string, weight : number, shared : [string], linked : boolean }
+
+type SiteLanguage = { code : string!, label : string!, href : string! }
+type KflowNavEntry = { key : "home" | "create" | "import" | "companion" | "settings" | "course" | "mentor" | "courses"!, href : string!, icon : string! }
+
+orbital KflowCompanionRecords {
+  uses Identity from "std/behaviors/std-identity"
+  config {
+    pathPrefix : string = ""
+      @label "Language path prefix"
+      @description "The language prefix the run history page's chrome stays inside; the records orbital is imported once, so the page is the English one."
+      @tier "presentation"
+    pagePath : string = "/companion/runs"
+      @label "Current page"
+      @description "The run history page's path; marks the active navigation entry."
+      @tier "presentation"
+    languages : [SiteLanguage] = [{ code: "en", label: "English", href: "/companion/runs" }]
+      @label "This page in each language"
+      @description "The run history page as the app shell's language picker lists it."
+      @tier "presentation"
+    nav : [KflowNavEntry] = [{ key: "home", href: "/home", icon: "house" }, { key: "create", href: "/start", icon: "plus" }, { key: "import", href: "/import", icon: "upload" }, { key: "companion", href: "/companion", icon: "sparkles" }, { key: "settings", href: "/settings", icon: "settings" }]
+      @label "Menu"
+      @description "The app shell's menu entries, handed to kflow-chrome's nav; KFlow's own five by default."
+  }
+  uses Chrome from "kflow/kflow-chrome" {
+    config {
+      pathPrefix: @config.pathPrefix
+      pagePath: @config.pagePath
+      languages: @config.languages
+      nav: @config.nav
+    }
+  }
+  uses Trace from "std/behaviors/std-agent-trace"
+  uses Arxiv from "std/behaviors/std-arxiv"
+
+  expects page "/settings"
+  expects page "/companion"
+
+  entity KflowCompanionHost [runtime] {
+    id : string!
+  }
+
+  entity Learner [persistent: learners, identity] {
+    @create none "The identity row: the sign-in persist writes it before the viewer has a role, so no creator check can hold."
+    @read (!= @user.role "anonymous")
+    id : string!
+    name : string! @description "Display name of the signed-in learner, shown in the app bar and on their account card." @synonyms "full name, display name"
+    email : email @description "Email address of the signed-in learner." @synonyms "contact, address, mail"
+    role : "learner" | "admin" @description "What this person may do in KFlow: a learner owns their own rows; an admin may also read and write every learner's knowledge rows (the knowledge migration runs as one)." @synonyms "permission, access level" = learner
+  }
+
+  ;; The companion's conversation, memory, run record and suggestions are private to the learner they belong to.
+  entity KflowAssistantMessage [persistent: assistantMessages] {
+    @read (= (object/get @entity ownerId) @user.id)
+    @create (= (object/get @entity ownerId) @user.id)
+    @update (= (object/get @entity ownerId) @user.id)
+    @delete (= (object/get @entity ownerId) @user.id)
+    @index { fields: ["chatId", "ownerId"], orderBy: "createdAt" }
+    id : string!
+    ownerId : Learner! @description "Whose conversation this message belongs to." @synonyms "user, owner"
+    role : "user" | "assistant" @description "Who said it." = user
+    content : string! @description "What was said." @synonyms "text, message"
+    createdAt : instant! @description "When it was said." @synonyms "time, timestamp"
+    chatId : KflowAssistantChat? @description "The conversation this message belongs to." @synonyms "conversation, thread" = null
+  }
+
+  entity KflowAssistantMemory [persistent: assistantMemories] {
+    @read (= (object/get @entity ownerId) @user.id)
+    @create (= (object/get @entity ownerId) @user.id)
+    @update (= (object/get @entity ownerId) @user.id)
+    @delete (= (object/get @entity ownerId) @user.id)
+    @index { fields: ["ownerId"], orderBy: "createdAt:desc" }
+    @index { fields: ["ownerId"], orderBy: "createdAt" }
+    id : string!
+    ownerId : Learner! @description "Whose memory this is." @synonyms "user, owner"
+    content : string! @description "What is remembered." @synonyms "memory, note"
+    embedding : [number] = []
+    createdAt : instant!
+    pendingMessages : [AgentChatMessage] @intrinsic = []
+    pendingQuery : string @intrinsic = ""
+    pendingContent : string @intrinsic = ""
+    queryVector : [number] @intrinsic = []
+  }
+
+  entity KflowAssistantRun [persistent: assistantRuns] {
+    @read (= (object/get @entity ownerId) @user.id)
+    @create (= (object/get @entity ownerId) @user.id)
+    @update (= (object/get @entity ownerId) @user.id)
+    @delete (= (object/get @entity ownerId) @user.id)
+    @index { fields: ["ownerId"], orderBy: "recordedAt:desc" }
+    id : string!
+    ownerId : Learner! @description "Whose request this run answered." @synonyms "user, owner"
+    outcome : "answered" | "failed" = answered
+    reply : string = ""
+    error : string = ""
+    steps : [AgentActivity] = []
+    promptTokens : number = 0
+    completionTokens : number = 0
+    totalTokens : number = 0
+    modelCalls : number = 0
+    recordedAt : instant
+  }
+
+  entity KflowAssistantChat [persistent: assistantChats] {
+    @read (= (object/get @entity ownerId) @user.id)
+    @create (= (object/get @entity ownerId) @user.id)
+    @update (= (object/get @entity ownerId) @user.id)
+    @delete (= (object/get @entity ownerId) @user.id)
+    @index { fields: ["ownerId"], orderBy: "lastActiveAt:desc" }
+    @index { fields: ["id", "ownerId"], orderBy: "createdAt" }
+    id : string!
+    ownerId : Learner! @description "Whose conversation this is." @synonyms "user, owner"
+    title : string @description "The conversation's first request, shown in the conversation list." @synonyms "name, subject" = ""
+    startedAt : instant @description "When the conversation started." @synonyms "created, opened"
+    lastActiveAt : instant! @description "When the conversation was last used." @synonyms "last used, updated, recent"
+    pendingMessage : string @intrinsic = ""
+    pendingReply : string @intrinsic = ""
+  }
+
+  entity KflowSuggestion [persistent: kflowSuggestions] {
+    @read (= (object/get @entity ownerId) @user.id)
+    @create (= (object/get @entity ownerId) @user.id)
+    @update (= (object/get @entity ownerId) @user.id)
+    @delete (= (object/get @entity ownerId) @user.id)
+    id : string!
+    ownerId : Learner! @description "Whom this is proposed to." @synonyms "user, owner"
+    kind : string @description "expand, study, review, connect or discover." @synonyms "type, category" = ""
+    title : string @description "The suggestion in a line." @synonyms "headline, name" = ""
+    body : string @description "Why the companion proposes it." @synonyms "reasoning, reason, description" = ""
+    action : string @description "open-path, open-concept or create-goal: what accepting it does." @synonyms "event, command" = ""
+    href : string @description "A page accepting it opens; empty when the action decides." @synonyms "link, url, route" = ""
+    payload : Map string string @description "What the action needs (graphId, conceptId)." @synonyms "params, arguments, data" = {}
+    subject : string @description "What the suggestion is about (a path or concept id)." @synonyms "target, topic" = ""
+    signature : string @description "kind:action:subject. One signature is proposed to a learner at most once." @synonyms "dedup key, fingerprint" = ""
+    status : "pending" | "accepted" | "dismissed" @description "Where the suggestion stands." = pending
+    createdAt : instant @description "When it was proposed." @synonyms "time, timestamp"
+    resolvedAt : instant @description "When it was accepted or dismissed."
+    pendingProposal : SuggestionProposal @intrinsic = { kind: "", title: "", body: "", action: "", href: "", subject: "", signature: "", payload: {} }
+  }
+
+  entity KflowSuggestionRun [persistent: kflowSuggestionRuns] {
+    @read (= (object/get @entity ownerId) @user.id)
+    @create (= (object/get @entity ownerId) @user.id)
+    @update (= (object/get @entity ownerId) @user.id)
+    @delete (= (object/get @entity ownerId) @user.id)
+    @index { fields: ["ownerId"], orderBy: "ranAt:desc" }
+    id : string!
+    ownerId : Learner! @description "Whose run this was." @synonyms "user, owner"
+    ranAt : instant @description "When the companion was last asked to look." @synonyms "time, started"
+  }
+
+  ;; The companion's abilities (mounted by the organism on every page that carries the companion): each declared input is one tool the model may call. Reads return the
+  ;; knowledge service's result as the declared event; acts change the learner's paths exactly as the
+  ;; learner's own buttons do (same service calls, same refusals).
+  trait KflowCompanionTools -> KflowCompanionHost [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+
+      COMPANION_READ_PATHS -> ready when (== (default ?search "") "")
+        (emit KNOWLEDGE_LIST_PATHS { sort: "recent", limit: @config.pathsLimit, key: (as (str/concat @config.callScope "|" @config.callName "|COMPANION_PATHS") CallKey) })
+      COMPANION_READ_PATHS -> ready when (!= (default ?search "") "")
+        (emit KNOWLEDGE_LIST_PATHS { search: ?search, sort: "recent", limit: @config.pathsLimit, key: (as (str/concat @config.callScope "|" @config.callName "|COMPANION_PATHS") CallKey) })
+      COMPANION_READ_PATH_MAP -> ready
+        (emit KNOWLEDGE_PATH_MAP { key: (as (str/concat @config.callScope "|" @config.callName "|COMPANION_PATH_MAP") CallKey) })
+      COMPANION_READ_LEVELS -> ready
+        (emit KNOWLEDGE_CONCEPTS_BY_LAYER { graphId: ?graphId, key: (as (str/concat @config.callScope "|" @config.callName "|COMPANION_LEVELS") CallKey) })
+      COMPANION_READ_CONCEPT -> ready
+        (emit KNOWLEDGE_CONCEPT_DETAIL { graphId: ?graphId, routeKey: ?routeKey, key: (as (str/concat @config.callScope "|" @config.callName "|COMPANION_CONCEPT") CallKey) })
+      COMPANION_READ_TOPICS -> ready
+        (emit KNOWLEDGE_CURRENT_TOPICS { limit: @config.topicsLimit, sinceDays: @config.topicsSinceDays, key: (as (str/concat @config.callScope "|" @config.callName "|COMPANION_TOPICS") CallKey) })
+      COMPANION_SEARCH_PAPERS -> ready
+        (emit ARXIV_SEARCH { query: ?query, maxResults: @config.papersLimit })
+
+      COMPANION_CREATE_GOAL -> ready
+        (emit KNOWLEDGE_CREATE_GOAL_WITH_GRAPH { anchorAnswer: ?anchorAnswer, key: (as (str/concat @config.callScope "|" @config.callName "|COMPANION_GOAL_CREATED") CallKey) })
+      COMPANION_EXPAND -> ready when (> (default ?numConcepts 0) 0)
+        (emit KNOWLEDGE_EXPAND { graphId: ?graphId, numConcepts: ?numConcepts, key: (as (str/concat @config.callScope "|" @config.callName "|COMPANION_EXPANDED") CallKey) })
+      COMPANION_EXPAND -> ready when (<= (default ?numConcepts 0) 0)
+        (emit KNOWLEDGE_EXPAND { graphId: ?graphId, numConcepts: @config.expandConcepts, key: (as (str/concat @config.callScope "|" @config.callName "|COMPANION_EXPANDED") CallKey) })
+      COMPANION_MARK_LEARNED -> ready
+        (emit KNOWLEDGE_MARK_LEARNED { graphId: ?graphId, conceptId: ?conceptId, learned: ?learned, key: (as (str/concat @config.callScope "|" @config.callName "|COMPANION_LEARNED") CallKey) })
+      COMPANION_READ_COURSES -> ready when (= (default ?graphId "") "")
+        (emit KNOWLEDGE_LIST_COURSES { graphId: null, key: (as (str/concat @config.callScope "|" @config.callName "|COMPANION_COURSES") CallKey) })
+      COMPANION_READ_COURSES -> ready when (!= (default ?graphId "") "")
+        (emit KNOWLEDGE_LIST_COURSES { graphId: ?graphId, key: (as (str/concat @config.callScope "|" @config.callName "|COMPANION_COURSES") CallKey) })
+      COMPANION_READ_COURSE -> ready
+        (emit KNOWLEDGE_COURSE_DETAIL { graphId: ?graphId, courseId: ?courseId, key: (as (str/concat @config.callScope "|" @config.callName "|COMPANION_COURSE") CallKey) })
+      COMPANION_ADD_NOTE -> ready
+        (emit KNOWLEDGE_ADD_NOTE { graphId: ?graphId, lessonId: ?lessonId, text: ?text, key: (as (str/concat @config.callScope "|" @config.callName "|COMPANION_NOTE_ADDED") CallKey) })
+
+      COMPANION_PATHS -> ready
+      COMPANION_COURSES -> ready
+      COMPANION_COURSE -> ready
+      COMPANION_PATH_MAP -> ready
+      COMPANION_LEVELS -> ready
+      COMPANION_CONCEPT -> ready
+      COMPANION_TOPICS -> ready
+      COMPANION_TOPICS_FOUND -> ready
+        (emit COMPANION_TOPICS { topics: ?topics })
+      COMPANION_PAPERS -> ready
+      COMPANION_ARXIV_FOUND -> ready
+        (emit COMPANION_PAPERS { results: ?results })
+      COMPANION_ARXIV_FAILED -> ready
+        (emit COMPANION_FAILED { error: ?error, code: ?kind })
+      COMPANION_GOAL_CREATED -> ready
+        (emit KFLOW_PATH_CREATED { graphId: ?graphId, title: ?goalTitle })
+        (emit SUGGESTIONS_TRIGGERED {})
+      COMPANION_EXPANDED -> ready
+        (emit SUGGESTIONS_TRIGGERED {})
+      COMPANION_LEARNED -> ready
+        (emit SUGGESTIONS_TRIGGERED {})
+      COMPANION_NOTE_ADDED -> ready
+      COMPANION_FAILED -> ready
+        (render-ui toast { type: alert, variant: error, message: ?error })
+    }
+
+    emits {
+      COMPANION_TOPICS -> external {
+        topics : [KnowledgeTopic]
+      }
+        @description "The topics the learner is working on now."
+        @tier "domain"
+      COMPANION_PAPERS -> external {
+        results : [ResearchPaper]
+      }
+        @description "Research papers matching the search, most relevant first."
+        @tier "domain"
+      COMPANION_FAILED -> external {
+        error : string
+        code : string
+      }
+        @description "The knowledge service refused or could not do what was asked; the error says why."
+        @tier "domain"
+      KFLOW_PATH_CREATED -> external {
+        graphId : string!
+        title : string!
+      }
+        @description "A learning path was created."
+        @tier "domain"
+      SUGGESTIONS_TRIGGERED -> external {
+      }
+        @description "Something changed in the learner's paths, a reason for the companion to look for suggestions."
+        @tier "domain"
+      ARXIV_SEARCH {
+        query : string!
+        maxResults : number
+      }
+        @description "Ask the arXiv client to search papers for a companion search."
+        @tier "secondary"
+      KNOWLEDGE_CURRENT_TOPICS -> external { limit : number, sinceDays : number, key : CallKey }
+        @description "Ask the knowledge layer for the learner's current topics."
+        @tier "secondary"
+      KNOWLEDGE_ADD_NOTE -> external { graphId : string!, lessonId : string!, text : string!, selectedText : string, key : CallKey }
+      KNOWLEDGE_CONCEPT_DETAIL -> external { graphId : string!, routeKey : string!, key : CallKey }
+      KNOWLEDGE_LIST_COURSES -> external { graphId : string?, key : CallKey }
+      KNOWLEDGE_COURSE_DETAIL -> external { graphId : string!, courseId : string!, key : CallKey }
+      KNOWLEDGE_CONCEPTS_BY_LAYER -> external { graphId : string!, key : CallKey, pageBound : boolean }
+      KNOWLEDGE_CREATE_GOAL_WITH_GRAPH -> external { anchorAnswer : string!, key : CallKey }
+      KNOWLEDGE_EXPAND -> external { graphId : string!, numConcepts : number?, difficulty : "beginner" | "intermediate" | "advanced", key : CallKey }
+      KNOWLEDGE_LIST_PATHS -> external { search : string?, sort : string, clusterId : string, page : number, limit : number, key : CallKey, pageBound : boolean }
+      KNOWLEDGE_MARK_LEARNED -> external { graphId : string!, conceptId : string!, learned : boolean!, key : CallKey }
+      KNOWLEDGE_PATH_MAP -> external { key : CallKey, pageBound : boolean }
+    }
+
+    listens {
+      KflowCompanionArxiv.ARXIV_SEARCH_RESULT -> COMPANION_ARXIV_FOUND
+      KflowCompanionArxiv.ARXIV_SEARCH_ERROR -> COMPANION_ARXIV_FAILED
+      COMPANION_ARXIV_FOUND {
+        results : [ResearchPaper]
+      }
+      COMPANION_ARXIV_FAILED {
+        error : string!
+        kind : string!
+      }
+      *.KNOWLEDGE_TOPICS_RESULT -> COMPANION_TOPICS_FOUND when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_TOPICS"))
+      *.KNOWLEDGE_FAILED -> COMPANION_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_TOPICS"))
+      COMPANION_TOPICS_FOUND {
+        topics : [KnowledgeTopic]
+      }
+      COMPANION_READ_PATHS -> input {
+        search : string?
+      }
+        @description "List the learner's learning paths, most recent first, each with its id, title, description, concept and level counts and cluster. Pass `search` to rank them by meaning; omit it for all."
+      COMPANION_READ_PATH_MAP -> input {
+      }
+        @description "Every learning path with how they relate: similarity between paths, concepts they share, and clusters. Use it to find paths that overlap or belong together."
+      COMPANION_READ_LEVELS -> input {
+        graphId : string!
+      }
+        @description "One path's goal and its levels, each level with its concepts (id, name, description, prerequisites, mastery 0 to 3, whether a lesson exists). Take graphId from the paths list. A concept with mastery below 3 is not learned yet; the last level is the one that can be expanded."
+      COMPANION_READ_CONCEPT -> input {
+        graphId : string!
+        routeKey : string!
+      }
+        @description "One concept with its lesson text, lessonId, notes, questions and its prerequisite, previous and next concepts. Take the graphId and the concept's routeKey from the path's levels; other tools take the concept's id."
+      COMPANION_READ_TOPICS -> input {
+      }
+        @description "The topics the learner worked on most recently, most current first."
+      COMPANION_SEARCH_PAPERS -> input {
+        query : string!
+      }
+        @description "Search published research papers (arXiv) by topic. Use it to look beyond the learner's graph: a deeper topic in a field they study, a link between two of their paths, or a new direction in their field. Each paper has a title, summary, authors, date and url."
+      COMPANION_CREATE_GOAL -> input {
+        anchorAnswer : string!
+      }
+        @description "Create a new learning goal and path from what the learner wants to learn, in their own words. Returns the new path's graphId and title. The path starts empty: call expand with the graphId to build its first level."
+      COMPANION_EXPAND -> input {
+        graphId : string!
+        numConcepts : number?
+      }
+        @description "Generate the next level of concepts for a path. numConcepts is how many to add; omit it for the default."
+      COMPANION_MARK_LEARNED -> input {
+        graphId : string!
+        conceptId : string!
+        learned : boolean!
+      }
+        @description "Mark a concept learned (true) or not yet learned (false). Only do this when the learner says they have learned it."
+      COMPANION_ADD_NOTE -> input {
+        graphId : string!
+        lessonId : string!
+        text : string!
+      }
+        @description "Attach a note to a concept's lesson. lessonId comes from reading the concept; a concept without a lesson cannot take a note."
+      *.KNOWLEDGE_ADD_NOTE_RESULT -> COMPANION_NOTE_ADDED when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_NOTE_ADDED"))
+      *.KNOWLEDGE_FAILED -> COMPANION_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_NOTE_ADDED"))
+      *.KNOWLEDGE_PROGRESS_RESULT -> COMPANION_LEARNED when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_LEARNED"))
+      *.KNOWLEDGE_FAILED -> COMPANION_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_LEARNED"))
+      *.KNOWLEDGE_EXPAND_RESULT -> COMPANION_EXPANDED when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_EXPANDED"))
+      *.KNOWLEDGE_FAILED -> COMPANION_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_EXPANDED"))
+      *.KNOWLEDGE_CREATE_GOAL_WITH_GRAPH_RESULT -> COMPANION_GOAL_CREATED when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_GOAL_CREATED"))
+      *.KNOWLEDGE_FAILED -> COMPANION_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_GOAL_CREATED"))
+      *.KNOWLEDGE_CONCEPT_DETAIL_RESULT -> COMPANION_CONCEPT when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_CONCEPT"))
+      *.KNOWLEDGE_FAILED -> COMPANION_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_CONCEPT"))
+      *.KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT -> COMPANION_LEVELS when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_LEVELS"))
+      *.KNOWLEDGE_FAILED -> COMPANION_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_LEVELS"))
+      *.KNOWLEDGE_PATH_MAP_RESULT -> COMPANION_PATH_MAP when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_PATH_MAP"))
+      *.KNOWLEDGE_FAILED -> COMPANION_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_PATH_MAP"))
+      *.KNOWLEDGE_LIST_PATHS_RESULT -> COMPANION_PATHS when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_PATHS"))
+      *.KNOWLEDGE_LIST_COURSES_RESULT -> COMPANION_COURSES when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_COURSES"))
+      *.KNOWLEDGE_FAILED -> COMPANION_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_COURSES"))
+      *.KNOWLEDGE_COURSE_RESULT -> COMPANION_COURSE when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_COURSE"))
+      *.KNOWLEDGE_FAILED -> COMPANION_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_COURSE"))
+      COMPANION_COURSES {
+        courses : [CompanionCourse]
+      }
+      COMPANION_COURSE {
+        course : CompanionCourse
+      }
+      COMPANION_READ_COURSES -> input {
+        graphId : string?
+      }
+        @description "List courses with their id, path (graphId), title, description, publish status and modules; each module has a title and the concept ids it holds. Pass a path's graphId for that path's courses; omit it for every course."
+      COMPANION_READ_COURSE -> input {
+        graphId : string!
+        courseId : string!
+      }
+        @description "One course with its title, description, publish status and modules (each a title and the concept ids it holds). Take graphId and courseId from the course list or the page context; read the path's levels for the concepts' names."
+      *.KNOWLEDGE_FAILED -> COMPANION_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|COMPANION_PATHS"))
+      COMPANION_CONCEPT {
+        concept : KnowledgeConcept
+        lessonId : string
+        lesson : string
+        prerequisites : [KnowledgeConceptRef]
+        previous : [KnowledgeConceptRef]
+        next : [KnowledgeConceptRef]
+        notes : [KnowledgeNote]
+        questions : [KnowledgeQuestion]
+      }
+        @description "One concept with its lesson, notes, questions and neighbours."
+        @tier "domain"
+      COMPANION_EXPANDED {
+        levelName : string
+        added : [KnowledgeConcept]
+      }
+        @description "The path got its next level of concepts."
+        @tier "domain"
+      COMPANION_GOAL_CREATED {
+        graphId : string
+        goalTitle : string
+      }
+        @description "A learning goal and its path were created."
+        @tier "domain"
+      COMPANION_LEARNED {
+        masteryLevel : number
+      }
+        @description "The concept's mastery was updated."
+        @tier "domain"
+      COMPANION_LEVELS {
+        graphId : string
+        title : string
+        goal : string
+        seedConcept : string
+        layers : [KnowledgeLayer]
+      }
+        @description "A path's goal and its levels of concepts."
+        @tier "domain"
+      COMPANION_NOTE_ADDED {
+        note : KnowledgeNote
+      }
+        @description "The note was attached to the lesson."
+        @tier "domain"
+      COMPANION_PATHS {
+        items : [KnowledgePath]
+        total : number
+        clusters : [KnowledgePathCluster]
+      }
+        @description "The learner's paths, most recent first."
+        @tier "domain"
+      COMPANION_PATH_MAP {
+        paths : [KnowledgePath]
+        similarity : [KnowledgeSimilarity]
+        sharedConcepts : [KnowledgeSharedConcepts]
+        clusters : [KnowledgePathCluster]
+      }
+        @description "Every path with how they relate."
+        @tier "domain"
+    }
+
+    config {
+      pathsLimit : number = 20
+        @label "Paths per read"
+        @description "How many paths one read returns to the model."
+        @tier "policy"
+      topicsLimit : number = 8
+        @label "Topics per read"
+        @tier "policy"
+      topicsSinceDays : number = 30
+        @label "Topic window (days)"
+        @tier "policy"
+      papersLimit : number = 5
+        @label "Papers per search"
+        @description "How many research papers one search returns to the model."
+        @tier "policy"
+      expandConcepts : number = 10
+        @label "Concepts per new level"
+        @description "How many concepts an expand adds when the model does not say."
+        @tier "domain"
+      callName : string = "KflowCompanionTools"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+  }
+
+  trait KflowCompanionArxivFetch = Arxiv.traits.ArxivFetch {
+    events {
+      HTTP_REPLIED: KFLOW_COMPANION_ARXIV_FETCH_REPLIED
+      HTTP_FAILED: KFLOW_COMPANION_ARXIV_FETCH_FAILED
+    }
+    listens {
+      KflowCompanionArxiv.ARXIV_HTTP_SEND -> HTTP_SEND
+    }
+  }
+
+  trait KflowCompanionArxiv = Arxiv.traits.ArxivClient {
+    listens {
+      KflowCompanionTools.ARXIV_SEARCH -> ARXIV_SEARCH
+      ARXIV_SEARCH_REPLIED {
+        key : string!
+        status : number!
+        headers : Map string string
+        body : bytes!
+      }
+      ARXIV_SEARCH_FAILED {
+        key : string
+        error : string!
+        kind : string!
+      }
+      KflowCompanionArxivFetch.KFLOW_COMPANION_ARXIV_FETCH_REPLIED -> ARXIV_SEARCH_REPLIED
+      KflowCompanionArxivFetch.KFLOW_COMPANION_ARXIV_FETCH_FAILED -> ARXIV_SEARCH_FAILED
+    }
+  }
+
+  trait KflowRunsLayout = Chrome.traits.KflowAppLayout -> KflowCompanionHost {
+    config {
+      contentTrait: @trait.KflowRunHistory
+      sidebarTrait: @trait.KflowRunsRecent
+      headerTrait: @trait.KflowRunsThemeMenu
+    }
+  }
+
+  trait KflowRunsRecent = Chrome.traits.KflowRecent { config { pickerTrait: @trait.KflowRunsLanguage } }
+  trait KflowRunsLanguage = Chrome.traits.KflowLanguagePicker {}
+  trait KflowRunsThemeMenu = Chrome.traits.KflowThemeMenu {}
+
+  trait KflowRunsChromeRoute = Chrome.traits.KflowChromeRoute {
+  }
+
+  trait KflowRunHistory = Trace.traits.AgentRunBrowse -> KflowAssistantRun {
+  }
+
+  trait LearnerDevPersonas = Identity.traits.DevPersonas -> Learner { }
+
+  trait PersonaBinding = Identity.traits.PersonaBinding {
+    config {
+      identityEntity: Learner
+    }
+    listens {
+      LearnerDevPersonas.PERSONA_BEARER -> PERSONA_BEARER_PRESENT per (str/concat "bind-" @payload.requestId)
+      LearnerDevPersonas.PERSONA_VERIFIED -> BEARER_VERIFIED per (str/concat "bind-" @payload.requestId)
+      LearnerDevPersonas.PERSONA_REFUSED -> REFUSED_SEEN per (str/concat "bind-" @payload.requestId)
+    }
+  }
+
+  page "/companion/runs" as KflowCompanionRunsPage -> KflowRunsLayout, KflowRunsRecent, KflowRunsChromeRoute, KflowRunHistory, KflowRunsLanguage, KflowRunsThemeMenu, KflowCompanionTools, KflowCompanionArxiv, KflowCompanionArxivFetch
+  page boot as LearnerDevPersonasStart -> LearnerDevPersonas, PersonaBinding
+}
+
+orbital KflowCompanion {
+  expects page "/settings"
+  expects page "/start"
+  expects page "/paths/:graphId"
+  expects page "/paths/:graphId/concepts/:routeKey"
+
+  config {
+    pathPrefix : string = ""
+      @label "Language path prefix"
+      @description "Empty for English, /ar or /sl for the other languages; every in-app link and navigation is prefixed with it."
+    pagePath : string = "/companion"
+      @label "Current page"
+      @description "The companion page's path; marks the active navigation entry."
+    languages : [SiteLanguage] = [{ code: "en", label: "English", href: "/companion" }, { code: "ar", label: "العربية", href: "/ar/companion" }, { code: "sl", label: "Slovenščina", href: "/sl/companion" }]
+      @label "This page in each language"
+      @description "This page under each language prefix, listed in the app shell's language picker."
+    nav : [KflowNavEntry] = [{ key: "home", href: "/home", icon: "house" }, { key: "create", href: "/start", icon: "plus" }, { key: "import", href: "/import", icon: "upload" }, { key: "companion", href: "/companion", icon: "sparkles" }, { key: "settings", href: "/settings", icon: "settings" }]
+      @label "Menu"
+      @description "The app shell's menu entries, handed to kflow-chrome's nav; KFlow's own five by default."
+    suggestionsHref : string = "/agent-suggestions"
+      @label "Suggestions page"
+      @description "Where the suggestions page lives."
+      @tier "presentation"
+    runsHref : string = "/companion/runs"
+      @label "Assistant run history page"
+      @description "Where the assistant's past runs are listed."
+      @tier "presentation"
+    historyHref : string = "/agent-suggestions/history"
+      @label "Past suggestions page"
+      @description "Where accepted and dismissed suggestions are listed."
+      @tier "presentation"
+  }
+  uses Chrome from "kflow/kflow-chrome" {
+    config {
+      pathPrefix: @config.pathPrefix
+      pagePath: @config.pagePath
+      languages: @config.languages
+      nav: @config.nav
+    }
+  }
+  uses AgentSession from "std/behaviors/std-agent-session"
+
+
+  entity CompanionView [runtime] {
+    id : string!
+  }
+
+  ;; Accepting a suggestion that carries no href routes by its action.
+  trait KflowSuggestionRoute -> CompanionView [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      SUGGESTION_ACCEPTED -> idle when (and (== (default ?href "") "") (== ?action "open-path"))
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" (object/get (default ?payload {}) graphId "")) (str/concat @config.prefix "/paths/" (object/get (default ?payload {}) graphId ""))))
+      SUGGESTION_ACCEPTED -> idle when (and (== (default ?href "") "") (== ?action "open-concept"))
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" (object/get (default ?payload {}) graphId "") "/concepts/" (object/get (default ?payload {}) conceptId "")) (str/concat @config.prefix "/paths/" (object/get (default ?payload {}) graphId "") "/concepts/" (object/get (default ?payload {}) conceptId ""))))
+      SUGGESTION_ACCEPTED -> idle when (and (== (default ?href "") "") (== ?action "create-goal"))
+        (navigate (if (== @config.prefix "") "/start" (str/concat @config.prefix "/start")))
+      SUGGESTION_ACCEPTED -> idle when (and (== (default ?href "") "") (!= ?action "open-path") (!= ?action "open-concept") (!= ?action "create-goal"))
+    }
+
+    listens {
+      *.SUGGESTION_ACCEPTED -> SUGGESTION_ACCEPTED
+      SUGGESTION_ACCEPTED {
+        id : string
+        kind : string
+        action : string
+        href : string
+        subject : string
+        payload : Map string string
+      }
+        @description "A suggestion was accepted; one that carries no href is routed by its action to the path, the concept or the goal question."
+        @tier "domain"
+    }
+
+    config {
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @description "The language prefix every navigation of this trait stays inside."
+        @tier "presentation"
+    }
+  }
+
+  trait KflowCompanionLayout = Chrome.traits.KflowAppLayout -> CompanionView {
+    config {
+      contentTrait: @trait.KflowCompanionConversation
+      sidebarTrait: @trait.KflowCompanionRecent
+      headerTrait: @trait.KflowCompanionThemeMenu
+      assistantContext: false
+    }
+  }
+
+  trait KflowCompanionRecent = Chrome.traits.KflowRecent { config { pickerTrait: @trait.KflowCompanionLanguage } }
+  trait KflowCompanionLanguage = Chrome.traits.KflowLanguagePicker {}
+  trait KflowCompanionThemeMenu = Chrome.traits.KflowThemeMenu {}
+
+  trait KflowCompanionChromeRoute = Chrome.traits.KflowChromeRoute {
+  }
+
+  trait KflowCompanionConversation = AgentSession.traits.AgentConversation {
+    config {
+      placeholder: (i18n/t "chat.placeholder")
+      emptyTitle: (i18n/t "chat.greeting")
+      newChatLabel: (i18n/t "chat.newChat")
+      chatsLabel: (i18n/t "chat.chats")
+      memoryLabel: (i18n/t "chat.memory")
+      untitledLabel: (i18n/t "chat.untitled")
+      chatsEmptyTitle: (i18n/t "chat.chatsEmpty")
+      memoryEmptyTitle: (i18n/t "chat.memoryEmpty")
+      backLabel: (i18n/t "chat.back")
+      links: [{ label: (i18n/t "chat.suggestions"), href: @config.suggestionsHref }, { label: (i18n/t "chat.suggestionHistory"), href: @config.historyHref }, { label: (i18n/t "chat.runHistory"), href: @config.runsHref }]
+    }
+  }
+
+  page "/companion" as KflowCompanionPage -> KflowCompanionLayout, KflowCompanionRecent, KflowCompanionChromeRoute, KflowCompanionConversation, KflowSuggestionRoute, KflowCompanionLanguage, KflowCompanionThemeMenu
+}

@@ -1,0 +1,439 @@
+{
+    "atom": "knowledge/atoms/knowledge-answer.lolo",
+    "trait": "Answerer",
+    "note": "knowledge-answer Answerer takes its asks on keyed rows: the answer, the failures and the progress go out under the key the ask came with, and a re-ask during a run is kept (latest wins) and run after it.",
+    "cases": [
+        {
+            "id": "the-answer-goes-out-under-the-callers-key",
+            "config": {},
+            "steps": [
+                {
+                    "event": "AnswerStored",
+                    "from": "generating",
+                    "entity": {
+                        "id": "u1|Lesson|Ask",
+                        "callKey": "Lesson|Ask",
+                        "graphId": "g1",
+                        "conceptId": "c1",
+                        "question": "Why?",
+                        "selectedText": "",
+                        "relatedHits": [],
+                        "hitRows": [],
+                        "questionView": {
+                            "id": "q1",
+                            "question": "Why?",
+                            "answer": "Because.",
+                            "selectedText": "",
+                            "timestamp": "2026-01-01T00:00:00.000Z"
+                        }
+                    },
+                    "payload": {},
+                    "expect": {
+                        "state": "idle",
+                        "emits": [
+                            {
+                                "event": "KNOWLEDGE_ANSWER_QUESTION_RESULT",
+                                "payload": {
+                                    "key": "Lesson|Ask",
+                                    "question": {
+                                        "id": "q1",
+                                        "question": "Why?",
+                                        "answer": "Because.",
+                                        "selectedText": "",
+                                        "timestamp": "2026-01-01T00:00:00.000Z"
+                                    },
+                                    "relatedConcepts": []
+                                }
+                            },
+                            {
+                                "event": "AnswerAgain"
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a-failed-run-answers-under-the-asks-key",
+            "config": {},
+            "steps": [
+                {
+                    "event": "AnswerFail",
+                    "from": "idle",
+                    "entity": {
+                        "id": "u1|Lesson|Ask",
+                        "callKey": "Lesson|Ask",
+                        "again": false
+                    },
+                    "payload": {
+                        "message": "store down"
+                    },
+                    "expect": {
+                        "state": "idle",
+                        "emits": [
+                            {
+                                "event": "KNOWLEDGE_FAILED",
+                                "payload": {
+                                    "action": "answerQuestion",
+                                    "code": "SERVICE_ERROR",
+                                    "error": "store down",
+                                    "key": "Lesson|Ask"
+                                }
+                            },
+                            {
+                                "event": "AnswerAgain"
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a-refused-ask-answers-under-its-own-key",
+            "config": {},
+            "steps": [
+                {
+                    "event": "KNOWLEDGE_ANSWER_QUESTION",
+                    "from": "idle",
+                    "entity": {
+                        "id": "anonymous|Lesson|Ask",
+                        "callKey": "",
+                        "again": false
+                    },
+                    "payload": {
+                        "graphId": "",
+                        "conceptId": "c1",
+                        "question": "Why?",
+                        "key": "Lesson|Ask"
+                    },
+                    "expect": {
+                        "state": "idle",
+                        "emits": [
+                            {
+                                "event": "KNOWLEDGE_FAILED",
+                                "payload": {
+                                    "action": "answerQuestion",
+                                    "code": "VALIDATION_ERROR",
+                                    "key": "Lesson|Ask"
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a-re-ask-during-a-run-is-kept-to-run-after-it-latest-wins",
+            "config": {},
+            "steps": [
+                {
+                    "event": "KNOWLEDGE_ANSWER_QUESTION",
+                    "from": "generating",
+                    "entity": {
+                        "id": "anonymous|Lesson|Ask",
+                        "callKey": "Lesson|Ask",
+                        "again": false
+                    },
+                    "payload": {
+                        "graphId": "g1",
+                        "conceptId": "c1",
+                        "question": "Again?",
+                        "key": "Lesson|Ask"
+                    },
+                    "expect": {
+                        "state": "generating",
+                        "emitCounts": {
+                            "KNOWLEDGE_FAILED": 0
+                        }
+                    }
+                },
+                {
+                    "event": "AnswerAgain",
+                    "from": "idle",
+                    "entity": {
+                        "id": "anonymous|Lesson|Ask",
+                        "callKey": "Lesson|Ask",
+                        "again": true,
+                        "againReq": {
+                            "graphId": "g1",
+                            "conceptId": "c1",
+                            "question": "Again?",
+                            "selectedText": null
+                        }
+                    },
+                    "payload": {},
+                    "expect": {
+                        "state": "idle",
+                        "emits": [
+                            {
+                                "event": "KNOWLEDGE_ANSWER_QUESTION",
+                                "payload": {
+                                    "graphId": "g1",
+                                    "conceptId": "c1",
+                                    "question": "Again?",
+                                    "key": "Lesson|Ask"
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "control-with-no-re-ask-the-run-ends-quietly",
+            "config": {},
+            "steps": [
+                {
+                    "event": "AnswerAgain",
+                    "from": "idle",
+                    "entity": {
+                        "id": "u1|Lesson|Ask",
+                        "callKey": "Lesson|Ask",
+                        "again": false
+                    },
+                    "payload": {},
+                    "expect": {
+                        "state": "idle",
+                        "emitCounts": {
+                            "KNOWLEDGE_ANSWER_QUESTION": 0
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "id": "the-model-ask-carries-the-rows-id",
+            "config": {},
+            "steps": [
+                {
+                    "event": "AnswerPromptGo",
+                    "from": "working",
+                    "entity": {
+                        "id": "u1|Lesson|Ask",
+                        "callKey": "Lesson|Ask",
+                        "again": false,
+                        "graphId": "g1",
+                        "conceptId": "c1",
+                        "question": "Why?",
+                        "selectedText": "",
+                        "difficulty": "intermediate",
+                        "ragHits": [],
+                        "hitRows": []
+                    },
+                    "payload": {},
+                    "expect": {
+                        "state": "generating",
+                        "emits": [
+                            {
+                                "event": "ANSWER_LLM_GENERATE",
+                                "payload": {
+                                    "key": "u1|Lesson|Ask"
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "the-model-ask-runs-at-the-temperature-knob",
+            "config": {
+                "temperature": 0
+            },
+            "steps": [
+                {
+                    "event": "AnswerPromptGo",
+                    "from": "working",
+                    "entity": {
+                        "id": "u1|Lesson|Ask",
+                        "callKey": "Lesson|Ask",
+                        "again": false,
+                        "graphId": "g1",
+                        "conceptId": "c1",
+                        "question": "Why?",
+                        "selectedText": "",
+                        "difficulty": "intermediate",
+                        "ragHits": [],
+                        "hitRows": []
+                    },
+                    "payload": {},
+                    "expect": {
+                        "state": "generating",
+                        "emits": [
+                            {
+                                "event": "ANSWER_LLM_GENERATE",
+                                "payload": {
+                                    "key": "u1|Lesson|Ask",
+                                    "temperature": 0
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "control-the-model-ask-runs-at-0.3-by-default",
+            "config": {},
+            "steps": [
+                {
+                    "event": "AnswerPromptGo",
+                    "from": "working",
+                    "entity": {
+                        "id": "u1|Lesson|Ask",
+                        "callKey": "Lesson|Ask",
+                        "again": false,
+                        "graphId": "g1",
+                        "conceptId": "c1",
+                        "question": "Why?",
+                        "selectedText": "",
+                        "difficulty": "intermediate",
+                        "ragHits": [],
+                        "hitRows": []
+                    },
+                    "payload": {},
+                    "expect": {
+                        "state": "generating",
+                        "emits": [
+                            {
+                                "event": "ANSWER_LLM_GENERATE",
+                                "payload": {
+                                    "key": "u1|Lesson|Ask",
+                                    "temperature": 0.3
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a-model-delta-for-the-row-streams-its-progress",
+            "config": {},
+            "steps": [
+                {
+                    "event": "AnswerDelta",
+                    "from": "generating",
+                    "entity": {
+                        "id": "u1|Lesson|Ask",
+                        "callKey": "Lesson|Ask",
+                        "again": false
+                    },
+                    "payload": {
+                        "key": "u1|Lesson|Ask",
+                        "delta": "Be",
+                        "text": "Be"
+                    },
+                    "expect": {
+                        "state": "generating",
+                        "emits": [
+                            {
+                                "event": "KNOWLEDGE_PROGRESS",
+                                "payload": {
+                                    "phase": "delta",
+                                    "text": "Be",
+                                    "key": "Lesson|Ask"
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a-model-reply-for-the-row-is-kept",
+            "config": {},
+            "steps": [
+                {
+                    "event": "AnswerReply",
+                    "from": "generating",
+                    "entity": {
+                        "id": "u1|Lesson|Ask",
+                        "callKey": "Lesson|Ask",
+                        "again": false
+                    },
+                    "payload": {
+                        "key": "u1|Lesson|Ask",
+                        "content": "   ",
+                        "usage": {
+                            "promptTokens": 0,
+                            "completionTokens": 0,
+                            "totalTokens": 0
+                        }
+                    },
+                    "expect": {
+                        "state": "idle",
+                        "emits": [
+                            {
+                                "event": "AnswerFail",
+                                "payload": {
+                                    "message": "The model returned an empty answer"
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a-model-failure-for-the-row-fails-its-run",
+            "config": {},
+            "steps": [
+                {
+                    "event": "AnswerLlmFailed",
+                    "from": "generating",
+                    "entity": {
+                        "id": "u1|Lesson|Ask",
+                        "callKey": "Lesson|Ask",
+                        "again": false
+                    },
+                    "payload": {
+                        "key": "u1|Lesson|Ask",
+                        "message": "boom"
+                    },
+                    "expect": {
+                        "state": "idle",
+                        "emits": [
+                            {
+                                "event": "AnswerFail",
+                                "payload": {
+                                    "message": "boom"
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "control-a-model-reply-is-not-an-answer-while-idle",
+            "config": {},
+            "steps": [
+                {
+                    "event": "AnswerReply",
+                    "from": "idle",
+                    "entity": {
+                        "id": "u1|Lesson|Ask",
+                        "callKey": "Lesson|Ask",
+                        "again": false
+                    },
+                    "payload": {
+                        "key": "u1|Lesson|Ask",
+                        "content": "Because.",
+                        "usage": {
+                            "promptTokens": 0,
+                            "completionTokens": 0,
+                            "totalTokens": 0
+                        }
+                    },
+                    "expect": {
+                        "state": "idle",
+                        "emitCounts": {
+                            "KNOWLEDGE_ANSWER_QUESTION_RESULT": 0
+                        }
+                    }
+                }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,235 @@
+{
+  "atom": "kflow/atoms/kflow-lesson.lolo",
+  "trait": "LessonBody",
+  "note": "kflow-lesson LessonBody saves an assistant draft of the lesson it shows through the lesson save, and answers the draft bar once the save lands or fails.",
+  "cases": [
+    {
+      "id": "a-saved-draft-of-this-lesson-goes-through-the-lesson-save",
+      "config": {
+        "callScope": "/nata"
+      },
+      "steps": [
+        {
+          "event": "DRAFT_ACCEPTED",
+          "from": "viewing",
+          "entity": {
+            "id": "l",
+            "graphId": "g1",
+            "conceptId": "c1",
+            "lessonId": "lesson-c1",
+            "lesson": "Old",
+            "pendingDraftId": ""
+          },
+          "payload": {
+            "id": "d1",
+            "target": "lesson:g1:c1",
+            "kind": "lesson",
+            "value": "New text",
+            "items": []
+          },
+          "expect": {
+            "state": "viewing",
+            "entity": {
+              "pendingDraftId": "d1",
+              "streamText": "New text"
+            },
+            "emits": [
+              {
+                "event": "KNOWLEDGE_SAVE_LESSON",
+                "payload": {
+                  "graphId": "g1",
+                  "lessonId": "lesson-c1",
+                  "content": "New text",
+                  "key": "/nata|LessonBody|DRAFT_LESSON_SAVED"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-draft-of-another-lesson-is-ignored",
+      "steps": [
+        {
+          "event": "DRAFT_ACCEPTED",
+          "from": "viewing",
+          "entity": {
+            "id": "l",
+            "graphId": "g1",
+            "conceptId": "c1",
+            "lessonId": "lesson-c1",
+            "lesson": "Old",
+            "pendingDraftId": ""
+          },
+          "payload": {
+            "id": "d1",
+            "target": "lesson:g1:c2",
+            "kind": "lesson",
+            "value": "New text",
+            "items": []
+          },
+          "expect": {
+            "state": "viewing",
+            "entity": {
+              "pendingDraftId": ""
+            },
+            "emitCounts": {
+              "KNOWLEDGE_SAVE_LESSON": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-draft-of-another-kind-is-ignored",
+      "steps": [
+        {
+          "event": "DRAFT_ACCEPTED",
+          "from": "viewing",
+          "entity": {
+            "id": "l",
+            "graphId": "g1",
+            "conceptId": "c1",
+            "lessonId": "lesson-c1",
+            "lesson": "Old",
+            "pendingDraftId": ""
+          },
+          "payload": {
+            "id": "d1",
+            "target": "lesson:g1:c1",
+            "kind": "modules",
+            "value": "",
+            "items": []
+          },
+          "expect": {
+            "state": "viewing",
+            "emitCounts": {
+              "KNOWLEDGE_SAVE_LESSON": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-a-concept-without-a-lesson-refuses-the-draft",
+      "steps": [
+        {
+          "event": "DRAFT_ACCEPTED",
+          "from": "viewing",
+          "entity": {
+            "id": "l",
+            "graphId": "g1",
+            "conceptId": "c1",
+            "lessonId": "",
+            "lesson": "Old",
+            "pendingDraftId": ""
+          },
+          "payload": {
+            "id": "d1",
+            "target": "lesson:g1:c1",
+            "kind": "lesson",
+            "value": "New text",
+            "items": []
+          },
+          "expect": {
+            "state": "viewing",
+            "emits": [
+              {
+                "event": "DRAFT_COMMIT_FAILED",
+                "payload": {
+                  "id": "d1",
+                  "error": ""
+                }
+              }
+            ],
+            "emitCounts": {
+              "KNOWLEDGE_SAVE_LESSON": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-landed-save-shows-the-new-text-and-commits-the-draft",
+      "steps": [
+        {
+          "event": "DRAFT_LESSON_SAVED",
+          "from": "viewing",
+          "entity": {
+            "id": "l",
+            "graphId": "g1",
+            "conceptId": "c1",
+            "lessonId": "lesson-c1",
+            "lesson": "Old",
+            "pendingDraftId": "d1",
+            "streamText": "New text"
+          },
+          "payload": {
+            "saved": true
+          },
+          "expect": {
+            "state": "viewing",
+            "entity": {
+              "lesson": "New text",
+              "pendingDraftId": "",
+              "streamText": ""
+            },
+            "emits": [
+              {
+                "event": "PARSE_LESSON",
+                "payload": {
+                  "lessonId": "lesson",
+                  "text": "New text"
+                }
+              },
+              {
+                "event": "DRAFT_COMMITTED",
+                "payload": {
+                  "id": "d1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-failed-save-keeps-the-old-text",
+      "steps": [
+        {
+          "event": "DRAFT_LESSON_FAILED",
+          "from": "viewing",
+          "entity": {
+            "id": "l",
+            "graphId": "g1",
+            "conceptId": "c1",
+            "lessonId": "lesson-c1",
+            "lesson": "Old",
+            "pendingDraftId": "d1",
+            "streamText": "New text"
+          },
+          "payload": {
+            "error": "down"
+          },
+          "expect": {
+            "state": "viewing",
+            "entity": {
+              "lesson": "Old",
+              "pendingDraftId": ""
+            },
+            "emits": [
+              {
+                "event": "DRAFT_COMMIT_FAILED",
+                "payload": {
+                  "id": "d1",
+                  "error": "down"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

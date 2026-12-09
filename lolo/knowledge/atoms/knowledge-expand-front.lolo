@@ -1,0 +1,120 @@
+app knowledge-expand-front [
+  version: "1.0.0",
+  description: "knowledge-expand-front — the per-visitor front of knowledge-expand: it takes the requests one at a time, forwards each to the workers and answers under the key the request came with.",
+]
+type KnowledgeConceptView = { id : string!, name : string!, description : string, layer : number, isSeed : boolean, sequence : number, prerequisites : [string], parents : [string], masteryLevel : number, hasLesson : boolean, canonicalKey : string, routeKey : string, activationResponse : string }
+type FrontAsk_KNOWLEDGE_EXPAND = { event : "KNOWLEDGE_EXPAND"!, key : CallKey!, req : FrontReq_KNOWLEDGE_EXPAND! }
+type ExpandFrontAsk = FrontAsk_KNOWLEDGE_EXPAND
+type FrontReq_KNOWLEDGE_EXPAND = { graphId : string!, numConcepts : number?, difficulty : "beginner" | "intermediate" | "advanced"? }
+orbital KnowledgeExpandFrontOrbital {
+  entity ExpandFrontRun [runtime] {
+    id : string!
+    key : CallKey
+    cancelled : boolean = false
+    event : string = ""
+    backlog : [ExpandFrontAsk] = []
+  }
+
+  trait ExpandFront -> ExpandFrontRun [client] {
+    @description "Takes the atom's requests one at a time and answers each with the key it came with: a request that arrives while another runs waits its turn, and the answer, the failure and the progress of the running one are sent out under its key so a caller hears only its own."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      KNOWLEDGE_CANCEL -> idle
+      KNOWLEDGE_EXPAND -> idle when (= ?graphId null)
+        (emit KNOWLEDGE_FAILED { action: "expand", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_EXPAND -> busy when (not (= ?graphId null))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "expand")
+        (emit FWD_KNOWLEDGE_EXPAND { graphId: ?graphId, numConcepts: ?numConcepts, difficulty: ?difficulty })
+      FrontNext -> idle when (= (array/len @entity.backlog) 0)
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_EXPAND"))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_EXPAND)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "expand")
+            (emit FWD_KNOWLEDGE_EXPAND { graphId: (object/get (object/get @ask req) graphId), numConcepts: (object/get (object/get @ask req) numConcepts null), difficulty: (object/get (object/get @ask req) difficulty null) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+    }
+
+    state busy for 1500s {
+      INIT -> busy
+      KNOWLEDGE_EXPAND -> busy when (= ?graphId null)
+        (emit KNOWLEDGE_FAILED { action: "expand", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_EXPAND -> busy when (not (= ?graphId null))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_EXPAND", key: ?key, req: { graphId: ?graphId, numConcepts: ?numConcepts, difficulty: ?difficulty } }))
+      Done_KNOWLEDGE_EXPAND_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_EXPAND_RESULT { levelName: ?levelName, added: ?added, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_EXPAND_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      ;; no key means no ask in flight, so there is no caller to answer and the queue moves on
+      Done_KNOWLEDGE_EXPAND_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Fail_Front -> busy when (!= ?action @entity.event)
+      Fail_Front -> idle when (and (and (= ?action @entity.event) (not @entity.cancelled)) (!= @entity.key null))
+        (emit KNOWLEDGE_FAILED { action: ?action, error: ?error, code: ?code, key: @entity.key })
+        (emit FrontNext)
+      Fail_Front -> idle when (and (and (= ?action @entity.event) @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Fail_Front -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Prog_Front -> busy when (and (and (not @entity.cancelled) (= ?action @entity.event)) (!= @entity.key null))
+        (emit KNOWLEDGE_PROGRESS { action: ?action, phase: ?phase, text: ?text, model: ?model, field: ?field, key: @entity.key })
+      Prog_Front -> busy when (= @entity.key null)
+      KNOWLEDGE_CANCEL -> busy when (= ?key @entity.key)
+        (set @entity.cancelled true)
+        (emit FWD_KNOWLEDGE_EXPAND_CANCEL { })
+      KNOWLEDGE_CANCEL -> busy when (and (!= ?key @entity.key) (array/some @entity.backlog (fn a (= (object/get @a key "") ?key))))
+        (set @entity.backlog (array/filter @entity.backlog (fn a (!= (object/get @a key "") ?key))))
+        (emit KNOWLEDGE_CANCELLED { key: ?key })
+      KNOWLEDGE_CANCEL -> busy when (and (!= ?key @entity.key) (not (array/some @entity.backlog (fn a (= (object/get @a key "") ?key)))))
+      TIMEOUT -> idle when (!= @entity.key null)
+        (emit KNOWLEDGE_FAILED { action: @entity.event, code: "SERVICE_ERROR", error: "The request was not answered in time", key: @entity.key })
+        (emit FrontNext)
+      TIMEOUT -> idle when (= @entity.key null)
+        (emit FrontNext)
+    }
+
+    emits {
+      KNOWLEDGE_EXPAND_RESULT -> external { levelName : string!, added : [KnowledgeConceptView]!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_FAILED -> external { action : string!, error : string!, code : string!, key : CallKey }
+        @description "The request failed: the action, a code (VALIDATION_ERROR, AUTH_ERROR, SERVICE_ERROR), the reason and the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_PROGRESS -> external { action : string!, phase : "start" | "delta" | "step"!, text : string!, at : number, model : string!, field : string, key : CallKey }
+        @description "Progress of a model step under the key of the request that runs it."
+        @tier "secondary"
+      FWD_KNOWLEDGE_EXPAND -> external { graphId : string!, numConcepts : number?, difficulty : "beginner" | "intermediate" | "advanced"? }
+      FWD_KNOWLEDGE_EXPAND_CANCEL -> external { }
+      KNOWLEDGE_CANCELLED -> external { key : CallKey! }
+        @description "A request was cancelled before its answer was sent: the key it came with. A running level is stopped at the model and writes nothing."
+        @tier "secondary"
+      FrontNext
+    }
+
+    listens {
+      *.KNOWLEDGE_CANCEL -> KNOWLEDGE_CANCEL
+      KNOWLEDGE_CANCEL -> input { key : CallKey! }
+        @description "Cancel the request that came with this key: if it waits it is removed, if it runs the model call is aborted and nothing is written."
+        @tier "secondary"
+      *.KNOWLEDGE_EXPAND -> KNOWLEDGE_EXPAND
+      KNOWLEDGE_EXPAND -> input { graphId : string!, numConcepts : number?, difficulty : ("beginner" | "intermediate" | "advanced")?, key : CallKey! }
+        @description "Write the next level of a path: the next concepts, each building on earlier ones. A difficulty sets the level the path is taught at, from now on."
+        @synonyms "expand path, next level, generate concepts"
+        @tier "domain"
+      *.KNOWLEDGE_EXPAND_ANSWERED -> Done_KNOWLEDGE_EXPAND_RESULT
+      Done_KNOWLEDGE_EXPAND_RESULT { levelName : string!, added : [KnowledgeConceptView]! }
+      *.KNOWLEDGE_ASK_FAILED -> Fail_Front
+      Fail_Front { action : string!, error : string!, code : string! }
+      *.KNOWLEDGE_ASK_PROGRESS -> Prog_Front
+      Prog_Front { action : string!, phase : "start" | "delta" | "step"!, text : string!, model : string!, field : string }
+    }
+  }
+}

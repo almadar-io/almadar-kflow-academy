@@ -1,0 +1,414 @@
+app std-prob-galton [
+  version: "2.0.0",
+  description: "Galton board engine — balls fall under gravity and random-walk past pegs on a physics-canvas board; each ball that reaches the floor is counted into a bin by x-position and respawned from the top, and a second math-canvas below turns the accumulating bin counts into a live histogram — the bell curve, finally quantified. The Step/Run-Pause/Reset transport and the step clock come from the std-learn-transport atom (GaltonTransport); the physics stepping lives in the sibling GaltonSim trait, which transitions directly on the transport's LEARN_STEP (applies one substepped gravity+jitter pass, counting landed balls into bins and respawning them), LEARN_RESET (reseeds the pegs, walls, balls, bins, and readouts from config), and LEARN_UPDATED (full-shell repaint) broadcasts — delivered by the same bare-event cascade the lab routers use — and owns the full-shell scene render (the transport strip is embedded via @trait.GaltonTransport — one render authority per shared entity). Balls respawn immediately on landing so the board runs forever — done stays false always, there is no rest/completion condition to detect. Standalone by default; behind a lab router set matchMode and it renders only when MODE_SELECTED matches."
+]
+orbital GaltonEngineOrbital {
+  type GaltonBody = {
+    id : string
+    x : number!
+    y : number!
+    radius : number
+    color : string
+    label : string
+    vx : number
+    vy : number
+    fx : number
+    fy : number
+  }
+  type GaltonWall = {
+    kind : "wall"!
+    x : number
+    y1 : number
+    y2 : number
+    color : string
+  }
+  type GaltonPeg = {
+    type : "line" | "arrow" | "circle" | "rect" | "polygon" | "path" | "text" | "axis" | "grid"!
+    x : number!
+    y : number!
+    radius : number
+    color : string
+    fill : string
+  }
+  type GaltonHistBar = {
+    x : number!
+    width : number!
+    y1 : number!
+    color : string
+    opacity : number
+  }
+  type GaltonReadout = {
+    label : string!
+    value : string!
+    color : string
+  }
+
+  entity GaltonState [runtime, shared] {
+    id : string!
+    active : boolean = false
+    title : string
+    running : boolean = false
+    steps : int = 0
+    elapsedMs : number = 0
+    done : boolean = false
+    bodies : [GaltonBody] = []
+    walls : [GaltonWall]
+    pegs : [GaltonPeg]
+    binCounts : [number] = []
+    histBars : [GaltonHistBar]
+    histMax : number = 1.25
+    readouts : [GaltonReadout]
+    narration : string = ""
+  }
+
+  uses LearnTransport from "std/behaviors/std-learn-transport"
+
+  trait GaltonTransport = LearnTransport.traits.LearnTransportSim -> GaltonState {
+    config {
+      title: "Galton Board"
+      summary: "Balls bounce off pegs and pile into a bell-shaped histogram."
+      stepIntervalMs: 500
+    }
+    listens {
+      GaltonSim.TOGGLE_RUN -> TOGGLE_RUN
+      GaltonSim.STEP -> STEP
+      GaltonSim.RESET -> RESET
+      SPEED_SET {
+        speed : number
+      }
+      MODE_SELECTED {
+        mode : string
+      }
+    }
+  }
+
+  trait GaltonSim -> @rebindable GaltonState [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle when (== @config.matchMode "")
+        (let (
+            (centerX (/ @config.width 2))
+            (topY (* @config.height 0.05))
+            (spawnScatter (* @config.width 0.01333))
+            (floorY (* @config.height @config.floorFrac))
+            (pegTopY (* @config.height 0.225))
+            (pegBottomY (* @config.height 0.775))
+            (pegRowGap (default (/ (- @pegBottomY @pegTopY) (- @config.pegRows 1)) 0))
+            (pegColGap (* @config.width 0.0733))
+            (pegs (array/reduce (array/range @config.pegRows) [] (fn (acc r)
+              (array/concat @acc (array/map (array/range (+ @r 1)) (fn c
+                { type: "circle", x: (+ @centerX (* (- @c (/ @r 2)) @pegColGap)), y: (+ @pegTopY (* @r @pegRowGap)), radius: 4, color: "muted", fill: "muted" }))))))
+            (walls [
+              { kind: "wall", x: 0, y1: 0, y2: @floorY, color: "axis" },
+              { kind: "wall", x: @config.width, y1: 0, y2: @floorY, color: "axis" }
+            ])
+            (bodies (array/map (array/range @config.ballCount) (fn i
+              { id: (str/concat "b" (str/concat "" @i)), x: (+ @centerX (- (* (math/random) (* 2 @spawnScatter)) @spawnScatter)), y: (+ @topY (* @i 2)), radius: 6, color: "series-1", label: "", vx: 0, vy: 0, fx: 0, fy: 0 })))
+            (zeroBins (array/map (array/range @config.binCount) (fn i 0)))
+            (histBars (array/map (array/range @config.binCount) (fn i { x: @i, width: 0.8, y1: 0, color: "series-1", opacity: 0.7 })))
+          )
+          (do
+            (set @entity.done false)
+            (set @entity.pegs @pegs)
+            (set @entity.walls @walls)
+            (set @entity.bodies @bodies)
+            (set @entity.binCounts @zeroBins)
+            (set @entity.histBars @histBars)
+            (set @entity.histMax 1.25)
+            (set @entity.readouts [ { label: "landed", value: "0", color: "ink" }, { label: "tallest bin", value: "-", color: "highlight" } ])
+            (set @entity.narration "Press Step to drop a batch of balls, or Run to auto-drop.")
+          )
+        )
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.GaltonTransport,
+                { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, sceneObjects: @entity.walls, shapes: @entity.pegs, showVelocity: false, showForces: false },
+                { type: math-canvas, width: @config.width, height: @config.histHeight, xMin: 0, xMax: @config.binCount, yMin: 0, yMax: @entity.histMax, showTickLabels: true, bars: @entity.histBars, readouts: @entity.readouts },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+        (emit GALTON_UPDATED { bodies: @entity.bodies, binCounts: @entity.binCounts, narration: @entity.narration })
+
+      MODE_SELECTED -> idle when (and (not (== @config.matchMode "")) (not (== ?mode @config.matchMode)))
+        (render-ui main null)
+
+      MODE_SELECTED -> idle when (== ?mode @config.matchMode)
+        (let (
+            (centerX (/ @config.width 2))
+            (topY (* @config.height 0.05))
+            (spawnScatter (* @config.width 0.01333))
+            (floorY (* @config.height @config.floorFrac))
+            (pegTopY (* @config.height 0.225))
+            (pegBottomY (* @config.height 0.775))
+            (pegRowGap (default (/ (- @pegBottomY @pegTopY) (- @config.pegRows 1)) 0))
+            (pegColGap (* @config.width 0.0733))
+            (pegs (array/reduce (array/range @config.pegRows) [] (fn (acc r)
+              (array/concat @acc (array/map (array/range (+ @r 1)) (fn c
+                { type: "circle", x: (+ @centerX (* (- @c (/ @r 2)) @pegColGap)), y: (+ @pegTopY (* @r @pegRowGap)), radius: 4, color: "muted", fill: "muted" }))))))
+            (walls [
+              { kind: "wall", x: 0, y1: 0, y2: @floorY, color: "axis" },
+              { kind: "wall", x: @config.width, y1: 0, y2: @floorY, color: "axis" }
+            ])
+            (bodies (array/map (array/range @config.ballCount) (fn i
+              { id: (str/concat "b" (str/concat "" @i)), x: (+ @centerX (- (* (math/random) (* 2 @spawnScatter)) @spawnScatter)), y: (+ @topY (* @i 2)), radius: 6, color: "series-1", label: "", vx: 0, vy: 0, fx: 0, fy: 0 })))
+            (zeroBins (array/map (array/range @config.binCount) (fn i 0)))
+            (histBars (array/map (array/range @config.binCount) (fn i { x: @i, width: 0.8, y1: 0, color: "series-1", opacity: 0.7 })))
+          )
+          (do
+            (set @entity.done false)
+            (set @entity.pegs @pegs)
+            (set @entity.walls @walls)
+            (set @entity.bodies @bodies)
+            (set @entity.binCounts @zeroBins)
+            (set @entity.histBars @histBars)
+            (set @entity.histMax 1.25)
+            (set @entity.readouts [ { label: "landed", value: "0", color: "ink" }, { label: "tallest bin", value: "-", color: "highlight" } ])
+            (set @entity.narration "Press Step to drop a batch of balls, or Run to auto-drop.")
+          )
+        )
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.GaltonTransport,
+                { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, sceneObjects: @entity.walls, shapes: @entity.pegs, showVelocity: false, showForces: false },
+                { type: math-canvas, width: @config.width, height: @config.histHeight, xMin: 0, xMax: @config.binCount, yMin: 0, yMax: @entity.histMax, showTickLabels: true, bars: @entity.histBars, readouts: @entity.readouts },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+        (emit GALTON_UPDATED { bodies: @entity.bodies, binCounts: @entity.binCounts, narration: @entity.narration })
+
+      LEARN_STEP -> idle when (and (== @entity.active true) (not (== @entity.done true)))
+        (let (
+            (floorY (* @config.height @config.floorFrac))
+            (centerX (/ @config.width 2))
+            (topY (* @config.height 0.05))
+            (spawnScatter (* @config.width 0.01333))
+            (result (array/reduce (array/range @config.substeps) { bodies: @entity.bodies, binCounts: @entity.binCounts } (fn acc s
+              (let (
+                  (stepResult (array/reduce (object/get @acc bodies) { bodies: [], binCounts: (object/get @acc binCounts) } (fn (acc2 b)
+                    (let (
+                        (y (object/get @b y))
+                        (x (object/get @b x))
+                        (vy (default (object/get @b vy) 0))
+                        (radius (default (object/get @b radius) 0))
+                        (nvy (+ @vy @config.gravity))
+                        (ny (+ @y @nvy))
+                        (nx (math/clamp (+ @x (- (* (math/random) (* 2 @config.jitter)) @config.jitter)) @radius (- @config.width @radius)))
+                      )
+                      (if (>= @ny @floorY)
+                        (let (
+                            (binIdx (math/clamp (math/floor (* (/ @nx @config.width) @config.binCount)) 0 (- @config.binCount 1)))
+                            (curBinCounts (object/get @acc2 binCounts))
+                            (newBinCounts (array/map (array/range @config.binCount) (fn i (if (== @i @binIdx) (+ (default (array/nth @curBinCounts @i) 0) 1) (default (array/nth @curBinCounts @i) 0)))))
+                            (respawned (object/merge @b { x: (+ @centerX (- (* (math/random) (* 2 @spawnScatter)) @spawnScatter)), y: @topY, vy: 0 }))
+                          )
+                          { bodies: (array/append (object/get @acc2 bodies) @respawned), binCounts: @newBinCounts })
+                        { bodies: (array/append (object/get @acc2 bodies) (object/merge @b { x: @nx, y: @ny, vy: @nvy })), binCounts: (object/get @acc2 binCounts) })))))
+                  )
+                @stepResult))))
+            (newBodies (object/get @result bodies))
+            (newBinCounts (let ((counted (object/get @result binCounts))) (array/map (array/range @config.binCount) (fn i (default (array/nth @counted @i) 0)))))
+            (histBars (array/map (array/range @config.binCount) (fn i { x: @i, width: 0.8, y1: (default (array/nth @newBinCounts @i) 0), color: "series-1", opacity: 0.7 })))
+            (histMax (* (math/max 1 (default (array/max (array/map @histBars (fn b (object/get @b y1)))) 0)) 1.25))
+            (totalBefore (array/reduce @entity.binCounts 0 (fn (acc c) (+ @acc @c))))
+            (totalAfter (array/reduce @newBinCounts 0 (fn (acc c) (+ @acc @c))))
+            (landedThisStep (- @totalAfter @totalBefore))
+            (maxCount (default (array/max @newBinCounts) 0))
+            (tallestIdx (array/reduce (array/range @config.binCount) 0 (fn (acc i) (if (== (array/nth @newBinCounts @i) @maxCount) @i @acc))))
+            (narration (str/concat (str/concat "" @landedThisStep) " ball(s) landed this step — bin " (str/concat "" @tallestIdx) " leads with " (str/concat "" @maxCount) " total"))
+          )
+          (do
+            (set @entity.bodies @newBodies)
+            (set @entity.binCounts @newBinCounts)
+            (set @entity.histBars @histBars)
+            (set @entity.histMax @histMax)
+            (set @entity.readouts [ { label: "landed", value: (str/concat "" @totalAfter), color: "ink" }, { label: "tallest bin", value: (str/concat "" @tallestIdx), color: "highlight" } ])
+            (set @entity.narration @narration)
+          )
+        )
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.GaltonTransport,
+                { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, sceneObjects: @entity.walls, shapes: @entity.pegs, showVelocity: false, showForces: false },
+                { type: math-canvas, width: @config.width, height: @config.histHeight, xMin: 0, xMax: @config.binCount, yMin: 0, yMax: @entity.histMax, showTickLabels: true, bars: @entity.histBars, readouts: @entity.readouts },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+        (emit GALTON_UPDATED { bodies: @entity.bodies, binCounts: @entity.binCounts, narration: @entity.narration })
+
+      LEARN_RESET -> idle when (== @entity.active true)
+        (let (
+            (centerX (/ @config.width 2))
+            (topY (* @config.height 0.05))
+            (spawnScatter (* @config.width 0.01333))
+            (floorY (* @config.height @config.floorFrac))
+            (pegTopY (* @config.height 0.225))
+            (pegBottomY (* @config.height 0.775))
+            (pegRowGap (default (/ (- @pegBottomY @pegTopY) (- @config.pegRows 1)) 0))
+            (pegColGap (* @config.width 0.0733))
+            (pegs (array/reduce (array/range @config.pegRows) [] (fn (acc r)
+              (array/concat @acc (array/map (array/range (+ @r 1)) (fn c
+                { type: "circle", x: (+ @centerX (* (- @c (/ @r 2)) @pegColGap)), y: (+ @pegTopY (* @r @pegRowGap)), radius: 4, color: "muted", fill: "muted" }))))))
+            (walls [
+              { kind: "wall", x: 0, y1: 0, y2: @floorY, color: "axis" },
+              { kind: "wall", x: @config.width, y1: 0, y2: @floorY, color: "axis" }
+            ])
+            (bodies (array/map (array/range @config.ballCount) (fn i
+              { id: (str/concat "b" (str/concat "" @i)), x: (+ @centerX (- (* (math/random) (* 2 @spawnScatter)) @spawnScatter)), y: (+ @topY (* @i 2)), radius: 6, color: "series-1", label: "", vx: 0, vy: 0, fx: 0, fy: 0 })))
+            (zeroBins (array/map (array/range @config.binCount) (fn i 0)))
+            (histBars (array/map (array/range @config.binCount) (fn i { x: @i, width: 0.8, y1: 0, color: "series-1", opacity: 0.7 })))
+          )
+          (do
+            (set @entity.done false)
+            (set @entity.pegs @pegs)
+            (set @entity.walls @walls)
+            (set @entity.bodies @bodies)
+            (set @entity.binCounts @zeroBins)
+            (set @entity.histBars @histBars)
+            (set @entity.histMax 1.25)
+            (set @entity.readouts [ { label: "landed", value: "0", color: "ink" }, { label: "tallest bin", value: "-", color: "highlight" } ])
+            (set @entity.narration "Press Step to drop a batch of balls, or Run to auto-drop.")
+          )
+        )
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.GaltonTransport,
+                { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, sceneObjects: @entity.walls, shapes: @entity.pegs, showVelocity: false, showForces: false },
+                { type: math-canvas, width: @config.width, height: @config.histHeight, xMin: 0, xMax: @config.binCount, yMin: 0, yMax: @entity.histMax, showTickLabels: true, bars: @entity.histBars, readouts: @entity.readouts },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+        (emit GALTON_UPDATED { bodies: @entity.bodies, binCounts: @entity.binCounts, narration: @entity.narration })
+
+      LEARN_UPDATED -> idle when (== @entity.active true)
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.GaltonTransport,
+                { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, sceneObjects: @entity.walls, shapes: @entity.pegs, showVelocity: false, showForces: false },
+                { type: math-canvas, width: @config.width, height: @config.histHeight, xMin: 0, xMax: @config.binCount, yMin: 0, yMax: @entity.histMax, showTickLabels: true, bars: @entity.histBars, readouts: @entity.readouts },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+    }
+
+    listens {
+      GaltonTransport.LEARN_RESET -> LEARN_RESET
+      GaltonTransport.LEARN_STEP -> LEARN_STEP
+      GaltonTransport.LEARN_UPDATED -> LEARN_UPDATED
+      MODE_SELECTED {
+        mode : string
+      }
+        @description "Lab router broadcast naming the active mode; this instrument renders when the mode equals matchMode, otherwise renders null."
+        @tier "domain"
+      LEARN_STEP {
+        steps : int
+      }
+        @description "One step of the transport clock or Step button (from the composed std-learn-transport trait); applies one substepped gravity+jitter pass, counting landed balls into bins and respawning them."
+        @tier "domain"
+      LEARN_RESET {
+      }
+        @description "Transport Reset broadcast (from the composed std-learn-transport trait); reseeds the pegs, walls, balls, bins, and readouts from config."
+        @tier "domain"
+      LEARN_UPDATED {
+        running : boolean
+        steps : int
+      }
+        @description "Transport state broadcast on load and Run/Pause toggle (from the composed std-learn-transport trait); repaints the full shell so the strip's Run/Pause label and step caption stay fresh."
+        @tier "domain"
+    }
+
+    emits {
+      GALTON_UPDATED -> external {
+        bodies : [GaltonBody]
+        binCounts : [number]
+        narration : string
+      }
+        @description "The falling-ball board and the accumulated per-bin landing counts after each Step, Run tick, or Reset — a composed listener (readout, mirror canvas) can subscribe; a harmless no-op when the atom runs standalone."
+        @synonyms "galton board, bean machine, quincunx, binomial histogram, bell curve"
+        @tier "domain"
+      RESET {
+      }
+        @tier "presentation"
+      STEP {
+      }
+        @tier "presentation"
+      TOGGLE_RUN {
+      }
+        @tier "presentation"
+    }
+
+    config {
+      matchMode : string = ""
+        @label "Match Mode"
+        @description "When composed behind a lab router, the MODE_SELECTED mode value this instrument responds to. Empty string means standalone — render immediately on INIT."
+        @tier "presentation"
+      substeps : number = 6
+        @label "Substeps"
+        @description "How many physics integration substeps run per Step press or tick — decouples fall speed from the slower tick cadence."
+        @tier "domain"
+      binCount : number = 9
+        @label "Bin Count"
+        @description "Number of landing bins across the board width the histogram accumulates into."
+        @synonyms "bins, buckets, histogram columns"
+        @tier "domain"
+      ballCount : number = 16
+        @label "Ball Count"
+        @description "Number of balls falling at once; a landed ball is counted into its bin and immediately respawned from the top, so this many are always in flight."
+        @tier "domain"
+      pegRows : number = 5
+        @label "Peg Rows"
+        @description "Rows in the triangular peg lattice each ball deflects past on the way down."
+        @tier "domain"
+      gravity : number = 0.5
+        @label "Gravity"
+        @description "Downward acceleration added to each falling ball's vy every substep (y grows downward)."
+        @tier "domain"
+      jitter : number = 5
+        @label "Jitter"
+        @description "Half-width of the per-substep random horizontal kick in pixels; the peg deflections that build the spread."
+        @tier "domain"
+      floorFrac : number = 0.95
+        @label "Floor Fraction"
+        @description "Fraction of the board height at which a ball has landed and is counted into a bin."
+        @tier "domain"
+      width : number = 600
+        @label "Width"
+        @description "Board width in pixels; bounds the horizontal walk and the bin layout."
+        @tier "presentation"
+      height : number = 400
+        @label "Height"
+        @description "Board height in pixels."
+        @tier "presentation"
+      histHeight : number = 160
+        @label "Histogram Height"
+        @description "Bin-count histogram canvas height in pixels."
+        @tier "presentation"
+      backgroundColor : string = ""
+        @label "Background Color"
+        @description "Canvas background color; empty uses the theme drawing ground."
+        @tier "presentation"
+    }
+  }
+
+  page "/prob-galton" as GaltonEnginePage -> GaltonTransport, GaltonSim
+}

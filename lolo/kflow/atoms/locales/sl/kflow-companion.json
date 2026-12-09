@@ -1,0 +1,14 @@
+{
+  "chat.placeholder": "Vprašaj o svojih poteh ali kaj naj študiraš naprej …",
+  "chat.greeting": "Pozdravljen, sem tvoj učni spremljevalec. Vprašaj me o svojih poteh ali kaj naj študiraš naprej.",
+  "chat.suggestionHistory": "Pretekli predlogi",
+  "chat.runHistory": "Dnevnik dejavnosti",
+  "chat.suggestions": "Predlogi",
+  "chat.newChat": "Nov pogovor",
+  "chat.chats": "Pretekli pogovori",
+  "chat.memory": "Kaj si zapomnim",
+  "chat.untitled": "Nov pogovor",
+  "chat.chatsEmpty": "Še ni pogovorov",
+  "chat.memoryEmpty": "Še nič ni zapomnjenega",
+  "chat.back": "Nazaj na pogovor"
+}

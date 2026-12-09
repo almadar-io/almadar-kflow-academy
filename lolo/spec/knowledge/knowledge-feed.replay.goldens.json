@@ -1,0 +1,200 @@
+{
+  "atom": "knowledge/atoms/knowledge-feed.lolo",
+  "trait": "FeedBuilder",
+  "note": "knowledge-feed FeedBuilder takes each feed ask on a row keyed by viewer and call key, and answers, fails and reports progress under the key the ask came with; an ask that arrives during a run waits in that row's queue.",
+  "cases": [
+    {
+      "id": "a-built-feed-answers-under-the-asks-key",
+      "config": {},
+      "steps": [
+        {
+          "event": "FeedDone",
+          "from": "idle",
+          "entity": {
+            "id": "u1|Feed|Page|FEED_LOADED",
+            "callKey": "Feed|Page|FEED_LOADED",
+            "cards": [],
+            "nextCursor": "c2"
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_FEED_RESULT",
+                "payload": {
+                  "cards": [],
+                  "nextCursor": "c2",
+                  "key": "Feed|Page|FEED_LOADED"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-feed-answers-under-the-asks-key",
+      "config": {},
+      "steps": [
+        {
+          "event": "FeedFail",
+          "from": "idle",
+          "entity": {
+            "id": "u1|Feed|Page|FEED_LOADED",
+            "callKey": "Feed|Page|FEED_LOADED"
+          },
+          "payload": {
+            "code": "SERVICE_ERROR",
+            "message": "store down"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_FAILED",
+                "payload": {
+                  "action": "feed",
+                  "code": "SERVICE_ERROR",
+                  "error": "store down",
+                  "key": "Feed|Page|FEED_LOADED"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-ask-during-a-run-waits-in-the-queue",
+      "config": {},
+      "steps": [
+        {
+          "event": "KNOWLEDGE_FEED",
+          "from": "working",
+          "entity": {
+            "id": "u1|Feed|Page|FEED_LOADED",
+            "callKey": "Feed|Page|FEED_LOADED",
+            "queue": []
+          },
+          "payload": {
+            "cursor": "c2",
+            "key": "Feed|Page|FEED_LOADED"
+          },
+          "expect": {
+            "state": "working",
+            "emitCounts": {
+              "KNOWLEDGE_FAILED": 0,
+              "FeedStart": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-with-an-empty-queue-the-run-ends-quietly",
+      "config": {},
+      "steps": [
+        {
+          "event": "FeedNext",
+          "from": "idle",
+          "entity": {
+            "id": "u1|Feed|Page|FEED_LOADED",
+            "callKey": "Feed|Page|FEED_LOADED",
+            "queue": []
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emitCounts": {
+              "FeedStart": 0,
+              "KNOWLEDGE_FAILED": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-proposal-reply-for-the-row-moves-the-row",
+      "config": {},
+      "steps": [
+        {
+          "event": "FeedProposed",
+          "from": "working",
+          "entity": {
+            "id": "u1|Feed|Page|FEED_LOADED",
+            "callKey": "Feed|Page|FEED_LOADED",
+            "attempts": 0
+          },
+          "payload": {
+            "json": "{\"concepts\":[{\"name\":\"A\",\"description\":\"d\"}]}",
+            "key": "u1|Feed|Page|FEED_LOADED"
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "FeedProposalChecked",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-proposal-failure-for-the-row-fails-the-feed-under-its-key",
+      "config": {},
+      "steps": [
+        {
+          "event": "FeedProposeFailed",
+          "from": "working",
+          "entity": {
+            "id": "u1|Feed|Page|FEED_LOADED",
+            "callKey": "Feed|Page|FEED_LOADED"
+          },
+          "payload": {
+            "message": "model down",
+            "key": "u1|Feed|Page|FEED_LOADED"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "FeedFail",
+                "payload": {
+                  "code": "SERVICE_ERROR",
+                  "message": "Proposing concepts to explore failed: model down"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-proposal-reply-in-idle-changes-nothing",
+      "config": {},
+      "steps": [
+        {
+          "event": "FeedProposed",
+          "from": "idle",
+          "entity": {
+            "id": "u1|Feed|Page|FEED_LOADED",
+            "callKey": "Feed|Page|FEED_LOADED"
+          },
+          "payload": {
+            "json": "{\"concepts\":[]}",
+            "key": "u1|Feed|Page|FEED_LOADED"
+          },
+          "expect": {
+            "state": "idle",
+            "emitCounts": {
+              "FeedProposalChecked": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

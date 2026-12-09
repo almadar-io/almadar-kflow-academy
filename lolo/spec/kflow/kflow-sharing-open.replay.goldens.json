@@ -1,0 +1,179 @@
+{
+ "atom": "kflow/atoms/kflow-sharing.lolo",
+ "trait": "SharingCourses",
+ "cases": [
+  {
+   "id": "a-reader-sees-the-open-courses",
+   "steps": [
+    {
+     "from": "ready",
+     "entity": {
+      "id": "v",
+      "openCourses": []
+     },
+     "event": "OPEN_LOADED",
+     "payload": {
+      "data": [
+       {
+        "id": "sc1",
+        "title": "Ship agentic workflows with Orb",
+        "mentorId": "m1",
+        "mentorName": "Osama",
+        "description": "A course",
+        "package": "{}",
+        "studentEmails": [],
+        "open": true,
+        "publishedAt": "2026-12-04T10:00:00.000Z",
+        "sourceGraphId": "g1"
+       }
+      ],
+      "totalCount": 1
+     },
+     "identity": {
+      "id": "r1",
+      "name": "Reader",
+      "email": "r@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "openCourses": [
+        {
+         "id": "sc1",
+         "title": "Ship agentic workflows with Orb",
+         "mentorName": "Osama",
+         "description": "A course"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-no-open-course-lists-none",
+   "steps": [
+    {
+     "from": "ready",
+     "entity": {
+      "id": "v",
+      "openCourses": []
+     },
+     "event": "OPEN_LOADED",
+     "payload": {
+      "data": [],
+      "totalCount": 0
+     },
+     "identity": {
+      "id": "r1",
+      "name": "Reader",
+      "email": "r@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "openCourses": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "starting-an-open-course-asks-the-server-to-enrol",
+   "steps": [
+    {
+     "from": "ready",
+     "entity": {
+      "id": "v"
+     },
+     "event": "START_COURSE",
+     "payload": {
+      "sharedCourseId": "sc1"
+     },
+     "identity": {
+      "id": "r1",
+      "name": "Reader",
+      "email": "r@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "ENROLL_OPEN",
+        "payload": {
+         "sharedCourseId": "sc1"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "showOpen": true
+   }
+  },
+  {
+   "id": "an-answered-enrollment-is-accepted",
+   "steps": [
+    {
+     "from": "ready",
+     "entity": {
+      "id": "v"
+     },
+     "event": "OPEN_ENROLLED",
+     "payload": {
+      "enrollmentId": "e1"
+     },
+     "identity": {
+      "id": "r1",
+      "name": "Reader",
+      "email": "r@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "COURSE_ACCEPT_REQUESTED",
+        "payload": {
+         "enrollmentId": "e1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-start-is-ignored-where-open-courses-are-off",
+   "steps": [
+    {
+     "from": "ready",
+     "entity": {
+      "id": "v"
+     },
+     "event": "START_COURSE",
+     "payload": {
+      "sharedCourseId": "sc1"
+     },
+     "identity": {
+      "id": "r1",
+      "name": "Reader",
+      "email": "r@example.com",
+      "role": "learner"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": []
+     }
+    }
+   ],
+   "config": {
+    "showOpen": false
+   }
+  }
+ ]
+}

@@ -1,0 +1,254 @@
+app kflow-proto-object [
+  version: "0.1.0",
+  description: "kflow-proto-object — experimental KFlow prototype, direction one: one object you handle. The whole canvas is a single live model of the concept being learned (the spacing effect): a line from today to the test with four study sittings on it. The learner drags the sittings where they would study and lets go; only then does the memory curve appear, rising at each sitting and fading between them, with what is left on test day shown at the test. There are no options and no continue button: the question is answered by moving the object until enough survives, and one sentence above it changes with what the hand does. Touching the test then moves it to tomorrow morning, the same object asked a harder question. Finishing folds the object into one ring, and only then do the concept behind and the concept ahead appear at the edges. Every value is mocked in config; it reads no rows and calls no model."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
+type RasmPoint = { x : number!, y : number! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string? }
+type ProtoPalette = { bg : string!, surface : string!, line : string!, fg : string!, muted : string!, gold : string!, dim : string!, turq : string!, rose : string!, ink : string! }
+type ProtoShape = { id : string!, kind : string!, x : number!, y : number!, w : number!, h : number!, d : string!, fill : string!, stroke : string!, sw : number!, dash : boolean!, op : number!, hit : boolean!, anim : string! }
+type ProtoLabel = { id : string!, text : string!, x : number!, y : number!, w : number!, font : string!, color : string!, align : string! }
+type ObjScene = { span : number!, base : number!, start : [number]!, intro : string!, ask : string!, done : string!, touch : string!, ticks : [string]! }
+
+orbital KflowProtoObject {
+  uses ThemeAtom from "std/behaviors/std-rasm-theme"
+  uses SurfaceAtom from "std/behaviors/std-rasm-surface"
+
+  trait Theme = ThemeAtom.traits.RasmTheme {
+    config {
+      preset: "observatory"
+    }
+    listens {
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Surface.RASM_BOOT -> RASM_BOOT
+    }
+  }
+
+  trait Surface = SurfaceAtom.traits.RasmSurface {
+    config {
+      id: "rasm"
+      width: 1280
+      height: 800
+      rootChild: "stage"
+      rootRect: { x: 0, y: 0, w: 1280, h: 800 }
+      fill: true
+      margin: 0
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Stage.RASM_PAINT -> RASM_PAINT
+    }
+  }
+
+  entity ProtoObjectRun [runtime] {
+    id : string!
+    heard : Map string RasmPlaced @description "Every placement this kflow-proto-object heard, by id, as placed (in its origin): read again at the page when an origin moves." = {}
+    pageOrigins : Map string RasmPoint @description "Every origin's page offset from the last RASM_PAGE_ORIGINS: a placed rect is on the page at its x and y plus its origin's offset." = {}
+    rect : RasmRect? @description "The canvas rect, null until placed." = null
+    scene : number @description "The scene on stage." = 0
+    days : [number] @description "Where each sitting is, in the scene's time unit." = []
+    grab : number @description "The sitting being dragged, -1 for none." = -1
+    placed : boolean @description "Whether the learner has let go once in this scene." = false
+    solved : boolean @description "Whether enough survived to the test in this scene." = false
+    ended : boolean @description "Whether the object has folded into its ring." = false
+    note : string @description "A line shown under the folded ring." = ""
+    shapes : [ProtoShape] = []
+    labels : [ProtoLabel] = []
+    paints : number = 0
+  }
+
+  trait Stage -> ProtoObjectRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.days (let ((sc (default (array/nth @config.scenes 0) { span: 30, base: 2, start: [], intro: "", ask: "", done: "", touch: "", ticks: [] }))) @sc.start))
+      RASM_PLACE -> ready when (array/some (array/map ?placed (fn p (let ((o (object/get @entity.pageOrigins (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (= @p.id "stage")))
+        (set @entity.heard (array/reduce ?placed @entity.heard (fn acc p (object/set @acc @p.id @p))))
+        (set @entity.rect (let ((mine (array/find (array/map ?placed (fn p (let ((o (object/get @entity.pageOrigins (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (= @p.id "stage"))))) (if (= @mine null) @entity.rect @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit OBJ_BUILD { n: @entity.paints })
+      RASM_PAGE_ORIGINS -> ready when (array/some (array/map (object/values @entity.heard) (fn p (let ((o (object/get ?offsets (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (= @p.id "stage")))
+        (set @entity.pageOrigins ?offsets)
+        (set @entity.rect (let ((mine (array/find (array/map (object/values @entity.heard) (fn p (let ((o (object/get ?offsets (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (= @p.id "stage"))))) (if (= @mine null) @entity.rect @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit OBJ_BUILD { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some (array/map ?placed (fn p (let ((o (object/get @entity.pageOrigins (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (= @p.id "stage"))))
+        (set @entity.heard (array/reduce ?placed @entity.heard (fn acc p (object/set @acc @p.id @p))))
+      RASM_PAGE_ORIGINS -> ready when (not (array/some (array/map (object/values @entity.heard) (fn p (let ((o (object/get ?offsets (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (= @p.id "stage"))))
+        (set @entity.pageOrigins ?offsets)
+      RASM_POINTER -> ready when (and (= ?id "obj:field") (= ?kind "down"))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (sc (default (array/nth @config.scenes @entity.scene) { span: 30, base: 2, start: [], intro: "", ask: "", done: "", touch: "", ticks: [] })))
+        (let ((L (* @r.w 0.12)) (R (* @r.w 0.86)))
+        (let ((dist : [number] (array/map @entity.days (fn d (math/abs (- (+ @L (* (default (/ @d @sc.span) 0) (- @R @L))) ?x))))))
+          (do
+            (set @entity.grab (default (array/findIndex @dist (fn q (= @q (array/min @dist)))) 0))
+            (set @entity.paints (+ @entity.paints 1))
+            (emit OBJ_BUILD { n: @entity.paints })))))
+      RASM_POINTER -> ready when (and (= ?id "obj:field") (= ?kind "move") (>= @entity.grab 0))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (sc (default (array/nth @config.scenes @entity.scene) { span: 30, base: 2, start: [], intro: "", ask: "", done: "", touch: "", ticks: [] })))
+        (let ((L (* @r.w 0.12)) (R (* @r.w 0.86)) (g @entity.grab))
+        (let ((v (math/clamp (/ (math/round (* (* (default (/ (- ?x @L) (- @R @L)) 0) @sc.span) 10)) 10) 0 (* @sc.span 0.93))))
+          (do
+            (set @entity.days (array/map (array/range (array/len @entity.days)) (fn i (if (= @i @g) @v (default (array/nth @entity.days @i) 0)))))
+            (set @entity.paints (+ @entity.paints 1))
+            (emit OBJ_BUILD { n: @entity.paints })))))
+      RASM_POINTER -> ready when (and (= ?id "obj:field") (= ?kind "up"))
+        (set @entity.grab -1)
+        (set @entity.placed true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit OBJ_BUILD { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?id "obj:gate") (= ?kind "up") @entity.solved (< (+ @entity.scene 1) (array/len @config.scenes)))
+        (set @entity.days (let ((sc (default (array/nth @config.scenes (+ @entity.scene 1)) { span: 30, base: 2, start: [], intro: "", ask: "", done: "", touch: "", ticks: [] }))) @sc.start))
+        (set @entity.scene (+ @entity.scene 1))
+        (set @entity.placed false)
+        (set @entity.solved false)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit OBJ_BUILD { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?id "obj:gate") (= ?kind "up") @entity.solved (>= (+ @entity.scene 1) (array/len @config.scenes)))
+        (set @entity.ended true)
+        (set @entity.note "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit OBJ_BUILD { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?id "obj:ahead") (= ?kind "up"))
+        (set @entity.note "Interleaving would open here as its own object. It is not mocked.")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit OBJ_BUILD { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?id "obj:again") (= ?kind "up"))
+        (set @entity.days (let ((sc (default (array/nth @config.scenes 0) { span: 30, base: 2, start: [], intro: "", ask: "", done: "", touch: "", ticks: [] }))) @sc.start))
+        (set @entity.scene 0)
+        (set @entity.placed false)
+        (set @entity.solved false)
+        (set @entity.ended false)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit OBJ_BUILD { n: @entity.paints })
+      RASM_POINTER -> ready when (not (or (and (= ?id "obj:field") (or (= ?kind "down") (= ?kind "up") (and (= ?kind "move") (>= @entity.grab 0)))) (and (= ?kind "up") (or (= ?id "obj:ahead") (= ?id "obj:again") (and (= ?id "obj:gate") @entity.solved)))))
+
+      OBJ_BUILD -> ready when (and (!= @entity.rect null) (not @entity.ended))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (p @config.palette) (ds @entity.days) (sc (default (array/nth @config.scenes @entity.scene) { span: 30, base: 2, start: [], intro: "", ask: "", done: "", touch: "", ticks: [] })))
+        (let ((W @r.w) (H @r.h) (T @sc.span) (n (array/len @ds)))
+        (let ((L (* @W 0.12)) (R (* @W 0.86)) (ty (* @H 0.74)) (ch (* @H 0.3))
+              (srt : [number] (array/map (array/range @n) (fn k (default (array/nth @ds (default (array/findIndex (array/range @n) (fn i (= @k (array/len (array/filter (array/range @n) (fn j (or (< (default (array/nth @ds @j) 0) (default (array/nth @ds @i) 0)) (and (= (default (array/nth @ds @j) 0) (default (array/nth @ds @i) 0)) (< @j @i))))))))) 0)) 0)))))
+        (let ((s0 (default (array/nth @srt 0) 0)) (s1 (default (array/nth @srt 1) 0)) (s2 (default (array/nth @srt 2) 0)) (s3 (default (array/nth @srt 3) 0)) (k0 @sc.base))
+        (let ((k1 (+ @k0 (* 2.2 (math/min (- @s1 @s0) (* 3 @k0))))))
+        (let ((k2 (+ @k1 (* 2.2 (math/min (- @s2 @s1) (* 3 @k1))))))
+        (let ((k3 (+ @k2 (* 2.2 (math/min (- @s3 @s2) (* 3 @k2))))))
+        (let ((keep : [number] (array/map (array/range 61) (fn q (let ((t (* @q (/ @T 60)))) (if (< @t @s0) 0 (if (< @t @s1) (math/pow 2.718281828 (default (/ (- @s0 @t) @k0) 0)) (if (< @t @s2) (math/pow 2.718281828 (default (/ (- @s1 @t) @k1) 0)) (if (< @t @s3) (math/pow 2.718281828 (default (/ (- @s2 @t) @k2) 0)) (math/pow 2.718281828 (default (/ (- @s3 @t) @k3) 0)))))))))))
+        (let ((ret (default (array/nth @keep 60) 0)))
+        (let ((pct (math/round (* @ret 100))) (ok (or @entity.solved (and @entity.placed (= @entity.grab -1) (>= @ret 0.7)))) (tone (if (>= @ret 0.7) @p.gold (if (< @ret 0.35) @p.rose @p.muted))))
+          (do
+            (set @entity.solved @ok)
+            (set @entity.shapes (array/concat
+              [
+                { id: "obj:field", kind: "rect", x: 0, y: 0, w: @W, h: @H, d: "", fill: @p.bg, stroke: "", sw: 0, dash: false, op: 1, hit: true, anim: "" },
+                { id: "obj:line", kind: "path", x: 0, y: 0, w: 0, h: 0, d: (str/concat "M " @L " " @ty " L " @R " " @ty), fill: "", stroke: @p.line, sw: 2, dash: false, op: 1, hit: false, anim: "" },
+                { id: "obj:curve", kind: "path", x: 0, y: 0, w: 0, h: 0, d: (str/concat "M " (str/join (array/map (array/range 61) (fn q (str/concat (+ @L (* (/ @q 60) (- @R @L))) " " (- (- @ty 26) (* (default (array/nth @keep @q) 0) @ch))))) " L ")), fill: "", stroke: @tone, sw: 2.5, dash: false, op: (if @entity.placed 1 0), hit: false, anim: "" },
+                { id: "obj:gate", kind: "rect", x: (- @R 9), y: (- (- @ty 26) @ch), w: 18, h: (+ @ch 26), d: "", fill: @p.surface, stroke: (if @ok @p.turq @p.line), sw: 1.5, dash: false, op: 1, hit: @ok, anim: "" },
+                { id: "obj:left", kind: "rect", x: (- @R 5), y: (- (- @ty 4) (* (if @entity.placed @ret 0) @ch)), w: 10, h: (+ (* (if @entity.placed @ret 0) @ch) 4), d: "", fill: @tone, stroke: "", sw: 0, dash: false, op: 1, hit: false, anim: "" },
+                { id: "obj:call", kind: "ellipse", x: @R, y: (- (- @ty 40) @ch), w: 9, h: 9, d: "", fill: "", stroke: @p.turq, sw: 2, dash: false, op: (if @ok 1 0), hit: false, anim: (if @ok "pulse" "") }
+              ]
+              (array/map (array/range @n) (fn i { id: (str/concat "obj:sit:" @i), kind: "ellipse", x: (+ @L (* (default (/ (default (array/nth @ds @i) 0) @T) 0) (- @R @L))), y: @ty, w: (if (= @i @entity.grab) 17 12), h: (if (= @i @entity.grab) 17 12), d: "", fill: @p.gold, stroke: @p.bg, sw: 2, dash: false, op: 1, hit: false, anim: "" }))))
+            (set @entity.labels (array/concat
+              [
+                { id: "obj:say", text: (if (not @entity.placed) @sc.intro (if @ok (str/concat @pct "% is left. " @sc.done) (str/concat @pct "% is left on test day."))), x: (* @W 0.1), y: (* @H 0.07), w: (* @W 0.8), font: "600 26px sans-serif", color: @p.fg, align: "center" },
+                { id: "obj:hint", text: (if (not @entity.placed) @sc.ask (if @ok @sc.touch (if (< (- @s3 @s0) (* @T 0.2)) "They are still bunched together. Pull them apart." (if (< @s3 (* @T 0.55)) "Most of it fades after your last sitting. Move one later." "Closer. Even out the gaps.")))), x: (* @W 0.15), y: (+ (* @H 0.07) 84), w: (* @W 0.7), font: "400 16px sans-serif", color: (if @ok @p.turq @p.muted), align: "center" }
+              ]
+              (array/map (array/range (array/len @sc.ticks)) (fn q { id: (str/concat "obj:tick:" @q), text: (default (array/nth @sc.ticks @q) ""), x: (- (+ @L (* (default (/ @q (math/max 1 (- (array/len @sc.ticks) 1))) 0) (- @R @L))) 60), y: (+ @ty 26), w: 120, font: "400 12px sans-serif", color: @p.muted, align: "center" }))))
+            (emit OBJ_DRAW { n: ?n }))))))))))))
+
+      OBJ_BUILD -> ready when (and (!= @entity.rect null) @entity.ended)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (p @config.palette))
+        (let ((W @r.w) (H @r.h) (my (* @r.h 0.52)))
+          (do
+            (set @entity.shapes [
+              { id: "obj:field", kind: "rect", x: 0, y: 0, w: @W, h: @H, d: "", fill: @p.bg, stroke: "", sw: 0, dash: false, op: 1, hit: false, anim: "" },
+              { id: "obj:way", kind: "path", x: 0, y: 0, w: 0, h: 0, d: (str/concat "M " (* @W 0.14) " " @my " L " (* @W 0.86) " " @my), fill: "", stroke: @p.line, sw: 1.5, dash: true, op: 1, hit: false, anim: "flow" },
+              { id: "obj:again", kind: "ellipse", x: (* @W 0.5), y: @my, w: 52, h: 52, d: "", fill: @p.bg, stroke: "", sw: 0, dash: false, op: 1, hit: true, anim: "" },
+              { id: "obj:ring", kind: "ellipse", x: (* @W 0.5), y: @my, w: 30, h: 30, d: "", fill: "", stroke: @p.gold, sw: 3, dash: false, op: 1, hit: false, anim: "" },
+              { id: "obj:core", kind: "ellipse", x: (* @W 0.5), y: @my, w: 9, h: 9, d: "", fill: @p.gold, stroke: "", sw: 0, dash: false, op: 1, hit: false, anim: "" },
+              { id: "obj:from", kind: "ellipse", x: (* @W 0.14), y: @my, w: 11, h: 11, d: "", fill: @p.gold, stroke: @p.bg, sw: 3, dash: false, op: 1, hit: false, anim: "" },
+              { id: "obj:ahead", kind: "ellipse", x: (* @W 0.86), y: @my, w: 26, h: 26, d: "", fill: @p.bg, stroke: "", sw: 0, dash: false, op: 1, hit: true, anim: "" },
+              { id: "obj:ahead:dot", kind: "ellipse", x: (* @W 0.86), y: @my, w: 4, h: 4, d: "", fill: @p.ink, stroke: "", sw: 0, dash: false, op: 1, hit: false, anim: "" },
+              { id: "obj:ahead:call", kind: "ellipse", x: (* @W 0.86), y: @my, w: 8, h: 8, d: "", fill: "", stroke: @p.turq, sw: 2, dash: false, op: 1, hit: false, anim: "pulse" }])
+            (set @entity.labels [
+              { id: "obj:say", text: "Spacing effect", x: (* @W 0.1), y: (* @H 0.14), w: (* @W 0.8), font: "600 30px sans-serif", color: @p.fg, align: "center" },
+              { id: "obj:hint", text: "Understood. It will fade in a few days, and when it does it comes back as a different object.", x: (* @W 0.2), y: (+ (* @H 0.14) 50), w: (* @W 0.6), font: "400 16px sans-serif", color: @p.muted, align: "center" },
+              { id: "obj:from:t", text: "Retrieval practice", x: (- (* @W 0.14) 80), y: (+ @my 24), w: 160, font: "500 13px sans-serif", color: @p.muted, align: "center" },
+              { id: "obj:ahead:t", text: "Interleaving", x: (- (* @W 0.86) 80), y: (+ @my 38), w: 160, font: "500 13px sans-serif", color: @p.turq, align: "center" },
+              { id: "obj:again:t", text: (if (!= @entity.note "") @entity.note "Touch the ring to hold it again."), x: (* @W 0.2), y: (+ @my 70), w: (* @W 0.6), font: "400 14px sans-serif", color: @p.muted, align: "center" }])
+            (emit OBJ_DRAW { n: ?n }))))
+
+      OBJ_BUILD -> ready when (= @entity.rect null)
+
+      OBJ_DRAW -> ready
+        (emit RASM_PAINT { origin: "", n: ?n, id: "stage", z: 1, texts: [], nodes: (array/concat
+          (array/map @entity.shapes (fn s (let ((sd : [number] (if @s.dash [4, 6] [])))
+            (if (= @s.kind "path")
+              (if (= @s.anim "flow")
+                { type: draw-shape, shape: "path", id: @s.id, anchor: "top-left", position: { x: 0, y: 0, z: 2 }, d: @s.d, fill: @s.fill, stroke: @s.stroke, strokeWidth: @s.sw, strokeDash: [5, 7], opacity: @s.op, hit: false, animation: { durationMs: 1500, loop: true, keyframes: [{ at: 0, strokeDashOffset: 0 }, { at: 1, strokeDashOffset: -24 }] } }
+                { type: draw-shape, shape: "path", id: @s.id, anchor: "top-left", position: { x: 0, y: 0, z: 2 }, d: @s.d, fill: @s.fill, stroke: @s.stroke, strokeWidth: @s.sw, strokeDash: @sd, opacity: @s.op, hit: false })
+              (if (= @s.kind "ellipse")
+                (if (= @s.anim "pulse")
+                  { type: draw-shape, shape: "ellipse", id: @s.id, anchor: "top-left", position: { x: @s.x, y: @s.y, z: 2 }, radiusX: @s.w, radiusY: @s.h, fill: @s.fill, stroke: @s.stroke, strokeWidth: @s.sw, opacity: 0, hit: false, animation: { durationMs: 1900, loop: true, startMs: 0, keyframes: [{ at: 0, radiusX: @s.w, radiusY: @s.h, opacity: 0.85, strokeWidth: 2 }, { at: 1, radiusX: (* @s.w 3), radiusY: (* @s.h 3), opacity: 0, strokeWidth: 0.5 }] } }
+                  (if (= @s.anim "breathe")
+                    { type: draw-shape, shape: "ellipse", id: @s.id, anchor: "top-left", position: { x: @s.x, y: @s.y, z: 2 }, radiusX: @s.w, radiusY: @s.h, fill: @s.fill, stroke: @s.stroke, strokeWidth: @s.sw, opacity: @s.op, hit: false, animation: { durationMs: 3400, loop: true, startMs: 0, keyframes: [{ at: 0, radiusX: @s.w, radiusY: @s.h, opacity: @s.op, strokeWidth: @s.sw }, { at: 0.5, radiusX: (* @s.w 1.25), radiusY: (* @s.h 1.25), opacity: (* @s.op 0.35), strokeWidth: @s.sw }, { at: 1, radiusX: @s.w, radiusY: @s.h, opacity: @s.op, strokeWidth: @s.sw }] } }
+                    { type: draw-shape, shape: "ellipse", id: @s.id, anchor: "top-left", position: { x: @s.x, y: @s.y, z: 2 }, radiusX: @s.w, radiusY: @s.h, fill: @s.fill, stroke: @s.stroke, strokeWidth: @s.sw, strokeDash: @sd, opacity: @s.op, hit: @s.hit }))
+                { type: draw-shape, shape: rect, id: @s.id, anchor: "top-left", position: { x: @s.x, y: @s.y, z: 2 }, width: @s.w, height: @s.h, fill: @s.fill, stroke: @s.stroke, strokeWidth: @s.sw, strokeDash: @sd, opacity: @s.op, corners: { radius: (let ((cr (if (> (math/min @s.w @s.h) 120) 0 (/ (math/min @s.w @s.h) 2)))) [@cr, @cr, @cr, @cr]), kind: "round" }, hit: @s.hit })))))
+          (array/map (array/filter @entity.labels (fn l (!= @l.text ""))) (fn l { type: draw-text, id: @l.id, text: @l.text, anchor: "top-left", position: { x: @l.x, y: @l.y, z: 6 }, align: @l.align, baseline: "top", color: @l.color, font: @l.font, width: @l.w, wrap: true, lineHeight: 1.35, hit: false }))) })
+    }
+
+    emits {
+      OBJ_BUILD -> internal {
+        n : number!
+      }
+        @description "Lay the scene out from the prototype's state."
+        @tier "internal"
+      OBJ_DRAW -> internal {
+        n : number!
+      }
+        @description "Turn the laid-out scene into canvas nodes."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+        origin : string
+      }
+        @description "Every node of the scene."
+        @tier "primary"
+    }
+
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      RASM_PAGE_ORIGINS { offsets : Map string RasmPoint! }
+        @description "Every origin's page offset: the placements this kflow-proto-object read are read again at the page."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the canvas rect and lay the scene out."
+      RASM_POINTER { kind : string!  id : string!  x : number!  y : number!  index : number }
+        @description "A press, drag or release on the scene."
+      Surface.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+    }
+
+    config {
+      palette : ProtoPalette = { bg: "#0E1736", surface: "#15214A", line: "#2B3A74", fg: "#ECE8DA", muted: "#A3AED6", gold: "#E9B84E", dim: "#8A7436", turq: "#4FCDBF", rose: "#F2819E", ink: "#7383BD" }
+        @label "Palette"
+        @description "The night palette: lapis ground, gold for known, turquoise for what to touch next, rose for fading."
+        @tier "presentation"
+      scenes : [ObjScene] = [
+        { span: 30, base: 2, start: [0, 0.7, 1.4, 2.1], intro: "One hour of study in four sittings. The test is in 30 days.", ask: "Drag each sitting to the day you would study, then let go.", done: "Each return made you rebuild the memory, and each rebuild made it fade more slowly.", touch: "Touch the test to move it to tomorrow morning.", ticks: ["today", "day 10", "day 20", "test"] },
+        { span: 14, base: 1.2, start: [0, 0.3, 0.6, 0.9], intro: "Now the test is at 9 tomorrow morning. Is there still any point in spacing?", ask: "Place the four sittings across tonight, then let go.", done: "Even gaps of an hour or two beat one unbroken block.", touch: "Touch the test to finish.", ticks: ["7 pm", "midnight", "5 am", "test"] }
+      ]
+        @label "Scenes"
+        @description "The mocked object asked twice: the time span, how fast a first memory fades, where the sittings start and the sentences for each moment."
+        @tier "domain"
+    }
+  }
+
+  page "/proto-object" as KflowProtoObjectPage -> Theme, Surface, Stage
+}

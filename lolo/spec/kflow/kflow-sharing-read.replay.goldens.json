@@ -1,0 +1,449 @@
+{
+  "atom": "kflow/atoms/kflow-sharing.lolo",
+  "trait": "SharingRead",
+  "note": "Reading an open course without signing in: the outline numbered across modules, one lesson with its neighbours, nothing for a course that is not open or a lesson it lacks. Each arm has a control.",
+  "cases": [
+    {
+      "id": "anyone reads an open course's outline, numbered across its modules",
+      "steps": [
+        {
+          "from": "loading",
+          "entity": {
+            "id": "r",
+            "courseId": "orb-v20",
+            "routeKey": ""
+          },
+          "event": "COURSE_READ",
+          "payload": {
+            "data": {
+              "id": "orb-v20",
+              "mentorId": "m1",
+              "mentorName": "Osama",
+              "title": "Orb",
+              "description": "d",
+              "package": "{\"title\": \"Orb\", \"description\": \"d\", \"modules\": [{\"title\": \"Pillars\", \"concepts\": [{\"name\": \"One process\", \"description\": \"a\", \"lesson\": \"# One\\nbody\", \"layer\": 0}, {\"name\": \"One scheduler\", \"description\": \"b\", \"lesson\": \"# Two\", \"layer\": 0}]}, {\"title\": \"Crates\", \"concepts\": [{\"name\": \"orbital-core\", \"description\": \"c\", \"lesson\": \"# Core\", \"layer\": 1}]}]}",
+              "studentEmails": [],
+              "sourceGraphId": "g",
+              "sourceCourseId": "",
+              "publishedAt": "2026-12-05T00:00:00Z",
+              "open": true
+            }
+          },
+          "identity": {
+            "id": "anonymous",
+            "role": "anonymous"
+          },
+          "expect": {
+            "state": "loading",
+            "entity": {
+              "phase": "outline",
+              "title": "Orb",
+              "mentorName": "Osama",
+              "concepts": [
+                {
+                  "name": "One process",
+                  "description": "a",
+                  "lesson": "# One\nbody",
+                  "routeKey": "T25lIHByb2Nlc3M",
+                  "number": 1,
+                  "module": "Pillars"
+                },
+                {
+                  "name": "One scheduler",
+                  "description": "b",
+                  "lesson": "# Two",
+                  "routeKey": "T25lIHNjaGVkdWxlcg",
+                  "number": 2,
+                  "module": "Pillars"
+                },
+                {
+                  "name": "orbital-core",
+                  "description": "c",
+                  "lesson": "# Core",
+                  "routeKey": "b3JiaXRhbC1jb3Jl",
+                  "number": 3,
+                  "module": "Crates"
+                }
+              ],
+              "modules": [
+                {
+                  "title": "Pillars",
+                  "concepts": [
+                    {
+                      "name": "One process",
+                      "description": "a",
+                      "lesson": "# One\nbody",
+                      "routeKey": "T25lIHByb2Nlc3M",
+                      "number": 1,
+                      "module": "Pillars"
+                    },
+                    {
+                      "name": "One scheduler",
+                      "description": "b",
+                      "lesson": "# Two",
+                      "routeKey": "T25lIHNjaGVkdWxlcg",
+                      "number": 2,
+                      "module": "Pillars"
+                    }
+                  ]
+                },
+                {
+                  "title": "Crates",
+                  "concepts": [
+                    {
+                      "name": "orbital-core",
+                      "description": "c",
+                      "lesson": "# Core",
+                      "routeKey": "b3JiaXRhbC1jb3Jl",
+                      "number": 3,
+                      "module": "Crates"
+                    }
+                  ]
+                }
+              ]
+            },
+            "neverEmits": [
+              "PARSE_LESSON"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a course that is not open is not shown",
+      "steps": [
+        {
+          "from": "loading",
+          "entity": {
+            "id": "r",
+            "courseId": "orb-v20",
+            "routeKey": "",
+            "concepts": []
+          },
+          "event": "COURSE_READ",
+          "payload": {
+            "data": {
+              "id": "orb-v20",
+              "mentorId": "m1",
+              "mentorName": "Osama",
+              "title": "Orb",
+              "description": "d",
+              "package": "{\"title\": \"Orb\", \"description\": \"d\", \"modules\": [{\"title\": \"Pillars\", \"concepts\": [{\"name\": \"One process\", \"description\": \"a\", \"lesson\": \"# One\\nbody\", \"layer\": 0}, {\"name\": \"One scheduler\", \"description\": \"b\", \"lesson\": \"# Two\", \"layer\": 0}]}, {\"title\": \"Crates\", \"concepts\": [{\"name\": \"orbital-core\", \"description\": \"c\", \"lesson\": \"# Core\", \"layer\": 1}]}]}",
+              "studentEmails": [],
+              "sourceGraphId": "g",
+              "sourceCourseId": "",
+              "publishedAt": "2026-12-05T00:00:00Z",
+              "open": false
+            }
+          },
+          "identity": {
+            "id": "anonymous",
+            "role": "anonymous"
+          },
+          "expect": {
+            "entity": {
+              "phase": "missing",
+              "concepts": []
+            },
+            "neverEmits": [
+              "READ_OPENED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a lesson address opens that lesson with its neighbours and asks for its segments",
+      "steps": [
+        {
+          "from": "loading",
+          "entity": {
+            "id": "r",
+            "courseId": "orb-v20",
+            "routeKey": "T25lIHNjaGVkdWxlcg"
+          },
+          "event": "COURSE_READ",
+          "payload": {
+            "data": {
+              "id": "orb-v20",
+              "mentorId": "m1",
+              "mentorName": "Osama",
+              "title": "Orb",
+              "description": "d",
+              "package": "{\"title\": \"Orb\", \"description\": \"d\", \"modules\": [{\"title\": \"Pillars\", \"concepts\": [{\"name\": \"One process\", \"description\": \"a\", \"lesson\": \"# One\\nbody\", \"layer\": 0}, {\"name\": \"One scheduler\", \"description\": \"b\", \"lesson\": \"# Two\", \"layer\": 0}]}, {\"title\": \"Crates\", \"concepts\": [{\"name\": \"orbital-core\", \"description\": \"c\", \"lesson\": \"# Core\", \"layer\": 1}]}]}",
+              "studentEmails": [],
+              "sourceGraphId": "g",
+              "sourceCourseId": "",
+              "publishedAt": "2026-12-05T00:00:00Z",
+              "open": true
+            }
+          },
+          "identity": {
+            "id": "anonymous",
+            "role": "anonymous"
+          },
+          "expect": {
+            "entity": {
+              "phase": "lesson",
+              "concept": {
+                "name": "One scheduler",
+                "description": "b",
+                "lesson": "# Two",
+                "routeKey": "T25lIHNjaGVkdWxlcg",
+                "number": 2,
+                "module": "Pillars"
+              },
+              "prev": {
+                "name": "One process",
+                "description": "a",
+                "lesson": "# One\nbody",
+                "routeKey": "T25lIHByb2Nlc3M",
+                "number": 1,
+                "module": "Pillars"
+              },
+              "next": {
+                "name": "orbital-core",
+                "description": "c",
+                "lesson": "# Core",
+                "routeKey": "b3JiaXRhbC1jb3Jl",
+                "number": 3,
+                "module": "Crates"
+              }
+            },
+            "emits": [
+              {
+                "event": "READ_OPENED"
+              },
+              {
+                "event": "PARSE_LESSON",
+                "payload": {
+                  "lessonId": "T25lIHNjaGVkdWxlcg",
+                  "text": "# Two"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: the first lesson has no previous one, the last no next",
+      "steps": [
+        {
+          "from": "loading",
+          "entity": {
+            "id": "r",
+            "courseId": "orb-v20",
+            "routeKey": "b3JiaXRhbC1jb3Jl"
+          },
+          "event": "COURSE_READ",
+          "payload": {
+            "data": {
+              "id": "orb-v20",
+              "mentorId": "m1",
+              "mentorName": "Osama",
+              "title": "Orb",
+              "description": "d",
+              "package": "{\"title\": \"Orb\", \"description\": \"d\", \"modules\": [{\"title\": \"Pillars\", \"concepts\": [{\"name\": \"One process\", \"description\": \"a\", \"lesson\": \"# One\\nbody\", \"layer\": 0}, {\"name\": \"One scheduler\", \"description\": \"b\", \"lesson\": \"# Two\", \"layer\": 0}]}, {\"title\": \"Crates\", \"concepts\": [{\"name\": \"orbital-core\", \"description\": \"c\", \"lesson\": \"# Core\", \"layer\": 1}]}]}",
+              "studentEmails": [],
+              "sourceGraphId": "g",
+              "sourceCourseId": "",
+              "publishedAt": "2026-12-05T00:00:00Z",
+              "open": true
+            }
+          },
+          "identity": {
+            "id": "anonymous",
+            "role": "anonymous"
+          },
+          "expect": {
+            "entity": {
+              "phase": "lesson",
+              "prev": {
+                "name": "One scheduler",
+                "description": "b",
+                "lesson": "# Two",
+                "routeKey": "T25lIHNjaGVkdWxlcg",
+                "number": 2,
+                "module": "Pillars"
+              },
+              "next": {
+                "name": "",
+                "description": "",
+                "lesson": "",
+                "routeKey": "",
+                "number": 0,
+                "module": ""
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a lesson the course does not have is missing",
+      "steps": [
+        {
+          "from": "loading",
+          "entity": {
+            "id": "r",
+            "courseId": "orb-v20",
+            "routeKey": "bm9wZQ"
+          },
+          "event": "COURSE_READ",
+          "payload": {
+            "data": {
+              "id": "orb-v20",
+              "mentorId": "m1",
+              "mentorName": "Osama",
+              "title": "Orb",
+              "description": "d",
+              "package": "{\"title\": \"Orb\", \"description\": \"d\", \"modules\": [{\"title\": \"Pillars\", \"concepts\": [{\"name\": \"One process\", \"description\": \"a\", \"lesson\": \"# One\\nbody\", \"layer\": 0}, {\"name\": \"One scheduler\", \"description\": \"b\", \"lesson\": \"# Two\", \"layer\": 0}]}, {\"title\": \"Crates\", \"concepts\": [{\"name\": \"orbital-core\", \"description\": \"c\", \"lesson\": \"# Core\", \"layer\": 1}]}]}",
+              "studentEmails": [],
+              "sourceGraphId": "g",
+              "sourceCourseId": "",
+              "publishedAt": "2026-12-05T00:00:00Z",
+              "open": true
+            }
+          },
+          "identity": {
+            "id": "anonymous",
+            "role": "anonymous"
+          },
+          "expect": {
+            "entity": {
+              "phase": "missing"
+            },
+            "neverEmits": [
+              "PARSE_LESSON"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "segments for the open lesson are shown; control: another lesson's are not",
+      "steps": [
+        {
+          "from": "loading",
+          "entity": {
+            "id": "r",
+            "routeKey": "k1",
+            "segments": []
+          },
+          "event": "LESSON_SEGMENTS",
+          "payload": {
+            "lessonId": "k2",
+            "segments": [
+              {
+                "type": "markdown",
+                "content": "x"
+              }
+            ]
+          },
+          "expect": {
+            "entity": {
+              "segments": []
+            }
+          }
+        },
+        {
+          "event": "LESSON_SEGMENTS",
+          "payload": {
+            "lessonId": "k1",
+            "segments": [
+              {
+                "type": "markdown",
+                "content": "y"
+              }
+            ]
+          },
+          "expect": {
+            "entity": {
+              "segments": [
+                {
+                  "type": "markdown",
+                  "content": "y"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "continuing goes to the sign-in-gated join page for the same lesson, or the whole course from the outline",
+      "steps": [
+        {
+          "from": "loading",
+          "entity": {
+            "id": "r",
+            "courseId": "orb-v20",
+            "routeKey": "k1"
+          },
+          "event": "CONTINUE",
+          "payload": {},
+          "expect": {
+            "effects": [
+              {
+                "type": "navigate"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a clicked outline row opens the lesson its id names",
+      "steps": [
+        {
+          "from": "loading",
+          "entity": {
+            "id": "r",
+            "courseId": "orb-v20",
+            "routeKey": ""
+          },
+          "event": "OPEN_LESSON",
+          "payload": {
+            "id": "k2",
+            "row": {
+              "id": "k2",
+              "name": "2. Lesson two"
+            }
+          },
+          "expect": {
+            "effects": [
+              {
+                "type": "navigate"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a button sending only the id opens the lesson the same way",
+      "steps": [
+        {
+          "from": "loading",
+          "entity": {
+            "id": "r",
+            "courseId": "orb-v20",
+            "routeKey": ""
+          },
+          "event": "OPEN_LESSON",
+          "payload": {
+            "id": "k3"
+          },
+          "expect": {
+            "effects": [
+              {
+                "type": "navigate"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

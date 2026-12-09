@@ -1,0 +1,156 @@
+app knowledge-base [
+  inbound: ["personas", "persona-sign-in"],
+  locales: [en, ar, sl],
+  version: "1.0.0",
+  description: "knowledge-base — the learner's knowledge base for KFlow, Nata and Rawi, composed from the knowledge atoms: the graph store with its writer and meaning index, paths and their listing, lessons, progress and preferences, goal creation, expansion, level practice, explanation, answers, the feed and its cards, peers, courses, enrichment and import. Each atom owns one mechanism; this organism only routes their events to each other.",
+  egress: ["https://api.deepseek.com", "https://openrouter.ai"],
+  net: { "api.deepseek.com:443": [tcp], "openrouter.ai:443": [tcp] }
+]
+config {
+  appName : string = "Knowledge base"
+    @label "What should this app be called?"
+    @description "Shown in the top-left of the app and the browser tab."
+    @tier "presentation"
+  navItems : [NavItem] = [{
+    href: "/account"
+    icon: user-round
+    label: Account
+  }]
+    @label "Navigation"
+    @description "The member's sections."
+    @tier "presentation"
+}
+
+type NavItem = { label : string!, href : string!, icon : string, badge : string, children : [NavItem], roles : [string] }
+uses Identity from "std/behaviors/std-identity"
+uses AppShell from "std/behaviors/std-app-layout"
+uses NotFound from "std/behaviors/std-not-found"
+uses KGraph from "kflow/knowledge-graph"
+uses KPaths from "kflow/knowledge-paths"
+uses KLesson from "kflow/knowledge-lesson"
+uses KProgress from "kflow/knowledge-progress"
+uses KGoal from "kflow/knowledge-goal"
+uses KExpand from "kflow/knowledge-expand"
+uses KPractice from "kflow/knowledge-practice"
+uses KExplain from "kflow/knowledge-explain"
+uses KAnswer from "kflow/knowledge-answer"
+uses KFeed from "kflow/knowledge-feed"
+uses KSocial from "kflow/knowledge-social"
+uses KCourses from "kflow/knowledge-courses"
+uses KEnrich from "kflow/knowledge-enrich"
+uses KImport from "kflow/knowledge-import"
+
+orbital Graph = KGraph.orbitals.KnowledgeGraphOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Paths = KPaths.orbitals.KnowledgePathsOrbital {
+  entities {
+    Learner: Learner
+  }
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Lesson = KLesson.orbitals.KnowledgeLessonOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Progress = KProgress.orbitals.KnowledgeProgressOrbital {
+  entities {
+    Learner: Learner
+  }
+  config { modelOptions: ["deepseek-v4-flash"], defaultExpandModel: "deepseek-v4-flash", defaultExplainModel: "deepseek-v4-flash" }
+}
+
+orbital Goal = KGoal.orbitals.KnowledgeGoalOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Expand = KExpand.orbitals.KnowledgeExpandOrbital {
+  entities {
+    Learner: Learner
+  }
+  config { modelOptions: ["deepseek-v4-flash"], modelIds: ["deepseek-v4-flash"], defaultExpandModel: "deepseek-v4-flash" }
+}
+
+orbital Practice = KPractice.orbitals.KnowledgePracticeOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Explain = KExplain.orbitals.KnowledgeExplainOrbital {
+  entities {
+    Learner: Learner
+  }
+  config { modelOptions: ["deepseek-v4-flash"], modelIds: ["deepseek-v4-flash"], defaultExplainModel: "deepseek-v4-flash" }
+}
+
+orbital Answer = KAnswer.orbitals.KnowledgeAnswerOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Feed = KFeed.orbitals.KnowledgeFeedOrbital {
+  entities {
+    Learner: Learner
+  }
+  config { feedMixReview: 3, feedMixFrontier: 4, feedMixExplore: 1 }
+}
+
+orbital Social = KSocial.orbitals.KnowledgeSocialOrbital {
+  entities {
+    Learner: Learner
+  }
+  config { peerWindowDays: 7 }
+}
+
+orbital Courses = KCourses.orbitals.KnowledgeCoursesOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Enrich = KEnrich.orbitals.KnowledgeEnrichOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Import = KImport.orbitals.KnowledgeImportOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+
+orbital AccountPage = Identity.orbitals.IdentityOrbital {
+  entity Learner
+  pages { "/account": "/account" -> AccountShell }
+
+  trait AccountShell = AppShell.traits.AppLayout {
+    config {
+      appName: @config.appName
+      navItems: @config.navItems
+      viewerName: @user.name
+      viewerEmail: @user.email
+      viewerRole: @user.role
+      notifications: []
+      showSearch: false
+      contentTrait: @trait.MyAccount
+    }
+  }
+}
+
+orbital NotFound = NotFound.orbitals.NotFoundOrbital {
+  config { primaryHref: "/account" }
+}

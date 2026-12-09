@@ -1,0 +1,883 @@
+{
+  "atom": "kflow/atoms/kflow-path-store.lolo",
+  "trait": "KflowPathBridge",
+  "note": "kflow-path-store KflowPathBridge turns the path map into the newest-first list of paths to keep, asks for each whole path the prefetcher fetches, hands the downloaded path to the prefetcher, and answers a path page or concept page from the kept path only when it is the path and concept the page asked for and the host has not answered first.",
+  "cases": [
+    {
+      "id": "the-path-map-becomes-the-paths-to-keep-newest-update-first",
+      "config": {},
+      "steps": [
+        {
+          "event": "MAP_HEARD",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "pending": [],
+            "fresh": []
+          },
+          "payload": {
+            "key": "k",
+            "paths": [
+              {
+                "id": "old",
+                "updatedAt": 100
+              },
+              {
+                "id": "new",
+                "updatedAt": 300
+              },
+              {
+                "id": "mid",
+                "updatedAt": 200
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "PATHS_WANTED",
+                "payload": {
+                  "items": [
+                    {
+                      "id": "new",
+                      "version": "300"
+                    },
+                    {
+                      "id": "mid",
+                      "version": "200"
+                    },
+                    {
+                      "id": "old",
+                      "version": "100"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-prefetch-asks-the-host-for-the-whole-path",
+      "config": {},
+      "steps": [
+        {
+          "event": "PATH_FETCH_ASKED",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "pending": [],
+            "fresh": []
+          },
+          "payload": {
+            "id": "g1"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_PATH_BUNDLE",
+                "payload": {
+                  "graphId": "g1",
+                  "key": "|KflowPathBridge|PATH_BUNDLED"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-downloaded-path-goes-to-the-prefetcher-under-its-id",
+      "config": {},
+      "steps": [
+        {
+          "event": "BUNDLED",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "pending": [],
+            "fresh": []
+          },
+          "payload": {
+            "key": "|KflowPathBridge|PATH_BUNDLED",
+            "graphId": "g1",
+            "title": "Rust",
+            "goal": "learn",
+            "seedConcept": "Rust",
+            "layers": [
+              {
+                "layerNumber": 1,
+                "goal": "",
+                "review": "",
+                "concepts": []
+              }
+            ],
+            "details": [
+              {
+                "concept": {
+                  "id": "c1",
+                  "name": "Ownership",
+                  "routeKey": "YzE"
+                },
+                "pathTitle": "Rust",
+                "lessonId": "l1",
+                "lesson": "own text",
+                "prerequisites": [],
+                "parents": [],
+                "previous": [],
+                "next": [
+                  {
+                    "id": "c2",
+                    "name": "Borrowing",
+                    "routeKey": "YzI"
+                  }
+                ],
+                "notes": [],
+                "questions": []
+              },
+              {
+                "concept": {
+                  "id": "c2",
+                  "name": "Borrowing",
+                  "routeKey": "YzI"
+                },
+                "pathTitle": "Rust",
+                "lessonId": "l2",
+                "lesson": "borrow text",
+                "prerequisites": [
+                  {
+                    "id": "c1",
+                    "name": "Ownership",
+                    "routeKey": "YzE"
+                  }
+                ],
+                "parents": [],
+                "previous": [
+                  {
+                    "id": "c1",
+                    "name": "Ownership",
+                    "routeKey": "YzE"
+                  }
+                ],
+                "next": [],
+                "notes": [],
+                "questions": []
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "PATH_FETCHED",
+                "payload": {
+                  "id": "g1",
+                  "value": {
+                    "key": "|KflowPathBridge|PATH_BUNDLED",
+                    "graphId": "g1",
+                    "title": "Rust",
+                    "goal": "learn",
+                    "seedConcept": "Rust",
+                    "layers": [
+                      {
+                        "layerNumber": 1,
+                        "goal": "",
+                        "review": "",
+                        "concepts": []
+                      }
+                    ],
+                    "details": [
+                      {
+                        "concept": {
+                          "id": "c1",
+                          "name": "Ownership",
+                          "routeKey": "YzE"
+                        },
+                        "pathTitle": "Rust",
+                        "lessonId": "l1",
+                        "lesson": "own text",
+                        "prerequisites": [],
+                        "parents": [],
+                        "previous": [],
+                        "next": [
+                          {
+                            "id": "c2",
+                            "name": "Borrowing",
+                            "routeKey": "YzI"
+                          }
+                        ],
+                        "notes": [],
+                        "questions": []
+                      },
+                      {
+                        "concept": {
+                          "id": "c2",
+                          "name": "Borrowing",
+                          "routeKey": "YzI"
+                        },
+                        "pathTitle": "Rust",
+                        "lessonId": "l2",
+                        "lesson": "borrow text",
+                        "prerequisites": [
+                          {
+                            "id": "c1",
+                            "name": "Ownership",
+                            "routeKey": "YzE"
+                          }
+                        ],
+                        "parents": [],
+                        "previous": [
+                          {
+                            "id": "c1",
+                            "name": "Ownership",
+                            "routeKey": "YzE"
+                          }
+                        ],
+                        "next": [],
+                        "notes": [],
+                        "questions": []
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-concept-ask-reads-the-kept-path",
+      "config": {},
+      "steps": [
+        {
+          "event": "DETAIL_ASKED",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "pending": [],
+            "fresh": []
+          },
+          "payload": {
+            "key": "dk",
+            "graphId": "g1",
+            "routeKey": "YzI"
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "pending": [
+                {
+                  "key": "dk",
+                  "graphId": "g1",
+                  "routeKey": "YzI"
+                }
+              ]
+            },
+            "effects": [
+              {
+                "type": "kv/get"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-kept-path-answers-the-concept-the-page-asked-for",
+      "config": {},
+      "steps": [
+        {
+          "event": "DETAIL_READ",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "pending": [
+              {
+                "key": "dk",
+                "graphId": "g1",
+                "routeKey": "YzI"
+              }
+            ],
+            "fresh": []
+          },
+          "payload": {
+            "found": true,
+            "value": {
+              "key": "|KflowPathBridge|PATH_BUNDLED",
+              "graphId": "g1",
+              "title": "Rust",
+              "goal": "learn",
+              "seedConcept": "Rust",
+              "layers": [
+                {
+                  "layerNumber": 1,
+                  "goal": "",
+                  "review": "",
+                  "concepts": []
+                }
+              ],
+              "details": [
+                {
+                  "concept": {
+                    "id": "c1",
+                    "name": "Ownership",
+                    "routeKey": "YzE"
+                  },
+                  "pathTitle": "Rust",
+                  "lessonId": "l1",
+                  "lesson": "own text",
+                  "prerequisites": [],
+                  "parents": [],
+                  "previous": [],
+                  "next": [
+                    {
+                      "id": "c2",
+                      "name": "Borrowing",
+                      "routeKey": "YzI"
+                    }
+                  ],
+                  "notes": [],
+                  "questions": []
+                },
+                {
+                  "concept": {
+                    "id": "c2",
+                    "name": "Borrowing",
+                    "routeKey": "YzI"
+                  },
+                  "pathTitle": "Rust",
+                  "lessonId": "l2",
+                  "lesson": "borrow text",
+                  "prerequisites": [
+                    {
+                      "id": "c1",
+                      "name": "Ownership",
+                      "routeKey": "YzE"
+                    }
+                  ],
+                  "parents": [],
+                  "previous": [
+                    {
+                      "id": "c1",
+                      "name": "Ownership",
+                      "routeKey": "YzE"
+                    }
+                  ],
+                  "next": [],
+                  "notes": [],
+                  "questions": []
+                }
+              ]
+            },
+            "key": "dk"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_CONCEPT_DETAIL_RESULT",
+                "payload": {
+                  "key": "dk",
+                  "concept": {
+                    "id": "c2",
+                    "name": "Borrowing",
+                    "routeKey": "YzI"
+                  },
+                  "pathTitle": "Rust",
+                  "lessonId": "l2",
+                  "lesson": "borrow text",
+                  "prerequisites": [
+                    {
+                      "id": "c1",
+                      "name": "Ownership",
+                      "routeKey": "YzE"
+                    }
+                  ],
+                  "parents": [],
+                  "previous": [
+                    {
+                      "id": "c1",
+                      "name": "Ownership",
+                      "routeKey": "YzE"
+                    }
+                  ],
+                  "next": [],
+                  "notes": [],
+                  "questions": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-kept-path-of-another-path-answers-nothing",
+      "config": {},
+      "steps": [
+        {
+          "event": "DETAIL_READ",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "pending": [
+              {
+                "key": "dk",
+                "graphId": "g2",
+                "routeKey": "YzI"
+              }
+            ],
+            "fresh": []
+          },
+          "payload": {
+            "found": true,
+            "value": {
+              "key": "|KflowPathBridge|PATH_BUNDLED",
+              "graphId": "g1",
+              "title": "Rust",
+              "goal": "learn",
+              "seedConcept": "Rust",
+              "layers": [
+                {
+                  "layerNumber": 1,
+                  "goal": "",
+                  "review": "",
+                  "concepts": []
+                }
+              ],
+              "details": [
+                {
+                  "concept": {
+                    "id": "c1",
+                    "name": "Ownership",
+                    "routeKey": "YzE"
+                  },
+                  "pathTitle": "Rust",
+                  "lessonId": "l1",
+                  "lesson": "own text",
+                  "prerequisites": [],
+                  "parents": [],
+                  "previous": [],
+                  "next": [
+                    {
+                      "id": "c2",
+                      "name": "Borrowing",
+                      "routeKey": "YzI"
+                    }
+                  ],
+                  "notes": [],
+                  "questions": []
+                },
+                {
+                  "concept": {
+                    "id": "c2",
+                    "name": "Borrowing",
+                    "routeKey": "YzI"
+                  },
+                  "pathTitle": "Rust",
+                  "lessonId": "l2",
+                  "lesson": "borrow text",
+                  "prerequisites": [
+                    {
+                      "id": "c1",
+                      "name": "Ownership",
+                      "routeKey": "YzE"
+                    }
+                  ],
+                  "parents": [],
+                  "previous": [
+                    {
+                      "id": "c1",
+                      "name": "Ownership",
+                      "routeKey": "YzE"
+                    }
+                  ],
+                  "next": [],
+                  "notes": [],
+                  "questions": []
+                }
+              ]
+            },
+            "key": "dk"
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "KNOWLEDGE_CONCEPT_DETAIL_RESULT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-kept-path-read-after-the-host-answered-is-not-painted",
+      "config": {},
+      "steps": [
+        {
+          "event": "DETAIL_READ",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "pending": [
+              {
+                "key": "dk",
+                "graphId": "g1",
+                "routeKey": "YzI"
+              }
+            ],
+            "fresh": [
+              "dk"
+            ]
+          },
+          "payload": {
+            "found": true,
+            "value": {
+              "key": "|KflowPathBridge|PATH_BUNDLED",
+              "graphId": "g1",
+              "title": "Rust",
+              "goal": "learn",
+              "seedConcept": "Rust",
+              "layers": [
+                {
+                  "layerNumber": 1,
+                  "goal": "",
+                  "review": "",
+                  "concepts": []
+                }
+              ],
+              "details": [
+                {
+                  "concept": {
+                    "id": "c1",
+                    "name": "Ownership",
+                    "routeKey": "YzE"
+                  },
+                  "pathTitle": "Rust",
+                  "lessonId": "l1",
+                  "lesson": "own text",
+                  "prerequisites": [],
+                  "parents": [],
+                  "previous": [],
+                  "next": [
+                    {
+                      "id": "c2",
+                      "name": "Borrowing",
+                      "routeKey": "YzI"
+                    }
+                  ],
+                  "notes": [],
+                  "questions": []
+                },
+                {
+                  "concept": {
+                    "id": "c2",
+                    "name": "Borrowing",
+                    "routeKey": "YzI"
+                  },
+                  "pathTitle": "Rust",
+                  "lessonId": "l2",
+                  "lesson": "borrow text",
+                  "prerequisites": [
+                    {
+                      "id": "c1",
+                      "name": "Ownership",
+                      "routeKey": "YzE"
+                    }
+                  ],
+                  "parents": [],
+                  "previous": [
+                    {
+                      "id": "c1",
+                      "name": "Ownership",
+                      "routeKey": "YzE"
+                    }
+                  ],
+                  "next": [],
+                  "notes": [],
+                  "questions": []
+                }
+              ]
+            },
+            "key": "dk"
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "KNOWLEDGE_CONCEPT_DETAIL_RESULT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-path-not-kept-answers-nothing",
+      "config": {},
+      "steps": [
+        {
+          "event": "DETAIL_READ",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "pending": [
+              {
+                "key": "dk",
+                "graphId": "g1",
+                "routeKey": "YzI"
+              }
+            ],
+            "fresh": []
+          },
+          "payload": {
+            "found": false,
+            "key": "dk"
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "KNOWLEDGE_CONCEPT_DETAIL_RESULT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-kept-path-answers-a-path-page-with-its-levels",
+      "config": {},
+      "steps": [
+        {
+          "event": "LAYERS_READ",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "pending": [
+              {
+                "key": "lk",
+                "graphId": "g1",
+                "routeKey": ""
+              }
+            ],
+            "fresh": []
+          },
+          "payload": {
+            "found": true,
+            "value": {
+              "key": "|KflowPathBridge|PATH_BUNDLED",
+              "graphId": "g1",
+              "title": "Rust",
+              "goal": "learn",
+              "seedConcept": "Rust",
+              "layers": [
+                {
+                  "layerNumber": 1,
+                  "goal": "",
+                  "review": "",
+                  "concepts": []
+                }
+              ],
+              "details": [
+                {
+                  "concept": {
+                    "id": "c1",
+                    "name": "Ownership",
+                    "routeKey": "YzE"
+                  },
+                  "pathTitle": "Rust",
+                  "lessonId": "l1",
+                  "lesson": "own text",
+                  "prerequisites": [],
+                  "parents": [],
+                  "previous": [],
+                  "next": [
+                    {
+                      "id": "c2",
+                      "name": "Borrowing",
+                      "routeKey": "YzI"
+                    }
+                  ],
+                  "notes": [],
+                  "questions": []
+                },
+                {
+                  "concept": {
+                    "id": "c2",
+                    "name": "Borrowing",
+                    "routeKey": "YzI"
+                  },
+                  "pathTitle": "Rust",
+                  "lessonId": "l2",
+                  "lesson": "borrow text",
+                  "prerequisites": [
+                    {
+                      "id": "c1",
+                      "name": "Ownership",
+                      "routeKey": "YzE"
+                    }
+                  ],
+                  "parents": [],
+                  "previous": [
+                    {
+                      "id": "c1",
+                      "name": "Ownership",
+                      "routeKey": "YzE"
+                    }
+                  ],
+                  "next": [],
+                  "notes": [],
+                  "questions": []
+                }
+              ]
+            },
+            "key": "lk"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT",
+                "payload": {
+                  "key": "lk",
+                  "graphId": "g1",
+                  "title": "Rust",
+                  "goal": "learn",
+                  "seedConcept": "Rust",
+                  "layers": [
+                    {
+                      "layerNumber": 1,
+                      "goal": "",
+                      "review": "",
+                      "concepts": []
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-host-answer-marks-the-key-fresh",
+      "config": {},
+      "steps": [
+        {
+          "event": "DETAIL_ANSWERED",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "pending": [
+              {
+                "key": "dk",
+                "graphId": "g1",
+                "routeKey": "YzI"
+              }
+            ],
+            "fresh": []
+          },
+          "payload": {
+            "key": "dk"
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "fresh": [
+                "dk"
+              ],
+              "pending": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-background-refresh-asks-the-host-for-the-path-map-again",
+      "steps": [
+        {
+          "event": "REFRESH_ASKED",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "pending": [],
+            "fresh": []
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "KNOWLEDGE_PATH_MAP",
+                "payload": {
+                  "key": "|KflowPathBridge|PATH_MAP_REFRESH"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-finished-write-asks-the-host-for-the-path-map-again",
+      "steps": [
+        {
+          "event": "KNOWLEDGE_WRITTEN",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "pending": [],
+            "fresh": []
+          },
+          "payload": {
+            "askKey": "row-1",
+            "requester": "lesson",
+            "key": "k1",
+            "failed": [],
+            "indexNote": "",
+            "written": [
+              "c1"
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "KNOWLEDGE_PATH_MAP",
+                "payload": {
+                  "key": "|KflowPathBridge|PATH_MAP_REFRESH"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-write-that-wrote-nothing-asks-nothing",
+      "steps": [
+        {
+          "event": "KNOWLEDGE_WRITTEN",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "pending": [],
+            "fresh": []
+          },
+          "payload": {
+            "askKey": "row-1",
+            "requester": "lesson",
+            "key": "k1",
+            "failed": [],
+            "indexNote": "",
+            "written": []
+          },
+          "expect": {
+            "state": "idle",
+            "exactEmits": []
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,660 @@
+{
+ "atom": "knowledge/atoms/knowledge-expand.lolo",
+ "trait": "Expander",
+ "note": "knowledge-expand: a cancel (the caller's KNOWLEDGE_CANCEL reaches the row of its key as EXPAND_CANCEL) aborts the streamed model call under its call key (LLM_CANCEL) and ends the run without writing the level; once the write has started it is too late. G-BEHAVIORS-091.",
+ "cases": [
+  {
+   "id": "cancel-while-the-model-streams-aborts-it-and-writes-nothing",
+   "steps": [
+    {
+     "event": "EXPAND_CANCEL",
+     "payload": {
+      "key": "k1"
+     },
+     "from": "generating",
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "EXPAND_LLM_CANCEL",
+        "payload": {
+         "key": "r"
+        }
+       },
+       {
+        "event": "KNOWLEDGE_CANCELLED",
+        "payload": {
+         "key": "k1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "KNOWLEDGE_WRITE",
+       "KNOWLEDGE_EXPAND_RESULT"
+      ]
+     },
+     "entity": {
+      "id": "r",
+      "callKey": "k1",
+      "graphId": "g1"
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "cancel-before-the-model-is-asked-stops-the-run-and-asks-it-nothing",
+   "steps": [
+    {
+     "event": "EXPAND_CANCEL",
+     "payload": {
+      "key": "k1"
+     },
+     "from": "working",
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_CANCELLED",
+        "payload": {
+         "key": "k1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "KNOWLEDGE_WRITE",
+       "EXPAND_LLM_GENERATE"
+      ]
+     },
+     "entity": {
+      "id": "r",
+      "callKey": "k1",
+      "graphId": "g1"
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "cancel-while-the-reply-is-read-stops-before-the-write",
+   "steps": [
+    {
+     "event": "EXPAND_CANCEL",
+     "payload": {
+      "key": "k1"
+     },
+     "from": "reading",
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_CANCELLED",
+        "payload": {
+         "key": "k1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "KNOWLEDGE_WRITE"
+      ]
+     },
+     "entity": {
+      "id": "r",
+      "callKey": "k1",
+      "graphId": "g1"
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-late-write-step-after-a-cancel-writes-nothing",
+   "steps": [
+    {
+     "event": "EXPAND_CANCEL",
+     "payload": {
+      "key": "k1"
+     },
+     "from": "reading",
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_CANCELLED",
+        "payload": {
+         "key": "k1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "KNOWLEDGE_WRITE"
+      ]
+     },
+     "entity": {
+      "id": "r",
+      "callKey": "k1",
+      "graphId": "g1"
+     }
+    },
+    {
+     "event": "ExpandWriteGo",
+     "payload": {},
+     "expect": {
+      "state": "idle",
+      "emits": [],
+      "neverEmits": [
+       "KNOWLEDGE_WRITE"
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-late-model-reply-after-a-cancel-is-dropped",
+   "steps": [
+    {
+     "event": "EXPAND_CANCEL",
+     "payload": {
+      "key": "k1"
+     },
+     "from": "generating",
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "EXPAND_LLM_CANCEL",
+        "payload": {
+         "key": "r"
+        }
+       },
+       {
+        "event": "KNOWLEDGE_CANCELLED",
+        "payload": {
+         "key": "k1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "KNOWLEDGE_WRITE"
+      ]
+     },
+     "entity": {
+      "id": "r",
+      "callKey": "k1",
+      "graphId": "g1"
+     }
+    },
+    {
+     "event": "ExpandReply",
+     "payload": {
+      "key": "r",
+      "content": "<concept>x</concept>",
+      "usage": {
+       "promptTokens": 1,
+       "completionTokens": 1,
+       "totalTokens": 2
+      }
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [],
+      "neverEmits": [
+       "KNOWLEDGE_WRITE"
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-an-uncancelled-run-writes-the-level",
+   "steps": [
+    {
+     "event": "ExpandWriteGo",
+     "payload": {},
+     "from": "reading",
+     "entity": {
+      "id": "r",
+      "graphId": "g1",
+      "nextLayer": 1,
+      "levelName": "L1",
+      "layerGoal": "g",
+      "parsed": [],
+      "newItems": [],
+      "canon": {}
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_WRITE",
+        "payload": {
+         "askKey": "r",
+         "requester": "expand",
+         "key": "g1",
+         "graphId": "g1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "KNOWLEDGE_FAILED"
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-a-reply-without-a-cancel-moves-to-reading",
+   "steps": [
+    {
+     "event": "ExpandReply",
+     "payload": {
+      "key": "r",
+      "content": "<concept>x</concept>",
+      "usage": {
+       "promptTokens": 1,
+       "completionTokens": 1,
+       "totalTokens": 2
+      }
+     },
+     "from": "generating",
+     "entity": {
+      "id": "r",
+      "callKey": "k1",
+      "graphId": "g1"
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [],
+      "neverEmits": [
+       "KNOWLEDGE_FAILED"
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-cancel-once-the-write-has-started-is-too-late",
+   "steps": [
+    {
+     "event": "EXPAND_CANCEL",
+     "payload": {
+      "key": "k1"
+     },
+     "from": "writing",
+     "entity": {
+      "id": "r",
+      "callKey": "k1",
+      "graphId": "g1"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [],
+      "neverEmits": [
+       "EXPAND_LLM_CANCEL",
+       "KNOWLEDGE_FAILED"
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "the-answer-goes-out-under-the-callers-key",
+   "steps": [
+    {
+     "event": "ExpandViewed",
+     "payload": {
+      "askKey": "u|k1",
+      "requester": "expand",
+      "graphId": "g1",
+      "found": true,
+      "concepts": []
+     },
+     "from": "viewing",
+     "entity": {
+      "id": "u|k1",
+      "callKey": "k1",
+      "graphId": "g1",
+      "levelName": "L1",
+      "parsed": []
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_EXPAND_RESULT",
+        "payload": {
+         "key": "k1",
+         "levelName": "L1",
+         "added": []
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-failure-goes-out-under-the-callers-key",
+   "steps": [
+    {
+     "event": "ExpandFail",
+     "payload": {
+      "code": "SERVICE_ERROR",
+      "message": "store down"
+     },
+     "from": "idle",
+     "entity": {
+      "id": "u|k1",
+      "callKey": "k1",
+      "graphId": "g1"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_FAILED",
+        "payload": {
+         "action": "expand",
+         "code": "SERVICE_ERROR",
+         "error": "store down",
+         "key": "k1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "KNOWLEDGE_CANCELLED"
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "an-ask-without-a-path-is-refused-under-its-own-key",
+   "steps": [
+    {
+     "event": "KNOWLEDGE_EXPAND",
+     "payload": {
+      "graphId": "",
+      "key": "k2"
+     },
+     "from": "idle",
+     "entity": {
+      "id": "anonymous|k2"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_FAILED",
+        "payload": {
+         "action": "expand",
+         "code": "VALIDATION_ERROR",
+         "error": "graphId: String must contain at least 1 character(s)",
+         "key": "k2"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-re-ask-during-a-run-is-kept-to-run-after-it-latest-wins",
+   "steps": [
+    {
+     "event": "KNOWLEDGE_EXPAND",
+     "payload": {
+      "graphId": "g2",
+      "numConcepts": 5,
+      "key": "k1"
+     },
+     "from": "generating",
+     "entity": {
+      "id": "u|k1",
+      "callKey": "k1",
+      "graphId": "g1",
+      "again": false
+     },
+     "expect": {
+      "state": "generating",
+      "emitCounts": {
+       "KNOWLEDGE_FAILED": 0
+      }
+     }
+    },
+    {
+     "event": "ExpandAgain",
+     "payload": {},
+     "from": "idle",
+     "entity": {
+      "id": "u|k1",
+      "callKey": "k1",
+      "graphId": "g1",
+      "again": true,
+      "againReq": {
+       "graphId": "g2",
+       "numConcepts": 5,
+       "difficulty": null
+      }
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_EXPAND",
+        "payload": {
+         "graphId": "g2",
+         "numConcepts": 5,
+         "key": "k1"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-with-no-re-ask-the-run-ends-quietly",
+   "steps": [
+    {
+     "event": "ExpandAgain",
+     "payload": {},
+     "from": "idle",
+     "entity": {
+      "id": "u|k1",
+      "callKey": "k1",
+      "graphId": "g1",
+      "again": false
+     },
+     "expect": {
+      "state": "idle",
+      "emitCounts": {
+       "KNOWLEDGE_EXPAND": 0
+      }
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-model-reply-with-the-rows-key-moves-that-row-to-reading",
+   "steps": [
+    {
+     "event": "ExpandReply",
+     "payload": {
+      "key": "u|k1",
+      "content": "<concept>x</concept>",
+      "usage": {
+       "promptTokens": 1,
+       "completionTokens": 1,
+       "totalTokens": 2
+      }
+     },
+     "from": "generating",
+     "entity": {
+      "id": "u|k1",
+      "callKey": "k1",
+      "graphId": "g1"
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [],
+      "neverEmits": [
+       "KNOWLEDGE_FAILED"
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-model-failure-with-the-rows-key-fails-that-row",
+   "steps": [
+    {
+     "event": "ExpandLlmFailed",
+     "payload": {
+      "key": "u|k1",
+      "code": "HTTP",
+      "message": "down"
+     },
+     "from": "generating",
+     "entity": {
+      "id": "u|k1",
+      "callKey": "k1",
+      "graphId": "g1"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_FAILED",
+        "payload": {
+         "action": "expand",
+         "code": "SERVICE_ERROR",
+         "error": "down",
+         "key": "k1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "KNOWLEDGE_EXPAND_RESULT"
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-stream-delta-with-the-rows-key-reports-progress-under-the-callers-key",
+   "steps": [
+    {
+     "event": "ExpandDelta",
+     "payload": {
+      "key": "u|k1",
+      "delta": "a",
+      "text": "a"
+     },
+     "from": "generating",
+     "entity": {
+      "id": "u|k1",
+      "callKey": "k1",
+      "graphId": "g1",
+      "modelId": "m"
+     },
+     "expect": {
+      "state": "generating",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_PROGRESS",
+        "payload": {
+         "action": "expand",
+         "phase": "delta",
+         "text": "a",
+         "model": "m",
+         "key": "k1"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-write-answer-with-the-rows-key-asks-the-path-view-under-it",
+   "steps": [
+    {
+     "event": "ExpandWritten",
+     "payload": {
+      "askKey": "u|k1",
+      "requester": "expand",
+      "key": "g1",
+      "written": [],
+      "failed": []
+     },
+     "from": "writing",
+     "entity": {
+      "id": "u|k1",
+      "callKey": "k1",
+      "graphId": "g1"
+     },
+     "expect": {
+      "state": "viewing",
+      "emits": [
+       {
+        "event": "PATH_VIEW_ASK",
+        "payload": {
+         "askKey": "u|k1",
+         "requester": "expand",
+         "graphId": "g1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "KNOWLEDGE_FAILED"
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-a-write-answer-outside-writing-moves-nothing",
+   "steps": [
+    {
+     "event": "ExpandWritten",
+     "payload": {
+      "askKey": "u|k1",
+      "requester": "expand",
+      "key": "g1",
+      "written": [],
+      "failed": []
+     },
+     "from": "idle",
+     "entity": {
+      "id": "u|k1",
+      "callKey": "k1",
+      "graphId": "g1"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [],
+      "neverEmits": [
+       "PATH_VIEW_ASK"
+      ]
+     }
+    }
+   ],
+   "config": {}
+  }
+ ]
+}

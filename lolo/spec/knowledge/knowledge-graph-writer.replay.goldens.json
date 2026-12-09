@@ -1,0 +1,115 @@
+{
+ "atom": "knowledge/atoms/knowledge-graph.lolo",
+ "trait": "GraphWriter",
+ "note": "knowledge-graph GraphWriter echoes the asker's askKey on every KNOWLEDGE_WRITTEN it sends; an ask without one is answered under the writer's own key.",
+ "cases": [
+  {
+   "id": "an-empty-write-answers-under-the-askers-key",
+   "steps": [
+    {
+     "event": "KNOWLEDGE_WRITE",
+     "payload": { "askKey": "row-1", "requester": "enrich", "key": "g1", "graphId": "g1", "ops": [] },
+     "from": "idle",
+     "entity": { "id": "w" },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "KNOWLEDGE_WRITTEN", "payload": { "askKey": "row-1", "requester": "enrich", "key": "g1", "written": [], "failed": [], "indexNote": "" } }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-an-empty-write-without-a-key-answers-under-the-writers-own-key",
+   "steps": [
+    {
+     "event": "KNOWLEDGE_WRITE",
+     "payload": { "requester": "enrich", "key": "g1", "graphId": "g1", "ops": [] },
+     "from": "idle",
+     "entity": { "id": "w", "seq": 4 },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "KNOWLEDGE_WRITTEN", "payload": { "askKey": "writer-enrich-5", "requester": "enrich", "key": "g1", "written": [], "failed": [], "indexNote": "" } }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "an-indexed-write-answers-under-the-kept-key",
+   "steps": [
+    {
+     "event": "WriterIndexed",
+     "payload": { "requester": "writer", "askKey": "gate-writer-1", "op": "index", "ok": true, "message": "" },
+     "from": "indexing",
+     "entity": { "id": "w", "askKey": "row-2", "requester": "goal", "key": "g2", "written": ["a"], "failed": [] },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "KNOWLEDGE_WRITTEN", "payload": { "askKey": "row-2", "requester": "goal", "key": "g2", "written": ["a"], "failed": [], "indexNote": "" } }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-failed-index-answers-under-the-kept-key",
+   "steps": [
+    {
+     "event": "WriterIndexed",
+     "payload": { "requester": "writer", "askKey": "gate-writer-1", "op": "index", "ok": false, "message": "index down" },
+     "from": "indexing",
+     "entity": { "id": "w", "askKey": "row-3", "requester": "goal", "key": "g3", "written": ["a"], "failed": [] },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "KNOWLEDGE_WRITTEN", "payload": { "askKey": "row-3", "requester": "goal", "key": "g3", "written": ["a"], "failed": [], "indexNote": "index down" } }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-store-failure-answers-under-the-kept-key",
+   "steps": [
+    {
+     "event": "WriterStoreFailed",
+     "payload": { "error": "store down" },
+     "from": "loadingRows",
+     "entity": { "id": "w", "askKey": "row-4", "requester": "lesson", "key": "g4", "written": [], "failed": [] },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "KNOWLEDGE_WRITTEN", "payload": { "askKey": "row-4", "requester": "lesson", "key": "g4", "written": [], "failed": [{ "ref": "batch", "reason": "store down" }], "indexNote": "" } }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-timeout-answers-under-the-kept-key",
+   "steps": [
+    {
+     "event": "TIMEOUT",
+     "payload": {},
+     "from": "applying",
+     "entity": { "id": "w", "askKey": "row-5", "requester": "lesson", "key": "g5", "written": [], "failed": [] },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "KNOWLEDGE_WRITTEN", "payload": { "askKey": "row-5", "requester": "lesson", "key": "g5", "written": [], "failed": [{ "ref": "batch", "reason": "the graph store did not answer in time" }], "indexNote": "" } }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  }
+ ]
+}

@@ -1,0 +1,388 @@
+{
+ "atom": "kflow/organisms/std-kflow.lolo",
+ "trait": "ApiServerBinding",
+ "store": "memory",
+ "note": "std-kflow's sign-in, through std-identity-binding as the one owner (Api = std-http-server, identityEntity Learner, createIdentity true, createRole learner): the ask is verified in the program session and its outcome matched by the session the sign-in names. A verified subject with no Learner row gets one row carrying the learner role and is verified again; a returning learner is bound and nothing is created; a refused or absent credential signs the session out and binds nothing.",
+ "cases": [
+  {
+   "id": "a-first-sign-in-writes-one-learner-row-with-the-learner-role",
+   "entity": {
+    "id": "binding",
+    "asks": [
+     {
+      "requestId": 4,
+      "session": "tab-1",
+      "self": false,
+      "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL3NlY3VyZXRva2VuLmdvb2dsZS5jb20vZGVtbyIsImF1ZCI6ImRlbW8iLCJzdWIiOiJ1aWQtMSIsImVtYWlsIjoiYWRhQGV4YW1wbGUuY29tIiwibmFtZSI6IkFkYSIsImlhdCI6MTcwMDAwMDAwMCwiYXV0aF90aW1lIjoxNzAwMDAwMDAwLCJleHAiOjQxMDI0NDQ4MDB9.",
+      "stage": "signing",
+      "reason": "",
+      "subject": "uid-1",
+      "email": "ada@example.com",
+      "name": "Ada",
+      "created": false
+     }
+    ]
+   },
+   "steps": [
+    {
+     "event": "IDENTITY_SIGN_IN_FAILED",
+     "payload": {
+      "error": "no row",
+      "kind": "no-identity",
+      "session": "tab-1"
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "SIGN_OUT_ASKED"
+      ],
+      "emits": [
+       {
+        "event": "CREATE_ROW",
+        "payload": {
+         "subject": "uid-1",
+         "email": "ada@example.com",
+         "name": "Ada",
+         "role": "learner"
+        }
+       },
+       {
+        "event": "IDENTITY_CREATED",
+        "payload": {
+         "id": "uid-1",
+         "role": "learner"
+        }
+       },
+       {
+        "event": "IDENTITY_BOUND",
+        "payload": {
+         "requestId": 4,
+         "subject": "uid-1"
+        }
+       }
+      ]
+     },
+     "answers": [
+      {
+       "operator": "os/getenv",
+       "error": {
+        "kind": "not-found",
+        "message": "ALMADAR_API_KEY_SALT is not set"
+       }
+      },
+      {
+       "operator": "os/getenv",
+       "ok": {
+        "value": "127.0.0.1:9099"
+       }
+      },
+      {
+       "operator": "os/getenv",
+       "ok": {
+        "value": "firebase"
+       }
+      },
+      {
+       "operator": "os/getenv",
+       "ok": {
+        "value": "demo"
+       }
+      }
+     ]
+    }
+   ],
+   "note": "The first sign-in creates the learner row (kept in the replay store) and only then, verified again with the emulator token the environment answers allow, binds the session; it never signs out."
+  },
+  {
+   "id": "the-first-learner-row-carries-the-learner-role",
+   "entity": {
+    "id": "binding",
+    "asks": []
+   },
+   "steps": [
+    {
+     "event": "CREATE_ROW",
+     "payload": {
+      "subject": "uid-1",
+      "email": "ada@example.com",
+      "name": "Ada"
+     },
+     "expect": {
+      "fired": true,
+      "effects": [
+       {
+        "type": "persist",
+        "arg0": "create",
+        "arg1": "Learner",
+        "arg2": [
+         "let",
+         [
+          [
+           "role",
+           [
+            "if",
+            [
+             "=",
+             [
+              "default",
+              "@payload.role",
+              ""
+             ],
+             ""
+            ],
+            "learner",
+            "@payload.role"
+           ]
+          ]
+         ],
+         [
+          "if",
+          [
+           "=",
+           "@role",
+           ""
+          ],
+          {
+           "id": "@payload.subject",
+           "email": "@payload.email",
+           "name": "@payload.name"
+          },
+          {
+           "id": "@payload.subject",
+           "email": "@payload.email",
+           "name": "@payload.name",
+           "role": "@role"
+          }
+         ]
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-second-no-identity-for-the-same-credential-creates-no-second-row",
+   "entity": {
+    "id": "binding",
+    "asks": [
+     {
+      "requestId": 4,
+      "session": "tab-1",
+      "self": false,
+      "authorization": "Bearer t",
+      "stage": "signing",
+      "reason": "",
+      "subject": "uid-1",
+      "email": "ada@example.com",
+      "name": "Ada",
+      "created": true
+     }
+    ]
+   },
+   "steps": [
+    {
+     "event": "IDENTITY_SIGN_IN_FAILED",
+     "payload": {
+      "error": "no row",
+      "kind": "no-identity",
+      "session": "tab-1"
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "IDENTITY_CREATED"
+      ],
+      "emits": [
+       {
+        "event": "SIGN_OUT_ASKED",
+        "payload": {
+         "requestId": 4,
+         "reason": "identity-no-identity"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-store-failure-at-sign-in-creates-nothing-and-refuses",
+   "entity": {
+    "id": "binding",
+    "asks": [
+     {
+      "requestId": 4,
+      "session": "tab-1",
+      "self": false,
+      "authorization": "Bearer t",
+      "stage": "signing",
+      "reason": "",
+      "subject": "uid-1",
+      "email": "ada@example.com",
+      "name": "Ada",
+      "created": false
+     }
+    ]
+   },
+   "steps": [
+    {
+     "event": "IDENTITY_SIGN_IN_FAILED",
+     "payload": {
+      "error": "store down",
+      "kind": "store",
+      "session": "tab-1"
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "IDENTITY_CREATED"
+      ],
+      "emits": [
+       {
+        "event": "SIGN_OUT_ASKED",
+        "payload": {
+         "requestId": 4,
+         "reason": "identity-store"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-returning-learner-is-bound-and-nothing-is-created",
+   "entity": {
+    "id": "binding",
+    "asks": [
+     {
+      "requestId": 4,
+      "session": "tab-1",
+      "self": false,
+      "authorization": "Bearer t",
+      "stage": "signing",
+      "reason": "",
+      "subject": "uid-1",
+      "email": "ada@example.com",
+      "name": "Ada",
+      "created": false
+     }
+    ]
+   },
+   "steps": [
+    {
+     "event": "IDENTITY_SIGNED_IN",
+     "payload": {
+      "subject": "uid-1",
+      "session": "tab-1"
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "IDENTITY_CREATED"
+      ],
+      "exactEmits": [
+       {
+        "event": "IDENTITY_BOUND",
+        "payload": {
+         "requestId": 4,
+         "subject": "uid-1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-refused-verification-signs-the-session-out-and-binds-nothing",
+   "entity": {
+    "id": "binding",
+    "asks": [
+     {
+      "requestId": 4,
+      "session": "tab-1",
+      "self": false,
+      "authorization": "Bearer t",
+      "stage": "verifying",
+      "reason": "",
+      "subject": "uid-1",
+      "email": "ada@example.com",
+      "name": "Ada",
+      "created": false
+     }
+    ]
+   },
+   "steps": [
+    {
+     "event": "REFUSED_SEEN",
+     "payload": {
+      "requestId": 4,
+      "reason": "signature"
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "IDENTITY_BOUND",
+       "IDENTITY_CREATED"
+      ],
+      "emits": [
+       {
+        "event": "SIGN_OUT_ASKED",
+        "payload": {
+         "requestId": 4,
+         "reason": "signature"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-request-with-no-credential-is-anonymous-and-creates-nothing",
+   "entity": {
+    "id": "binding",
+    "asks": [
+     {
+      "requestId": 4,
+      "session": "tab-1",
+      "self": false,
+      "authorization": "Bearer t",
+      "stage": "verifying",
+      "reason": "",
+      "subject": "uid-1",
+      "email": "ada@example.com",
+      "name": "Ada",
+      "created": false
+     }
+    ]
+   },
+   "steps": [
+    {
+     "event": "ANONYMOUS_SEEN",
+     "payload": {
+      "requestId": 4
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "IDENTITY_BOUND",
+       "IDENTITY_CREATED"
+      ],
+      "emits": [
+       {
+        "event": "SIGN_OUT_ASKED",
+        "payload": {
+         "requestId": 4,
+         "reason": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

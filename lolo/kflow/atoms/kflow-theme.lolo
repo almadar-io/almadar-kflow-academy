@@ -1,0 +1,34 @@
+app kflow-theme [
+  version: "1.0.0",
+  kv: { themes: [read, write] },
+  description: "kflow-theme — the learner's kept theme applied on every page (std-theme-picker ThemeRestore). The header's theme menu (kflow-chrome KflowThemeMenu) keeps the learner's pick in kflow_theme_picks; this orbital, mounted beside every page, reads it when the page mounts and binds it, so the chosen theme follows the learner across pages and visits; the browser keeps the last choice too (ThemeLocal) and binds it before the server answers, so a page does not flash KFlow's own theme first. It draws nothing."
+]
+
+orbital KflowTheme {
+  uses Picker from "std/behaviors/std-theme-picker"
+
+  expects entity Learner [identity] {
+    id : string!
+    name : string
+    email : email
+    role : "learner" | "admin"
+  }
+
+  entity KflowThemePick [persistent: kflow_theme_picks] {
+    @read   (= (object/get @entity id) @user.id)
+    @create (= (object/get @entity id) @user.id)
+    @update (= (object/get @entity id) @user.id)
+    @delete (= (object/get @entity id) @user.id)
+    id : string! @description "The learner the pick belongs to: their @user.id."
+    theme : string @description "The theme key the learner picked; empty for KFlow's own theme." = ""
+    current : string @description "The theme key in effect." = ""
+    problem : string @description "Why the last pick was refused; empty when it was not." = ""
+  }
+
+  entity KflowThemeLocalRun [runtime] {
+    id : string!
+  }
+
+  trait KflowThemeRestore = Picker.traits.ThemeRestore -> KflowThemePick {}
+  trait KflowThemeLocal = Picker.traits.ThemeLocal -> KflowThemeLocalRun {}
+}

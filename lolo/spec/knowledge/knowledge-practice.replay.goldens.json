@@ -1,0 +1,269 @@
+{
+ "atom": "knowledge/atoms/knowledge-practice.lolo",
+ "trait": "LayerPractice",
+ "note": "knowledge-practice: each ask runs on its own row keyed by viewer and call key. A cancel (KNOWLEDGE_CANCEL under the request key) aborts the streamed model call under the row id (LLM_CANCEL) and ends the run before the review is stored, answering KNOWLEDGE_CANCELLED under that key; once it is being stored it is too late. The model's reply, deltas and failure come back to the row under its id. The answer and the failure go out under the caller's key; a re-ask during a run is kept (latest wins) and re-sent to the row once the run ends. G-BEHAVIORS-091.",
+ "cases": [
+  {
+   "id": "cancel-while-the-model-writes-aborts-it-and-stores-nothing",
+   "steps": [
+    {
+     "event": "PRACTICE_CANCEL",
+     "payload": { "key": "k1" },
+     "from": "generating",
+     "entity": { "id": "r", "graphId": "g1", "layerNumber": 2, "callKey": "k1" },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "PRACTICE_LLM_CANCEL", "payload": { "key": "r" } },
+       { "event": "KNOWLEDGE_CANCELLED", "payload": { "key": "k1" } }
+      ],
+      "neverEmits": ["KNOWLEDGE_LAYER_PRACTICE_RESULT"]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "cancel-while-the-layer-is-read-stops-before-the-model",
+   "steps": [
+    {
+     "event": "PRACTICE_CANCEL",
+     "payload": { "key": "k1" },
+     "from": "checking",
+     "entity": { "id": "r", "graphId": "g1", "layerNumber": 2, "callKey": "k1" },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "KNOWLEDGE_CANCELLED", "payload": { "key": "k1" } }
+      ],
+      "neverEmits": ["PRACTICE_LLM_GENERATE", "PRACTICE_LLM_CANCEL", "KNOWLEDGE_LAYER_PRACTICE_RESULT"]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-late-model-reply-after-a-cancel-stores-nothing",
+   "steps": [
+    {
+     "event": "PRACTICE_CANCEL",
+     "payload": { "key": "k1" },
+     "from": "generating",
+     "entity": { "id": "r", "graphId": "g1", "layerNumber": 2, "callKey": "k1" },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "PRACTICE_LLM_CANCEL", "payload": { "key": "r" } },
+       { "event": "KNOWLEDGE_CANCELLED", "payload": { "key": "k1" } }
+      ],
+      "neverEmits": ["KNOWLEDGE_LAYER_PRACTICE_RESULT"]
+     }
+    },
+    {
+     "event": "PracticeReply",
+     "payload": { "content": "review", "usage": { "promptTokens": 1, "completionTokens": 1, "totalTokens": 2 } },
+     "expect": {
+      "state": "idle",
+      "emits": [],
+      "neverEmits": ["KNOWLEDGE_LAYER_PRACTICE_RESULT", "KNOWLEDGE_FAILED"]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-a-model-reply-without-a-cancel-is-stored",
+   "steps": [
+    {
+     "event": "PracticeReply",
+     "payload": { "content": "review", "usage": { "promptTokens": 1, "completionTokens": 1, "totalTokens": 2 } },
+     "from": "generating",
+     "entity": { "id": "r", "graphId": "g1", "layerNumber": 2, "callKey": "k1" },
+     "expect": {
+      "state": "storing",
+      "neverEmits": ["KNOWLEDGE_FAILED", "KNOWLEDGE_CANCELLED"]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-cancel-once-the-review-is-being-stored-is-too-late",
+   "steps": [
+    {
+     "event": "PRACTICE_CANCEL",
+     "payload": { "key": "k1" },
+     "from": "storing",
+     "entity": { "id": "r", "graphId": "g1", "layerNumber": 2, "callKey": "k1" },
+     "expect": {
+      "state": "storing",
+      "emits": [],
+      "neverEmits": ["PRACTICE_LLM_CANCEL", "KNOWLEDGE_FAILED", "KNOWLEDGE_CANCELLED"]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "the-answer-goes-out-under-the-callers-key",
+   "steps": [
+    {
+     "event": "PracticeStored",
+     "payload": {},
+     "from": "storing",
+     "entity": { "id": "r", "graphId": "g1", "layerNumber": 2, "callKey": "k1", "review": "the review" },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "KNOWLEDGE_LAYER_PRACTICE_RESULT", "payload": { "review": "the review", "key": "k1" } },
+       { "event": "PracticeAgain" }
+      ],
+      "neverEmits": ["KNOWLEDGE_FAILED"]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-failure-goes-out-under-the-callers-key",
+   "steps": [
+    {
+     "event": "PracticeFail",
+     "payload": { "message": "boom" },
+     "from": "idle",
+     "entity": { "id": "r", "graphId": "g1", "layerNumber": 2, "callKey": "k1" },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "KNOWLEDGE_FAILED", "payload": { "action": "layerPractice", "code": "SERVICE_ERROR", "error": "boom", "key": "k1" } },
+       { "event": "PracticeAgain" }
+      ],
+      "neverEmits": ["KNOWLEDGE_LAYER_PRACTICE_RESULT"]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-refused-ask-fails-under-the-key-it-came-with",
+   "steps": [
+    {
+     "event": "KNOWLEDGE_LAYER_PRACTICE",
+     "payload": { "graphId": "", "layerNumber": 1, "key": "k9" },
+     "from": "idle",
+     "entity": { "id": "r" },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "KNOWLEDGE_FAILED", "payload": { "action": "layerPractice", "code": "VALIDATION_ERROR", "error": "graphId: String must contain at least 1 character(s)", "key": "k9" } }
+      ],
+      "neverEmits": ["PracticeStart"]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-re-ask-during-a-run-is-kept-and-refused-nothing",
+   "steps": [
+    {
+     "event": "KNOWLEDGE_LAYER_PRACTICE",
+     "payload": { "graphId": "g1", "layerNumber": 3, "key": "k1" },
+     "from": "generating",
+     "entity": { "id": "r", "graphId": "g1", "layerNumber": 2, "callKey": "k1" },
+     "expect": {
+      "state": "generating",
+      "emits": [],
+      "neverEmits": ["KNOWLEDGE_FAILED", "PracticeStart"]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "after-the-run-a-kept-re-ask-is-sent-again-to-the-row",
+   "steps": [
+    {
+     "event": "PracticeAgain",
+     "payload": {},
+     "from": "idle",
+     "entity": { "id": "r", "graphId": "g1", "layerNumber": 2, "callKey": "k1", "again": true, "againReq": { "graphId": "g1", "layerNumber": 3 } },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "KNOWLEDGE_LAYER_PRACTICE", "payload": { "graphId": "g1", "layerNumber": 3, "key": "k1" } }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-with-no-kept-re-ask-nothing-is-sent-again",
+   "steps": [
+    {
+     "event": "PracticeAgain",
+     "payload": {},
+     "from": "idle",
+     "entity": { "id": "r", "graphId": "g1", "layerNumber": 2, "callKey": "k1", "again": false },
+     "expect": {
+      "state": "idle",
+      "emits": [],
+      "neverEmits": ["KNOWLEDGE_LAYER_PRACTICE"]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "the-model-reply-with-the-rows-key-steps-the-row-to-storing",
+   "steps": [
+    {
+     "event": "PracticeReply",
+     "payload": { "key": "r", "content": "review", "usage": { "promptTokens": 1, "completionTokens": 1, "totalTokens": 2 } },
+     "from": "generating",
+     "entity": { "id": "r", "graphId": "g1", "layerNumber": 2, "callKey": "k1" },
+     "expect": { "state": "storing", "neverEmits": ["KNOWLEDGE_FAILED"] }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-model-delta-with-the-rows-key-is-reported-under-the-callers-key",
+   "steps": [
+    {
+     "event": "PracticeDelta",
+     "payload": { "key": "r", "delta": "x", "text": "x" },
+     "from": "generating",
+     "entity": { "id": "r", "graphId": "g1", "layerNumber": 2, "callKey": "k1" },
+     "expect": {
+      "state": "generating",
+      "emits": [
+       { "event": "KNOWLEDGE_PROGRESS", "payload": { "action": "layerPractice", "phase": "delta", "text": "x", "key": "k1" } }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-model-failure-with-the-rows-key-fails-the-run",
+   "steps": [
+    {
+     "event": "PracticeLlmFailed",
+     "payload": { "key": "r", "message": "down" },
+     "from": "generating",
+     "entity": { "id": "r", "graphId": "g1", "layerNumber": 2, "callKey": "k1" },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       { "event": "KNOWLEDGE_FAILED", "payload": { "action": "layerPractice", "code": "SERVICE_ERROR", "error": "down", "key": "k1" } }
+      ],
+      "neverEmits": ["KNOWLEDGE_LAYER_PRACTICE_RESULT"]
+     }
+    }
+   ],
+   "config": {}
+  }
+ ]
+}

@@ -1,0 +1,204 @@
+app knowledge-progress-front [
+  version: "1.0.0",
+  description: "knowledge-progress-front — the per-visitor front of knowledge-progress: it takes the requests one at a time, forwards each to the workers and answers under the key the request came with.",
+]
+type FrontAsk_KNOWLEDGE_RECORD_LESSON_PROGRESS = { event : "KNOWLEDGE_RECORD_LESSON_PROGRESS"!, key : CallKey!, req : FrontReq_KNOWLEDGE_RECORD_LESSON_PROGRESS! }
+type FrontAsk_KNOWLEDGE_MARK_LEARNED = { event : "KNOWLEDGE_MARK_LEARNED"!, key : CallKey!, req : FrontReq_KNOWLEDGE_MARK_LEARNED! }
+type FrontAsk_KNOWLEDGE_SET_PREFERENCES = { event : "KNOWLEDGE_SET_PREFERENCES"!, key : CallKey!, req : FrontReq_KNOWLEDGE_SET_PREFERENCES! }
+type ProgressFrontAsk = FrontAsk_KNOWLEDGE_RECORD_LESSON_PROGRESS | FrontAsk_KNOWLEDGE_MARK_LEARNED | FrontAsk_KNOWLEDGE_SET_PREFERENCES
+type FrontReq_KNOWLEDGE_RECORD_LESSON_PROGRESS = { graphId : string!, conceptId : string!, activationResponse : string?, reflection : string?, bloomLevel : string?, correct : boolean? }
+type FrontReq_KNOWLEDGE_MARK_LEARNED = { graphId : string!, conceptId : string!, learned : boolean! }
+type FrontReq_KNOWLEDGE_SET_PREFERENCES = { expandModel : string?, explainModel : string? }
+orbital KnowledgeProgressFrontOrbital {
+  entity ProgressFrontRun [runtime] {
+    id : string!
+    key : CallKey
+    cancelled : boolean = false
+    event : string = ""
+    backlog : [ProgressFrontAsk] = []
+  }
+
+  trait ProgressFront -> ProgressFrontRun [client] {
+    @description "Takes the atom's requests one at a time and answers each with the key it came with: a request that arrives while another runs waits its turn, and the answer, the failure and the progress of the running one are sent out under its key so a caller hears only its own."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      KNOWLEDGE_CANCEL -> idle
+      KNOWLEDGE_RECORD_LESSON_PROGRESS -> idle when (or (= ?graphId null) (= ?conceptId null))
+        (emit KNOWLEDGE_FAILED { action: "recordLessonProgress", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?conceptId null) "conceptId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_RECORD_LESSON_PROGRESS -> busy when (not (or (= ?graphId null) (= ?conceptId null)))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "recordLessonProgress")
+        (emit FWD_KNOWLEDGE_RECORD_LESSON_PROGRESS { graphId: ?graphId, conceptId: ?conceptId, activationResponse: ?activationResponse, reflection: ?reflection, bloomLevel: ?bloomLevel, correct: ?correct })
+      KNOWLEDGE_MARK_LEARNED -> idle when (or (= ?graphId null) (= ?conceptId null) (= ?learned null))
+        (emit KNOWLEDGE_FAILED { action: "markLearned", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?conceptId null) "conceptId: Required" ""), (if (= ?learned null) "learned: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_MARK_LEARNED -> busy when (not (or (= ?graphId null) (= ?conceptId null) (= ?learned null)))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "markLearned")
+        (emit FWD_KNOWLEDGE_MARK_LEARNED { graphId: ?graphId, conceptId: ?conceptId, learned: ?learned })
+      KNOWLEDGE_GET_PREFERENCES -> busy
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "getPreferences")
+        (emit FWD_KNOWLEDGE_GET_PREFERENCES {})
+      KNOWLEDGE_SET_PREFERENCES -> busy
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "setPreferences")
+        (emit FWD_KNOWLEDGE_SET_PREFERENCES { expandModel: ?expandModel, explainModel: ?explainModel })
+      FrontNext -> idle when (= (array/len @entity.backlog) 0)
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_RECORD_LESSON_PROGRESS") (!= (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_RECORD_LESSON_PROGRESS) null))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_RECORD_LESSON_PROGRESS)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "recordLessonProgress")
+            (emit FWD_KNOWLEDGE_RECORD_LESSON_PROGRESS { graphId: (object/get (object/get @ask req) graphId), conceptId: (object/get (object/get @ask req) conceptId), activationResponse: (object/get (object/get @ask req) activationResponse null), reflection: (object/get (object/get @ask req) reflection null), bloomLevel: (object/get (object/get @ask req) bloomLevel null), correct: (object/get (object/get @ask req) correct null) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_MARK_LEARNED") (!= (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_MARK_LEARNED) null))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_MARK_LEARNED)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "markLearned")
+            (emit FWD_KNOWLEDGE_MARK_LEARNED { graphId: (object/get (object/get @ask req) graphId), conceptId: (object/get (object/get @ask req) conceptId), learned: (object/get (object/get @ask req) learned) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_GET_PREFERENCES"))
+        (set @entity.key (object/get (array/first @entity.backlog) key))
+        (set @entity.cancelled false)
+        (set @entity.event "getPreferences")
+        (emit FWD_KNOWLEDGE_GET_PREFERENCES {})
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_SET_PREFERENCES") (!= (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_SET_PREFERENCES) null))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_SET_PREFERENCES)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "setPreferences")
+            (emit FWD_KNOWLEDGE_SET_PREFERENCES { expandModel: (object/get (object/get @ask req) expandModel null), explainModel: (object/get (object/get @ask req) explainModel null) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+    }
+
+    state busy for 1500s {
+      INIT -> busy
+      KNOWLEDGE_RECORD_LESSON_PROGRESS -> busy when (or (= ?graphId null) (= ?conceptId null))
+        (emit KNOWLEDGE_FAILED { action: "recordLessonProgress", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?conceptId null) "conceptId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_RECORD_LESSON_PROGRESS -> busy when (not (or (= ?graphId null) (= ?conceptId null)))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_RECORD_LESSON_PROGRESS", key: ?key, req: { graphId: ?graphId, conceptId: ?conceptId, activationResponse: ?activationResponse, reflection: ?reflection, bloomLevel: ?bloomLevel, correct: ?correct } }))
+      KNOWLEDGE_MARK_LEARNED -> busy when (or (= ?graphId null) (= ?conceptId null) (= ?learned null))
+        (emit KNOWLEDGE_FAILED { action: "markLearned", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?conceptId null) "conceptId: Required" ""), (if (= ?learned null) "learned: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_MARK_LEARNED -> busy when (not (or (= ?graphId null) (= ?conceptId null) (= ?learned null)))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_MARK_LEARNED", key: ?key, req: { graphId: ?graphId, conceptId: ?conceptId, learned: ?learned } }))
+      KNOWLEDGE_GET_PREFERENCES -> busy
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_GET_PREFERENCES", key: ?key, req: {} }))
+      KNOWLEDGE_SET_PREFERENCES -> busy
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_SET_PREFERENCES", key: ?key, req: { expandModel: ?expandModel, explainModel: ?explainModel } }))
+      Done_KNOWLEDGE_PROGRESS_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_PROGRESS_RESULT { action: ?action, masteryLevel: ?masteryLevel, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_PROGRESS_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      ;; no key means no ask in flight, so there is no caller to answer and the queue moves on
+      Done_KNOWLEDGE_PROGRESS_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Done_KNOWLEDGE_GET_PREFERENCES_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_GET_PREFERENCES_RESULT { expandModel: ?expandModel, explainModel: ?explainModel, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_GET_PREFERENCES_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_GET_PREFERENCES_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Done_KNOWLEDGE_SET_PREFERENCES_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_SET_PREFERENCES_RESULT { saved: ?saved, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_SET_PREFERENCES_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_SET_PREFERENCES_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Fail_Front -> busy when (!= ?action @entity.event)
+      Fail_Front -> idle when (and (and (= ?action @entity.event) (not @entity.cancelled)) (!= @entity.key null))
+        (emit KNOWLEDGE_FAILED { action: ?action, error: ?error, code: ?code, key: @entity.key })
+        (emit FrontNext)
+      Fail_Front -> idle when (and (and (= ?action @entity.event) @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Fail_Front -> idle when (= @entity.key null)
+        (emit FrontNext)
+      KNOWLEDGE_CANCEL -> busy when (= ?key @entity.key)
+        (set @entity.cancelled true)
+      KNOWLEDGE_CANCEL -> busy when (and (!= ?key @entity.key) (array/some @entity.backlog (fn a (= (object/get @a key "") ?key))))
+        (set @entity.backlog (array/filter @entity.backlog (fn a (!= (object/get @a key "") ?key))))
+        (emit KNOWLEDGE_CANCELLED { key: ?key })
+      KNOWLEDGE_CANCEL -> busy when (and (!= ?key @entity.key) (not (array/some @entity.backlog (fn a (= (object/get @a key "") ?key)))))
+      TIMEOUT -> idle when (!= @entity.key null)
+        (emit KNOWLEDGE_FAILED { action: @entity.event, code: "SERVICE_ERROR", error: "The request was not answered in time", key: @entity.key })
+        (emit FrontNext)
+      TIMEOUT -> idle when (= @entity.key null)
+        (emit FrontNext)
+    }
+
+    emits {
+      KNOWLEDGE_PROGRESS_RESULT -> external { action : string!, masteryLevel : number!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_GET_PREFERENCES_RESULT -> external { expandModel : string!, explainModel : string!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_SET_PREFERENCES_RESULT -> external { saved : boolean!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_FAILED -> external { action : string!, error : string!, code : string!, key : CallKey }
+        @description "The request failed: the action, a code (VALIDATION_ERROR, AUTH_ERROR, SERVICE_ERROR), the reason and the key the request came with."
+        @tier "primary"
+      FWD_KNOWLEDGE_RECORD_LESSON_PROGRESS -> external { graphId : string!, conceptId : string!, activationResponse : string?, reflection : string?, bloomLevel : string?, correct : boolean? }
+      FWD_KNOWLEDGE_MARK_LEARNED -> external { graphId : string!, conceptId : string!, learned : boolean! }
+      FWD_KNOWLEDGE_GET_PREFERENCES -> external { }
+      FWD_KNOWLEDGE_SET_PREFERENCES -> external { expandModel : string?, explainModel : string? }
+      KNOWLEDGE_CANCELLED -> external { key : CallKey! }
+        @description "A request was cancelled before its answer was sent: the key it came with. The model step already running is not stopped; its answer is dropped."
+        @tier "secondary"
+      FrontNext
+    }
+
+    listens {
+      *.KNOWLEDGE_CANCEL -> KNOWLEDGE_CANCEL
+      KNOWLEDGE_CANCEL -> input { key : CallKey! }
+        @description "Cancel the request that came with this key: if it waits it is removed, if it runs its answer is dropped."
+        @tier "secondary"
+      *.KNOWLEDGE_RECORD_LESSON_PROGRESS -> KNOWLEDGE_RECORD_LESSON_PROGRESS
+      KNOWLEDGE_RECORD_LESSON_PROGRESS -> input { graphId : string!, conceptId : string!, activationResponse : string?, reflection : string?, bloomLevel : string?, correct : boolean?, key : CallKey! }
+        @description "Fold what the learner just did on a concept into its mastery: an activation answer, a reflection, a Bloom answer (correct or not)."
+        @synonyms "record progress, lesson progress, answer, reflect"
+        @tier "domain"
+      *.KNOWLEDGE_MARK_LEARNED -> KNOWLEDGE_MARK_LEARNED
+      KNOWLEDGE_MARK_LEARNED -> input { graphId : string!, conceptId : string!, learned : boolean!, key : CallKey! }
+        @description "Mark a concept learned (level 3) or unlearned (level 0)."
+        @synonyms "mark learned, mark done"
+        @tier "domain"
+      *.KNOWLEDGE_GET_PREFERENCES -> KNOWLEDGE_GET_PREFERENCES
+      KNOWLEDGE_GET_PREFERENCES -> input { key : CallKey! }
+        @description "Read the learner's chosen models."
+        @synonyms "get preferences, settings"
+        @tier "domain"
+      *.KNOWLEDGE_SET_PREFERENCES -> KNOWLEDGE_SET_PREFERENCES
+      KNOWLEDGE_SET_PREFERENCES -> input { expandModel : string?, explainModel : string?, key : CallKey! }
+        @description "Choose the model for expanding a path, for explaining a concept, or both; at least one is required and each must be an offered model."
+        @synonyms "set preferences, choose model"
+        @tier "domain"
+      *.KNOWLEDGE_PROGRESS_ANSWERED -> Done_KNOWLEDGE_PROGRESS_RESULT
+      Done_KNOWLEDGE_PROGRESS_RESULT { action : string!, masteryLevel : number! }
+      *.KNOWLEDGE_GET_PREFERENCES_ANSWERED -> Done_KNOWLEDGE_GET_PREFERENCES_RESULT
+      Done_KNOWLEDGE_GET_PREFERENCES_RESULT { expandModel : string!, explainModel : string! }
+      *.KNOWLEDGE_SET_PREFERENCES_ANSWERED -> Done_KNOWLEDGE_SET_PREFERENCES_RESULT
+      Done_KNOWLEDGE_SET_PREFERENCES_RESULT { saved : boolean! }
+      *.KNOWLEDGE_ASK_FAILED -> Fail_Front
+      Fail_Front { action : string!, error : string!, code : string! }
+    }
+  }
+}

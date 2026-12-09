@@ -1,0 +1,37 @@
+{
+ "atom": "kflow/atoms/kflow-chrome.lolo",
+ "trait": "KflowRecent",
+ "note": "kflow-chrome KflowRecent paints the list kflow-recent's source announces and asks nothing itself (G-CROSS-887).",
+ "cases": [
+  {
+   "id": "a-sidebar-entering-a-page-shows-its-placeholder-and-asks-nothing",
+   "steps": [
+    { "event": "INIT", "from": "ready", "expect": { "state": "loading", "neverEmits": ["KNOWLEDGE_LIST_PATHS"] } }
+   ]
+  },
+  {
+   "id": "an-announced-list-is-painted",
+   "steps": [
+    { "event": "RECENT_LOADED", "from": "loading", "payload": { "items": [{ "id": "p1", "title": "Hash Tables", "seedConcept": "", "conceptCount": 1 }], "total": 1 }, "expect": { "state": "ready", "neverEmits": ["KNOWLEDGE_LIST_PATHS"] } }
+   ]
+  },
+  {
+   "id": "control-an-empty-list-shows-the-empty-state",
+   "steps": [
+    { "event": "RECENT_LOADED", "from": "loading", "payload": { "items": [], "total": 0 }, "expect": { "state": "empty" } }
+   ]
+  },
+  {
+   "id": "a-reload-announcement-returns-a-painted-sidebar-to-its-placeholder",
+   "steps": [
+    { "event": "RECENT_RELOADING", "from": "ready", "expect": { "state": "loading", "neverEmits": ["KNOWLEDGE_LIST_PATHS"] } }
+   ]
+  },
+  {
+   "id": "a-retry-asks-the-source-not-the-knowledge-base",
+   "steps": [
+    { "event": "RECENT_REFRESH", "from": "failed", "expect": { "state": "loading", "emits": [{ "event": "KFLOW_RECENT_RETRY", "payload": {} }], "neverEmits": ["KNOWLEDGE_LIST_PATHS"] } }
+   ]
+  }
+ ]
+}

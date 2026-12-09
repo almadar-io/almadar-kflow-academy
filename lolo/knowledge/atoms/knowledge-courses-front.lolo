@@ -1,0 +1,286 @@
+app knowledge-courses-front [
+  version: "1.0.0",
+  description: "knowledge-courses-front — the per-visitor front of knowledge-courses: it takes the requests one at a time, forwards each to the workers and answers under the key the request came with.",
+]
+type CourseConceptRef = { nodeId : string!, sourceGraphId : string }
+type CourseModule = { title : string!, conceptRefs : [CourseConceptRef] }
+type CourseView = { id : string!, graphId : string!, title : string!, description : string, modules : [CourseModule], publishStatus : string, updatedAt : instant }
+type CoursePackageConcept = { name : string!, description : string, lesson : string, layer : number }
+type CoursePackageModule = { title : string!, concepts : [CoursePackageConcept]! }
+type KnowledgeCoursePackage = { title : string!, description : string, modules : [CoursePackageModule]! }
+type CourseModuleInput = { title : string!, conceptIds : [string] }
+type FrontAsk_KNOWLEDGE_LIST_COURSES = { event : "KNOWLEDGE_LIST_COURSES"!, key : CallKey!, req : FrontReq_KNOWLEDGE_LIST_COURSES! }
+type FrontAsk_KNOWLEDGE_COURSE_DETAIL = { event : "KNOWLEDGE_COURSE_DETAIL"!, key : CallKey!, req : FrontReq_KNOWLEDGE_COURSE_DETAIL! }
+type FrontAsk_KNOWLEDGE_CREATE_COURSE = { event : "KNOWLEDGE_CREATE_COURSE"!, key : CallKey!, req : FrontReq_KNOWLEDGE_CREATE_COURSE! }
+type FrontAsk_KNOWLEDGE_UPDATE_COURSE = { event : "KNOWLEDGE_UPDATE_COURSE"!, key : CallKey!, req : FrontReq_KNOWLEDGE_UPDATE_COURSE! }
+type FrontAsk_KNOWLEDGE_DELETE_COURSE = { event : "KNOWLEDGE_DELETE_COURSE"!, key : CallKey!, req : FrontReq_KNOWLEDGE_DELETE_COURSE! }
+type FrontAsk_KNOWLEDGE_COURSE_PACKAGE = { event : "KNOWLEDGE_COURSE_PACKAGE"!, key : CallKey!, req : FrontReq_KNOWLEDGE_COURSE_PACKAGE! }
+type CoursesFrontAsk = FrontAsk_KNOWLEDGE_LIST_COURSES | FrontAsk_KNOWLEDGE_COURSE_DETAIL | FrontAsk_KNOWLEDGE_CREATE_COURSE | FrontAsk_KNOWLEDGE_UPDATE_COURSE | FrontAsk_KNOWLEDGE_DELETE_COURSE | FrontAsk_KNOWLEDGE_COURSE_PACKAGE
+type FrontReq_KNOWLEDGE_LIST_COURSES = { graphId : string? }
+type FrontReq_KNOWLEDGE_COURSE_DETAIL = { graphId : string!, courseId : string! }
+type FrontReq_KNOWLEDGE_CREATE_COURSE = { graphId : string!, title : string!, description : string? }
+type FrontReq_KNOWLEDGE_UPDATE_COURSE = { graphId : string!, courseId : string!, title : string?, description : string?, modules : [CourseModuleInput]?, publishStatus : "draft" | "published"? }
+type FrontReq_KNOWLEDGE_DELETE_COURSE = { graphId : string!, courseId : string! }
+type FrontReq_KNOWLEDGE_COURSE_PACKAGE = { graphId : string!, courseId : string! }
+orbital KnowledgeCoursesFrontOrbital {
+  entity CoursesFrontRun [runtime] {
+    id : string!
+    key : CallKey
+    cancelled : boolean = false
+    event : string = ""
+    backlog : [CoursesFrontAsk] = []
+  }
+
+  trait CoursesFront -> CoursesFrontRun [client] {
+    @description "Takes the atom's requests one at a time and answers each with the key it came with: a request that arrives while another runs waits its turn, and the answer, the failure and the progress of the running one are sent out under its key so a caller hears only its own."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      KNOWLEDGE_CANCEL -> idle
+      KNOWLEDGE_LIST_COURSES -> busy
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "listCourses")
+        (emit FWD_KNOWLEDGE_LIST_COURSES { graphId: ?graphId })
+      KNOWLEDGE_COURSE_DETAIL -> idle when (or (= ?graphId null) (= ?courseId null))
+        (emit KNOWLEDGE_FAILED { action: "courseDetail", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?courseId null) "courseId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_COURSE_DETAIL -> busy when (not (or (= ?graphId null) (= ?courseId null)))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "courseDetail")
+        (emit FWD_KNOWLEDGE_COURSE_DETAIL { graphId: ?graphId, courseId: ?courseId })
+      KNOWLEDGE_CREATE_COURSE -> idle when (or (= ?graphId null) (= ?title null))
+        (emit KNOWLEDGE_FAILED { action: "createCourse", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?title null) "title: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_CREATE_COURSE -> busy when (not (or (= ?graphId null) (= ?title null)))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "createCourse")
+        (emit FWD_KNOWLEDGE_CREATE_COURSE { graphId: ?graphId, title: ?title, description: ?description })
+      KNOWLEDGE_UPDATE_COURSE -> idle when (or (= ?graphId null) (= ?courseId null))
+        (emit KNOWLEDGE_FAILED { action: "updateCourse", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?courseId null) "courseId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_UPDATE_COURSE -> busy when (not (or (= ?graphId null) (= ?courseId null)))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "updateCourse")
+        (emit FWD_KNOWLEDGE_UPDATE_COURSE { graphId: ?graphId, courseId: ?courseId, title: ?title, description: ?description, modules: ?modules, publishStatus: ?publishStatus })
+      KNOWLEDGE_DELETE_COURSE -> idle when (or (= ?graphId null) (= ?courseId null))
+        (emit KNOWLEDGE_FAILED { action: "deleteCourse", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?courseId null) "courseId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_DELETE_COURSE -> busy when (not (or (= ?graphId null) (= ?courseId null)))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "deleteCourse")
+        (emit FWD_KNOWLEDGE_DELETE_COURSE { graphId: ?graphId, courseId: ?courseId })
+      KNOWLEDGE_COURSE_PACKAGE -> idle when (or (= ?graphId null) (= ?courseId null))
+        (emit KNOWLEDGE_FAILED { action: "coursePackage", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?courseId null) "courseId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_COURSE_PACKAGE -> busy when (not (or (= ?graphId null) (= ?courseId null)))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "coursePackage")
+        (emit FWD_KNOWLEDGE_COURSE_PACKAGE { graphId: ?graphId, courseId: ?courseId })
+      FrontNext -> idle when (= (array/len @entity.backlog) 0)
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_LIST_COURSES") (!= (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_LIST_COURSES) null))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_LIST_COURSES)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "listCourses")
+            (emit FWD_KNOWLEDGE_LIST_COURSES { graphId: (object/get (object/get @ask req) graphId null) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_COURSE_DETAIL") (!= (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_COURSE_DETAIL) null))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_COURSE_DETAIL)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "courseDetail")
+            (emit FWD_KNOWLEDGE_COURSE_DETAIL { graphId: (object/get (object/get @ask req) graphId), courseId: (object/get (object/get @ask req) courseId) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_CREATE_COURSE") (!= (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_CREATE_COURSE) null))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_CREATE_COURSE)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "createCourse")
+            (emit FWD_KNOWLEDGE_CREATE_COURSE { graphId: (object/get (object/get @ask req) graphId), title: (object/get (object/get @ask req) title), description: (object/get (object/get @ask req) description null) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_UPDATE_COURSE") (!= (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_UPDATE_COURSE) null))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_UPDATE_COURSE)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "updateCourse")
+            (emit FWD_KNOWLEDGE_UPDATE_COURSE { graphId: (object/get (object/get @ask req) graphId), courseId: (object/get (object/get @ask req) courseId), title: (object/get (object/get @ask req) title null), description: (object/get (object/get @ask req) description null), modules: (object/get (object/get @ask req) modules null), publishStatus: (object/get (object/get @ask req) publishStatus null) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_DELETE_COURSE") (!= (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_DELETE_COURSE) null))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_DELETE_COURSE)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "deleteCourse")
+            (emit FWD_KNOWLEDGE_DELETE_COURSE { graphId: (object/get (object/get @ask req) graphId), courseId: (object/get (object/get @ask req) courseId) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_COURSE_PACKAGE") (!= (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_COURSE_PACKAGE) null))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_COURSE_PACKAGE)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "coursePackage")
+            (emit FWD_KNOWLEDGE_COURSE_PACKAGE { graphId: (object/get (object/get @ask req) graphId), courseId: (object/get (object/get @ask req) courseId) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+    }
+
+    state busy for 1500s {
+      INIT -> busy
+      KNOWLEDGE_LIST_COURSES -> busy
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_LIST_COURSES", key: ?key, req: { graphId: ?graphId } }))
+      KNOWLEDGE_COURSE_DETAIL -> busy when (or (= ?graphId null) (= ?courseId null))
+        (emit KNOWLEDGE_FAILED { action: "courseDetail", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?courseId null) "courseId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_COURSE_DETAIL -> busy when (not (or (= ?graphId null) (= ?courseId null)))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_COURSE_DETAIL", key: ?key, req: { graphId: ?graphId, courseId: ?courseId } }))
+      KNOWLEDGE_CREATE_COURSE -> busy when (or (= ?graphId null) (= ?title null))
+        (emit KNOWLEDGE_FAILED { action: "createCourse", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?title null) "title: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_CREATE_COURSE -> busy when (not (or (= ?graphId null) (= ?title null)))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_CREATE_COURSE", key: ?key, req: { graphId: ?graphId, title: ?title, description: ?description } }))
+      KNOWLEDGE_UPDATE_COURSE -> busy when (or (= ?graphId null) (= ?courseId null))
+        (emit KNOWLEDGE_FAILED { action: "updateCourse", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?courseId null) "courseId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_UPDATE_COURSE -> busy when (not (or (= ?graphId null) (= ?courseId null)))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_UPDATE_COURSE", key: ?key, req: { graphId: ?graphId, courseId: ?courseId, title: ?title, description: ?description, modules: ?modules, publishStatus: ?publishStatus } }))
+      KNOWLEDGE_DELETE_COURSE -> busy when (or (= ?graphId null) (= ?courseId null))
+        (emit KNOWLEDGE_FAILED { action: "deleteCourse", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?courseId null) "courseId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_DELETE_COURSE -> busy when (not (or (= ?graphId null) (= ?courseId null)))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_DELETE_COURSE", key: ?key, req: { graphId: ?graphId, courseId: ?courseId } }))
+      KNOWLEDGE_COURSE_PACKAGE -> busy when (or (= ?graphId null) (= ?courseId null))
+        (emit KNOWLEDGE_FAILED { action: "coursePackage", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?courseId null) "courseId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_COURSE_PACKAGE -> busy when (not (or (= ?graphId null) (= ?courseId null)))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_COURSE_PACKAGE", key: ?key, req: { graphId: ?graphId, courseId: ?courseId } }))
+      Done_KNOWLEDGE_LIST_COURSES_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_LIST_COURSES_RESULT { courses: ?courses, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_LIST_COURSES_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      ;; no key means no ask in flight, so there is no caller to answer and the queue moves on
+      Done_KNOWLEDGE_LIST_COURSES_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Done_KNOWLEDGE_COURSE_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_COURSE_RESULT { action: ?action, course: ?course, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_COURSE_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_COURSE_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Done_KNOWLEDGE_DELETE_COURSE_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_DELETE_COURSE_RESULT { deleted: ?deleted, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_DELETE_COURSE_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_DELETE_COURSE_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Done_KNOWLEDGE_COURSE_PACKAGE_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_COURSE_PACKAGE_RESULT { package: ?package, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_COURSE_PACKAGE_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_COURSE_PACKAGE_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Fail_Front -> busy when (!= ?action @entity.event)
+      Fail_Front -> idle when (and (and (= ?action @entity.event) (not @entity.cancelled)) (!= @entity.key null))
+        (emit KNOWLEDGE_FAILED { action: ?action, error: ?error, code: ?code, key: @entity.key })
+        (emit FrontNext)
+      Fail_Front -> idle when (and (and (= ?action @entity.event) @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Fail_Front -> idle when (= @entity.key null)
+        (emit FrontNext)
+      KNOWLEDGE_CANCEL -> busy when (= ?key @entity.key)
+        (set @entity.cancelled true)
+      KNOWLEDGE_CANCEL -> busy when (and (!= ?key @entity.key) (array/some @entity.backlog (fn a (= (object/get @a key "") ?key))))
+        (set @entity.backlog (array/filter @entity.backlog (fn a (!= (object/get @a key "") ?key))))
+        (emit KNOWLEDGE_CANCELLED { key: ?key })
+      KNOWLEDGE_CANCEL -> busy when (and (!= ?key @entity.key) (not (array/some @entity.backlog (fn a (= (object/get @a key "") ?key)))))
+      TIMEOUT -> idle when (!= @entity.key null)
+        (emit KNOWLEDGE_FAILED { action: @entity.event, code: "SERVICE_ERROR", error: "The request was not answered in time", key: @entity.key })
+        (emit FrontNext)
+      TIMEOUT -> idle when (= @entity.key null)
+        (emit FrontNext)
+    }
+
+    emits {
+      KNOWLEDGE_LIST_COURSES_RESULT -> external { courses : [CourseView]!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_COURSE_RESULT -> external { action : string!, course : CourseView!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_DELETE_COURSE_RESULT -> external { deleted : boolean!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_COURSE_PACKAGE_RESULT -> external { package : KnowledgeCoursePackage!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_FAILED -> external { action : string!, error : string!, code : string!, key : CallKey }
+        @description "The request failed: the action, a code (VALIDATION_ERROR, AUTH_ERROR, SERVICE_ERROR), the reason and the key the request came with."
+        @tier "primary"
+      FWD_KNOWLEDGE_LIST_COURSES -> external { graphId : string? }
+      FWD_KNOWLEDGE_COURSE_DETAIL -> external { graphId : string!, courseId : string! }
+      FWD_KNOWLEDGE_CREATE_COURSE -> external { graphId : string!, title : string!, description : string? }
+      FWD_KNOWLEDGE_UPDATE_COURSE -> external { graphId : string!, courseId : string!, title : string?, description : string?, modules : [CourseModuleInput]?, publishStatus : "draft" | "published"? }
+      FWD_KNOWLEDGE_DELETE_COURSE -> external { graphId : string!, courseId : string! }
+      FWD_KNOWLEDGE_COURSE_PACKAGE -> external { graphId : string!, courseId : string! }
+      KNOWLEDGE_CANCELLED -> external { key : CallKey! }
+        @description "A request was cancelled before its answer was sent: the key it came with. The model step already running is not stopped; its answer is dropped."
+        @tier "secondary"
+      FrontNext
+    }
+
+    listens {
+      *.KNOWLEDGE_CANCEL -> KNOWLEDGE_CANCEL
+      KNOWLEDGE_CANCEL -> input { key : CallKey! }
+        @description "Cancel the request that came with this key: if it waits it is removed, if it runs its answer is dropped."
+        @tier "secondary"
+      *.KNOWLEDGE_LIST_COURSES -> KNOWLEDGE_LIST_COURSES
+      KNOWLEDGE_LIST_COURSES -> input { graphId : string?, key : CallKey! }
+        @description "List the learner's courses, in one path or in every path."
+        @synonyms "list courses"
+        @tier "domain"
+      *.KNOWLEDGE_COURSE_DETAIL -> KNOWLEDGE_COURSE_DETAIL
+      KNOWLEDGE_COURSE_DETAIL -> input { graphId : string!, courseId : string!, key : CallKey! }
+        @description "Read one course."
+        @synonyms "course detail, open course"
+        @tier "domain"
+      *.KNOWLEDGE_CREATE_COURSE -> KNOWLEDGE_CREATE_COURSE
+      KNOWLEDGE_CREATE_COURSE -> input { graphId : string!, title : string!, description : string?, key : CallKey! }
+        @description "Make a course over a path: its concepts grouped into one module per level."
+        @synonyms "create course, new course"
+        @tier "domain"
+      *.KNOWLEDGE_UPDATE_COURSE -> KNOWLEDGE_UPDATE_COURSE
+      KNOWLEDGE_UPDATE_COURSE -> input { graphId : string!, courseId : string!, title : string?, description : string?, modules : [CourseModuleInput]?, publishStatus : ("draft" | "published")?, key : CallKey! }
+        @description "Change a course's title, description, modules (each a title and concept ids of the path) or publish state."
+        @synonyms "update course, edit course, publish course"
+        @tier "domain"
+      *.KNOWLEDGE_DELETE_COURSE -> KNOWLEDGE_DELETE_COURSE
+      KNOWLEDGE_DELETE_COURSE -> input { graphId : string!, courseId : string!, key : CallKey! }
+        @description "Delete a course; the concepts stay."
+        @synonyms "delete course, remove course"
+        @tier "domain"
+      *.KNOWLEDGE_COURSE_PACKAGE -> KNOWLEDGE_COURSE_PACKAGE
+      KNOWLEDGE_COURSE_PACKAGE -> input { graphId : string!, courseId : string!, key : CallKey! }
+        @description "Join a course with its concepts and lessons for publishing."
+        @synonyms "course package, export course"
+        @tier "domain"
+      *.KNOWLEDGE_LIST_COURSES_ANSWERED -> Done_KNOWLEDGE_LIST_COURSES_RESULT
+      Done_KNOWLEDGE_LIST_COURSES_RESULT { courses : [CourseView]! }
+      *.KNOWLEDGE_COURSE_ANSWERED -> Done_KNOWLEDGE_COURSE_RESULT
+      Done_KNOWLEDGE_COURSE_RESULT { action : string!, course : CourseView! }
+      *.KNOWLEDGE_DELETE_COURSE_ANSWERED -> Done_KNOWLEDGE_DELETE_COURSE_RESULT
+      Done_KNOWLEDGE_DELETE_COURSE_RESULT { deleted : boolean! }
+      *.KNOWLEDGE_COURSE_PACKAGE_ANSWERED -> Done_KNOWLEDGE_COURSE_PACKAGE_RESULT
+      Done_KNOWLEDGE_COURSE_PACKAGE_RESULT { package : KnowledgeCoursePackage! }
+      *.KNOWLEDGE_ASK_FAILED -> Fail_Front
+      Fail_Front { action : string!, error : string!, code : string! }
+    }
+  }
+}

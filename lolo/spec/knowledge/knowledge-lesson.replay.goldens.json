@@ -1,0 +1,246 @@
+{
+  "atom": "knowledge/atoms/knowledge-lesson.lolo",
+  "trait": "LessonEditor",
+  "note": "knowledge-lesson LessonEditor takes each ask on a keyed row (one per viewer and call key): the answer and the failure go out under the key the row was started with, and an ask that lands on a busy row is queued on that row.",
+  "cases": [
+    {
+      "id": "a-saved-lesson-answers-under-the-callers-key",
+      "steps": [
+        {
+          "event": "LessonDone",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "op": "saveLesson",
+            "callKey": "k1",
+            "queue": []
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_SAVE_LESSON_RESULT",
+                "payload": {
+                  "key": "k1",
+                  "saved": true
+                }
+              },
+              {
+                "event": "LessonNext"
+              }
+            ],
+            "neverEmits": [
+              "KNOWLEDGE_SAVE_LESSON_ANSWERED"
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-deleted-note-answers-under-the-callers-key",
+      "steps": [
+        {
+          "event": "LessonDone",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "op": "deleteNote",
+            "callKey": "k2",
+            "queue": []
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_DELETE_NOTE_RESULT",
+                "payload": {
+                  "key": "k2",
+                  "deleted": true
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-failed-change-reports-under-the-callers-key",
+      "steps": [
+        {
+          "event": "LessonFail",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "op": "addNote",
+            "callKey": "k3",
+            "queue": []
+          },
+          "payload": {
+            "message": "Path g1 not found"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_FAILED",
+                "payload": {
+                  "action": "addNote",
+                  "code": "SERVICE_ERROR",
+                  "error": "Path g1 not found",
+                  "key": "k3"
+                }
+              }
+            ],
+            "neverEmits": [
+              "KNOWLEDGE_ASK_FAILED"
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-second-ask-on-a-busy-row-is-queued",
+      "steps": [
+        {
+          "event": "KNOWLEDGE_DELETE_NOTE",
+          "from": "checking",
+          "entity": {
+            "id": "r",
+            "op": "saveLesson",
+            "callKey": "k4",
+            "queue": []
+          },
+          "payload": {
+            "graphId": "g1",
+            "lessonId": "l1",
+            "noteId": "n1",
+            "key": "k4"
+          },
+          "expect": {
+            "state": "checking",
+            "entity": {
+              "queue": [
+                {
+                  "op": "deleteNote",
+                  "graphId": "g1",
+                  "lessonId": "l1",
+                  "content": "",
+                  "text": "",
+                  "selectedText": "",
+                  "itemId": "n1"
+                }
+              ]
+            },
+            "neverEmits": [
+              "KNOWLEDGE_FAILED"
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "control-an-empty-queue-ends-the-run",
+      "steps": [
+        {
+          "event": "LessonNext",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "op": "saveLesson",
+            "callKey": "k5",
+            "queue": []
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "LessonStart"
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-graph-writer-answer-with-the-rows-key-ends-the-write",
+      "steps": [
+        {
+          "event": "LessonWritten",
+          "from": "writing",
+          "entity": {
+            "id": "r",
+            "op": "saveLesson",
+            "callKey": "k6",
+            "queue": []
+          },
+          "payload": {
+            "askKey": "r",
+            "requester": "lesson",
+            "key": "l1",
+            "written": [
+              "lesson"
+            ],
+            "failed": []
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "LessonDone"
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-graph-writer-failure-with-the-rows-key-fails-the-run",
+      "steps": [
+        {
+          "event": "LessonWritten",
+          "from": "writing",
+          "entity": {
+            "id": "r",
+            "op": "saveLesson",
+            "callKey": "k7",
+            "queue": []
+          },
+          "payload": {
+            "askKey": "r",
+            "requester": "lesson",
+            "key": "l1",
+            "written": [],
+            "failed": [
+              {
+                "ref": "lesson",
+                "reason": "bad"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "LessonFail",
+                "payload": {
+                  "message": "bad"
+                }
+              }
+            ],
+            "neverEmits": [
+              "LessonDone"
+            ]
+          }
+        }
+      ],
+      "config": {}
+    }
+  ]
+}

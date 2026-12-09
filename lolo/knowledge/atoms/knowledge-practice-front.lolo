@@ -1,0 +1,119 @@
+app knowledge-practice-front [
+  version: "1.0.0",
+  description: "knowledge-practice-front — the per-visitor front of knowledge-practice: it takes the requests one at a time, forwards each to the workers and answers under the key the request came with.",
+]
+type FrontAsk_KNOWLEDGE_LAYER_PRACTICE = { event : "KNOWLEDGE_LAYER_PRACTICE"!, key : CallKey!, req : FrontReq_KNOWLEDGE_LAYER_PRACTICE! }
+type PracticeFrontAsk = FrontAsk_KNOWLEDGE_LAYER_PRACTICE
+type FrontReq_KNOWLEDGE_LAYER_PRACTICE = { graphId : string!, layerNumber : number! }
+orbital KnowledgePracticeFrontOrbital {
+  entity PracticeFrontRun [runtime] {
+    id : string!
+    key : CallKey
+    cancelled : boolean = false
+    event : string = ""
+    backlog : [PracticeFrontAsk] = []
+  }
+
+  trait PracticeFront -> PracticeFrontRun [client] {
+    @description "Takes the atom's requests one at a time and answers each with the key it came with: a request that arrives while another runs waits its turn, and the answer, the failure and the progress of the running one are sent out under its key so a caller hears only its own."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      KNOWLEDGE_CANCEL -> idle
+      KNOWLEDGE_LAYER_PRACTICE -> idle when (or (= ?graphId null) (= ?layerNumber null))
+        (emit KNOWLEDGE_FAILED { action: "layerPractice", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?layerNumber null) "layerNumber: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_LAYER_PRACTICE -> busy when (not (or (= ?graphId null) (= ?layerNumber null)))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "layerPractice")
+        (emit FWD_KNOWLEDGE_LAYER_PRACTICE { graphId: ?graphId, layerNumber: ?layerNumber })
+      FrontNext -> idle when (= (array/len @entity.backlog) 0)
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_LAYER_PRACTICE"))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_LAYER_PRACTICE)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "layerPractice")
+            (emit FWD_KNOWLEDGE_LAYER_PRACTICE { graphId: (object/get (object/get @ask req) graphId), layerNumber: (object/get (object/get @ask req) layerNumber) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+    }
+
+    state busy for 1500s {
+      INIT -> busy
+      KNOWLEDGE_LAYER_PRACTICE -> busy when (or (= ?graphId null) (= ?layerNumber null))
+        (emit KNOWLEDGE_FAILED { action: "layerPractice", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?layerNumber null) "layerNumber: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_LAYER_PRACTICE -> busy when (not (or (= ?graphId null) (= ?layerNumber null)))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_LAYER_PRACTICE", key: ?key, req: { graphId: ?graphId, layerNumber: ?layerNumber } }))
+      Done_KNOWLEDGE_LAYER_PRACTICE_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_LAYER_PRACTICE_RESULT { review: ?review, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_LAYER_PRACTICE_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      ;; no key means no ask in flight, so there is no caller to answer and the queue moves on
+      Done_KNOWLEDGE_LAYER_PRACTICE_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Fail_Front -> busy when (!= ?action @entity.event)
+      Fail_Front -> idle when (and (and (= ?action @entity.event) (not @entity.cancelled)) (!= @entity.key null))
+        (emit KNOWLEDGE_FAILED { action: ?action, error: ?error, code: ?code, key: @entity.key })
+        (emit FrontNext)
+      Fail_Front -> idle when (and (and (= ?action @entity.event) @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Fail_Front -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Prog_Front -> busy when (and (and (not @entity.cancelled) (= ?action @entity.event)) (!= @entity.key null))
+        (emit KNOWLEDGE_PROGRESS { action: ?action, phase: ?phase, text: ?text, model: ?model, field: ?field, key: @entity.key })
+      Prog_Front -> busy when (= @entity.key null)
+      KNOWLEDGE_CANCEL -> busy when (= ?key @entity.key)
+        (set @entity.cancelled true)
+        (emit FWD_KNOWLEDGE_LAYER_PRACTICE_CANCEL { })
+      KNOWLEDGE_CANCEL -> busy when (and (!= ?key @entity.key) (array/some @entity.backlog (fn a (= (object/get @a key "") ?key))))
+        (set @entity.backlog (array/filter @entity.backlog (fn a (!= (object/get @a key "") ?key))))
+        (emit KNOWLEDGE_CANCELLED { key: ?key })
+      KNOWLEDGE_CANCEL -> busy when (and (!= ?key @entity.key) (not (array/some @entity.backlog (fn a (= (object/get @a key "") ?key)))))
+      TIMEOUT -> idle when (!= @entity.key null)
+        (emit KNOWLEDGE_FAILED { action: @entity.event, code: "SERVICE_ERROR", error: "The request was not answered in time", key: @entity.key })
+        (emit FrontNext)
+      TIMEOUT -> idle when (= @entity.key null)
+        (emit FrontNext)
+    }
+
+    emits {
+      KNOWLEDGE_LAYER_PRACTICE_RESULT -> external { review : string!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_FAILED -> external { action : string!, error : string!, code : string!, key : CallKey }
+        @description "The request failed: the action, a code (VALIDATION_ERROR, AUTH_ERROR, SERVICE_ERROR), the reason and the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_PROGRESS -> external { action : string!, phase : "start" | "delta" | "step"!, text : string!, at : number, model : string!, field : string, key : CallKey }
+        @description "Progress of a model step under the key of the request that runs it."
+        @tier "secondary"
+      FWD_KNOWLEDGE_LAYER_PRACTICE -> external { graphId : string!, layerNumber : number! }
+      FWD_KNOWLEDGE_LAYER_PRACTICE_CANCEL -> external { }
+      KNOWLEDGE_CANCELLED -> external { key : CallKey! }
+        @description "A request was cancelled before its answer was sent: the key it came with. A running review is stopped at the model and stores nothing."
+        @tier "secondary"
+      FrontNext
+    }
+
+    listens {
+      *.KNOWLEDGE_CANCEL -> KNOWLEDGE_CANCEL
+      KNOWLEDGE_CANCEL -> input { key : CallKey! }
+        @description "Cancel the request that came with this key: if it waits it is removed, if it runs the model call is aborted and nothing is stored."
+        @tier "secondary"
+      *.KNOWLEDGE_LAYER_PRACTICE -> KNOWLEDGE_LAYER_PRACTICE
+      KNOWLEDGE_LAYER_PRACTICE -> input { graphId : string!, layerNumber : number!, key : CallKey! }
+        @description "Write the practice review of a level: a complete solution to the level's goal and how each concept of the level is used in it."
+        @synonyms "layer practice, level review"
+        @tier "domain"
+      *.KNOWLEDGE_LAYER_PRACTICE_ANSWERED -> Done_KNOWLEDGE_LAYER_PRACTICE_RESULT
+      Done_KNOWLEDGE_LAYER_PRACTICE_RESULT { review : string! }
+      *.KNOWLEDGE_ASK_FAILED -> Fail_Front
+      Fail_Front { action : string!, error : string!, code : string! }
+      *.KNOWLEDGE_ASK_PROGRESS -> Prog_Front
+      Prog_Front { action : string!, phase : "start" | "delta" | "step"!, text : string!, model : string!, field : string }
+    }
+  }
+}

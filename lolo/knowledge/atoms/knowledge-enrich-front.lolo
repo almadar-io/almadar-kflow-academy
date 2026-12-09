@@ -1,0 +1,160 @@
+app knowledge-enrich-front [
+  version: "1.0.0",
+  description: "knowledge-enrich-front — the per-visitor front of knowledge-enrich: it takes the requests one at a time, forwards each to the workers and answers under the key the request came with.",
+]
+type KnowledgeFailure = { ref : string!, reason : string! }
+type EnrichItem = { ref : string!, strategy : string, kind : "concept" | "prerequisite" | "relation"!, layer : number, name : string, description : string, reason : string, from : string, to : string, relation : string }
+type EnrichApplyItem = { ref : string!, kind : "concept" | "prerequisite" | "relation"!, layer : number, name : string, description : string, reason : string, from : string, to : string, relation : string }
+type FrontAsk_KNOWLEDGE_ENRICH_PREVIEW = { event : "KNOWLEDGE_ENRICH_PREVIEW"!, key : CallKey!, req : FrontReq_KNOWLEDGE_ENRICH_PREVIEW! }
+type FrontAsk_KNOWLEDGE_ENRICH_APPLY = { event : "KNOWLEDGE_ENRICH_APPLY"!, key : CallKey!, req : FrontReq_KNOWLEDGE_ENRICH_APPLY! }
+type EnrichFrontAsk = FrontAsk_KNOWLEDGE_ENRICH_PREVIEW | FrontAsk_KNOWLEDGE_ENRICH_APPLY
+type FrontReq_KNOWLEDGE_ENRICH_PREVIEW = { graphId : string!, layerNumber : number?, strategies : ["missingConcepts" | "prerequisites" | "crossLayer" | "goalAware"]? }
+type FrontReq_KNOWLEDGE_ENRICH_APPLY = { graphId : string!, items : [EnrichApplyItem]! }
+orbital KnowledgeEnrichFrontOrbital {
+  entity EnrichFrontRun [runtime] {
+    id : string!
+    key : CallKey
+    cancelled : boolean = false
+    event : string = ""
+    backlog : [EnrichFrontAsk] = []
+  }
+
+  trait EnrichFront -> EnrichFrontRun [client] {
+    @description "Takes the atom's requests one at a time and answers each with the key it came with: a request that arrives while another runs waits its turn, and the answer, the failure and the progress of the running one are sent out under its key so a caller hears only its own."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      KNOWLEDGE_CANCEL -> idle
+      KNOWLEDGE_ENRICH_PREVIEW -> idle when (= ?graphId null)
+        (emit KNOWLEDGE_FAILED { action: "enrichPreview", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_ENRICH_PREVIEW -> busy when (not (= ?graphId null))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "enrichPreview")
+        (emit FWD_KNOWLEDGE_ENRICH_PREVIEW { graphId: ?graphId, layerNumber: ?layerNumber, strategies: ?strategies })
+      KNOWLEDGE_ENRICH_APPLY -> idle when (or (= ?graphId null) (= ?items null))
+        (emit KNOWLEDGE_FAILED { action: "enrichApply", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?items null) "items: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_ENRICH_APPLY -> busy when (not (or (= ?graphId null) (= ?items null)))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "enrichApply")
+        (emit FWD_KNOWLEDGE_ENRICH_APPLY { graphId: ?graphId, items: ?items })
+      FrontNext -> idle when (= (array/len @entity.backlog) 0)
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_ENRICH_PREVIEW") (!= (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_ENRICH_PREVIEW) null))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_ENRICH_PREVIEW)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "enrichPreview")
+            (emit FWD_KNOWLEDGE_ENRICH_PREVIEW { graphId: (object/get (object/get @ask req) graphId), layerNumber: (object/get (object/get @ask req) layerNumber null), strategies: (object/get (object/get @ask req) strategies null) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_ENRICH_APPLY") (!= (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_ENRICH_APPLY) null))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_ENRICH_APPLY)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "enrichApply")
+            (emit FWD_KNOWLEDGE_ENRICH_APPLY { graphId: (object/get (object/get @ask req) graphId), items: (object/get (object/get @ask req) items) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+    }
+
+    state busy for 1500s {
+      INIT -> busy
+      KNOWLEDGE_ENRICH_PREVIEW -> busy when (= ?graphId null)
+        (emit KNOWLEDGE_FAILED { action: "enrichPreview", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_ENRICH_PREVIEW -> busy when (not (= ?graphId null))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_ENRICH_PREVIEW", key: ?key, req: { graphId: ?graphId, layerNumber: ?layerNumber, strategies: ?strategies } }))
+      KNOWLEDGE_ENRICH_APPLY -> busy when (or (= ?graphId null) (= ?items null))
+        (emit KNOWLEDGE_FAILED { action: "enrichApply", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?items null) "items: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_ENRICH_APPLY -> busy when (not (or (= ?graphId null) (= ?items null)))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_ENRICH_APPLY", key: ?key, req: { graphId: ?graphId, items: ?items } }))
+      Done_KNOWLEDGE_ENRICH_PREVIEW_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_ENRICH_PREVIEW_RESULT { items: ?items, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_ENRICH_PREVIEW_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      ;; no key means no ask in flight, so there is no caller to answer and the queue moves on
+      Done_KNOWLEDGE_ENRICH_PREVIEW_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Done_KNOWLEDGE_ENRICH_APPLY_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_ENRICH_APPLY_RESULT { applied: ?applied, failed: ?failed, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_ENRICH_APPLY_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_ENRICH_APPLY_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Fail_Front -> busy when (!= ?action @entity.event)
+      Fail_Front -> idle when (and (and (= ?action @entity.event) (not @entity.cancelled)) (!= @entity.key null))
+        (emit KNOWLEDGE_FAILED { action: ?action, error: ?error, code: ?code, key: @entity.key })
+        (emit FrontNext)
+      Fail_Front -> idle when (and (and (= ?action @entity.event) @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Fail_Front -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Prog_Front -> busy when (and (and (not @entity.cancelled) (= ?action @entity.event)) (!= @entity.key null))
+        (emit KNOWLEDGE_PROGRESS { action: ?action, phase: ?phase, text: ?text, model: ?model, field: ?field, key: @entity.key })
+      Prog_Front -> busy when (= @entity.key null)
+      KNOWLEDGE_CANCEL -> busy when (= ?key @entity.key)
+        (set @entity.cancelled true)
+      KNOWLEDGE_CANCEL -> busy when (and (!= ?key @entity.key) (array/some @entity.backlog (fn a (= (object/get @a key "") ?key))))
+        (set @entity.backlog (array/filter @entity.backlog (fn a (!= (object/get @a key "") ?key))))
+        (emit KNOWLEDGE_CANCELLED { key: ?key })
+      KNOWLEDGE_CANCEL -> busy when (and (!= ?key @entity.key) (not (array/some @entity.backlog (fn a (= (object/get @a key "") ?key)))))
+      TIMEOUT -> idle when (!= @entity.key null)
+        (emit KNOWLEDGE_FAILED { action: @entity.event, code: "SERVICE_ERROR", error: "The request was not answered in time", key: @entity.key })
+        (emit FrontNext)
+      TIMEOUT -> idle when (= @entity.key null)
+        (emit FrontNext)
+    }
+
+    emits {
+      KNOWLEDGE_ENRICH_PREVIEW_RESULT -> external { items : [EnrichItem]!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_ENRICH_APPLY_RESULT -> external { applied : number!, failed : [KnowledgeFailure]!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_FAILED -> external { action : string!, error : string!, code : string!, key : CallKey }
+        @description "The request failed: the action, a code (VALIDATION_ERROR, AUTH_ERROR, SERVICE_ERROR), the reason and the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_PROGRESS -> external { action : string!, phase : "start" | "delta" | "step"!, text : string!, at : number, model : string!, field : string, key : CallKey }
+        @description "Progress of a model step under the key of the request that runs it."
+        @tier "secondary"
+      FWD_KNOWLEDGE_ENRICH_PREVIEW -> external { graphId : string!, layerNumber : number?, strategies : ["missingConcepts" | "prerequisites" | "crossLayer" | "goalAware"]? }
+      FWD_KNOWLEDGE_ENRICH_APPLY -> external { graphId : string!, items : [EnrichApplyItem]! }
+      KNOWLEDGE_CANCELLED -> external { key : CallKey! }
+        @description "A request was cancelled before its answer was sent: the key it came with. The model step already running is not stopped; its answer is dropped."
+        @tier "secondary"
+      FrontNext
+    }
+
+    listens {
+      *.KNOWLEDGE_CANCEL -> KNOWLEDGE_CANCEL
+      KNOWLEDGE_CANCEL -> input { key : CallKey! }
+        @description "Cancel the request that came with this key: if it waits it is removed, if it runs its answer is dropped."
+        @tier "secondary"
+      *.KNOWLEDGE_ENRICH_PREVIEW -> KNOWLEDGE_ENRICH_PREVIEW
+      KNOWLEDGE_ENRICH_PREVIEW -> input { graphId : string!, layerNumber : number?, strategies : ["missingConcepts" | "prerequisites" | "crossLayer" | "goalAware"]?, key : CallKey! }
+        @description "Propose additions to a path (or one of its levels) with the chosen strategies, all four by default; nothing is written."
+        @synonyms "enrich preview, suggest concepts, improve path"
+        @tier "domain"
+      *.KNOWLEDGE_ENRICH_APPLY -> KNOWLEDGE_ENRICH_APPLY
+      KNOWLEDGE_ENRICH_APPLY -> input { graphId : string!, items : [EnrichApplyItem]!, key : CallKey! }
+        @description "Apply approved proposals (from enrichPreview) to the path."
+        @synonyms "enrich apply, accept suggestions"
+        @tier "domain"
+      *.KNOWLEDGE_ENRICH_PREVIEW_ANSWERED -> Done_KNOWLEDGE_ENRICH_PREVIEW_RESULT
+      Done_KNOWLEDGE_ENRICH_PREVIEW_RESULT { items : [EnrichItem]! }
+      *.KNOWLEDGE_ENRICH_APPLY_ANSWERED -> Done_KNOWLEDGE_ENRICH_APPLY_RESULT
+      Done_KNOWLEDGE_ENRICH_APPLY_RESULT { applied : number!, failed : [KnowledgeFailure]! }
+      *.KNOWLEDGE_ASK_FAILED -> Fail_Front
+      Fail_Front { action : string!, error : string!, code : string! }
+      *.KNOWLEDGE_ASK_PROGRESS -> Prog_Front
+      Prog_Front { action : string!, phase : "start" | "delta" | "step"!, text : string!, model : string!, field : string }
+    }
+  }
+}

@@ -1,0 +1,575 @@
+app kflow-path [
+  version: "1.0.0",
+  description: "kflow-path — one learning path: its levels (the starting concept folded into the first) as card lists of concepts with a learned / up-next / not-started badge, a list or map view of the concepts, generation of the next level with labeled progress, and a per-level practice review; opens a concept lesson, or the peer-connect flow from a concept card's options.",
+  locales: [en, ar, sl]
+]
+
+type PathConcept = {
+  id : string!
+  name : string!
+  description : string!
+  layer : number!
+  isSeed : boolean!
+  sequence : number!
+  prerequisites : [string]!
+  parents : [string]!
+  masteryLevel : number!
+  hasLesson : boolean!
+  canonicalKey : string!
+  routeKey : string!
+}
+
+type PathLayer = {
+  layerNumber : number!
+  goal : string!
+  review : string!
+  concepts : [PathConcept]!
+}
+
+type LessonBloomLevel = "remember" | "understand" | "apply" | "analyze" | "evaluate" | "create"
+type LessonVisualKind = "algorithms" | "math" | "physics" | "biology" | "chemistry" | "probability"
+type LessonMarkdown = { type : "markdown"!, content : string! }
+type LessonCode = { type : "code"!, language : string!, content : string!, runnable : boolean }
+type LessonQuiz = { type : "quiz"!, question : string!, answer : string! }
+type LessonActivate = { type : "activate"!, question : string! }
+type LessonConnect = { type : "connect"!, content : string! }
+type LessonReflect = { type : "reflect"!, prompt : string! }
+type LessonBloom = { type : "bloom"!, level : LessonBloomLevel!, question : string!, answer : string! }
+type LessonVisualization = { type : "visualization"!, visualizationType : LessonVisualKind!, description : string! }
+type LessonSegment = LessonMarkdown | LessonCode | LessonQuiz | LessonActivate | LessonConnect | LessonReflect | LessonBloom | LessonVisualization
+type ConceptListRow = { id : string!, name : string, description : string, status : string, canonicalKey : string }
+
+type SiteLanguage = { code : string!, label : string!, href : string! }
+type KflowNavEntry = { key : "home" | "create" | "import" | "companion" | "settings" | "course" | "mentor" | "courses"!, href : string!, icon : string! }
+
+orbital KflowPath {
+  uses Chrome from "kflow/kflow-chrome" {
+    config {
+      pathPrefix: @config.pathPrefix
+      pagePath: @config.pagePath
+      languages: @config.languages
+      nav: @config.nav
+    }
+  }
+  uses Segments from "std/behaviors/std-lesson-segments"
+
+  expects page "/settings"
+  expects page "/companion"
+  config {
+    pathPrefix : string = ""
+      @label "Language path prefix"
+      @description "Empty for English, /ar or /sl for the other languages; every in-app link and navigation is prefixed with it."
+    pagePath : string = "/paths/:graphId"
+      @label "Current page"
+      @description "The page's path."
+    languages : [SiteLanguage] = [{ code: "en", label: "English", href: "/paths/:graphId" }, { code: "ar", label: "العربية", href: "/ar/paths/:graphId" }, { code: "sl", label: "Slovenščina", href: "/sl/paths/:graphId" }]
+      @label "This page in each language"
+      @description "This page under each language prefix, listed in the app shell's language picker."
+    nav : [KflowNavEntry] = [{ key: "home", href: "/home", icon: "house" }, { key: "create", href: "/start", icon: "plus" }, { key: "import", href: "/import", icon: "upload" }, { key: "companion", href: "/companion", icon: "sparkles" }, { key: "settings", href: "/settings", icon: "settings" }]
+      @label "Menu"
+      @description "The app shell's menu entries, handed to kflow-chrome's nav; KFlow's own five by default."
+  }
+
+  entity PathView [runtime] {
+    id : string!
+    graphId : string = ""
+    title : string
+    goal : string
+    seedConcept : string
+    expandModel : string
+    expandSteps : [string] = []
+    expandCount : number
+    nextKey : string
+    concepts : [PathConcept] = []
+    levels : [PathLayer] = []
+  }
+
+  entity PracticeView [runtime] {
+    id : string!
+    graphId : string = ""
+    layerNumber : number = 0
+    review : string
+    reviewSegments : [LessonSegment] = []
+    streamText : string = ""
+    streamSegments : [LessonSegment] = []
+    model : string = ""
+    conceptNames : [string] = []
+    failed : boolean
+  }
+
+  trait PathLayout = Chrome.traits.KflowAppLayout {
+    config {
+      contentTrait: @trait.PathBody
+      sidebarTrait: @trait.PathRecent
+      headerTrait: @trait.PathThemeMenu
+    }
+  }
+
+  trait PathRecent = Chrome.traits.KflowRecent { config { pickerTrait: @trait.PathLanguage } }
+  trait PathLanguage = Chrome.traits.KflowLanguagePicker {}
+  trait PathThemeMenu = Chrome.traits.KflowThemeMenu {}
+
+  trait PathRoute = Chrome.traits.KflowChromeRoute {
+  }
+
+  trait PathBody -> PathView [client] {
+    initial: loading
+
+    state loading {
+      LEVEL_CANCELLED -> loading
+      INIT -> loading
+        (set @entity.graphId (default ?graphId ""))
+        (emit NODE_VIEWED { nodeKey: (str/concat "path:" (default ?graphId "")) })
+        (render-ui main @config.skeletonView)
+        (when (validate/required ?graphId)
+          (emit KNOWLEDGE_CONCEPTS_BY_LAYER { graphId: (default ?graphId ""), pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|PATH_LOADED") CallKey) }))
+      RETRY -> loading
+        (emit KNOWLEDGE_CONCEPTS_BY_LAYER { graphId: @entity.graphId, pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|PATH_LOADED") CallKey) })
+      LEVEL_ADDED -> loading
+        (emit KNOWLEDGE_CONCEPTS_BY_LAYER { graphId: @entity.graphId, pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|PATH_LOADED") CallKey) })
+      PATH_LOADED -> ready when (> (array/len ?layers) 0)
+        (set @entity.title ?title)
+        (set @entity.goal ?goal)
+        (set @entity.seedConcept ?seedConcept)
+        (emit ASSISTANT_PAGE_CONTEXT { context: (str/concat "The person is on the page of the path \"" (default ?title "") "\" (goal: " (default ?goal "") "), showing its levels and concepts. Use this id for tools that act on this path: graphId " (default @entity.graphId "") ".") , label: (default ?title "") })
+        (set @entity.concepts (array/flatten (array/map ?layers (fn l (object/get @l concepts)))))
+        (set @entity.levels (if (array/some ?layers (fn l (> (object/get @l layerNumber) 0)))
+          (array/map (array/filter ?layers (fn l (> (object/get @l layerNumber) 0))) (fn l (if (== (object/get @l layerNumber) (object/get (array/find ?layers (fn f (> (object/get @f layerNumber) 0))) layerNumber))
+            (object/merge @l { concepts: (array/concat (array/flatten (array/map (array/filter ?layers (fn z (== (object/get @z layerNumber) 0))) (fn z (object/get @z concepts)))) (default (object/get @l concepts) [])) })
+            @l)))
+          ?layers))
+        (set @entity.nextKey (let ((open (array/find @entity.concepts (fn c (!= (object/get @c masteryLevel) 3)))) (headKey (let ((head (array/first @entity.concepts))) (if (== @head null) "" (default (object/get @head routeKey) ""))))) (if (== @open null) @headKey (default (object/get @open routeKey) @headKey))))
+        (render-ui main { type: container, size: lg, children: { type: stack, direction: vertical, gap: lg, children: [
+          { type: breadcrumb, items: [{ label: (i18n/t "path.home"), href: (str/concat @config.prefix "/home") }, { label: ?title, isCurrent: true }] },
+          { type: stack, direction: horizontal, gap: md, justify: between, align: start, wrap: true, children: [
+            { type: stack, direction: vertical, gap: xs, children: [
+              { type: typography, variant: h2, overflow: wrap, content: ?title },
+              { type: typography, variant: caption, color: muted, content: (i18n/t "path.summary" { learned: (array/len (array/filter @entity.concepts (fn c (== (object/get @c masteryLevel) 3)))), total: (array/len @entity.concepts), lessons: (array/len (array/filter @entity.concepts (fn c (object/get @c hasLesson)))) }) }
+            ] },
+            { type: button, variant: secondary, icon: sparkles, label: (i18n/t "path.generateNextLevel"), action: LOAD_NEXT_LEVEL }
+          ] },
+          { type: tabs, variant: pills, aria-label: ?title,
+            defaultActiveTab: (let ((open (array/find @entity.levels (fn l (array/some (object/get @l concepts) (fn c (== (object/get @c routeKey) @entity.nextKey))))))) (str/concat "level-" (if (== @open null) 1 (math/max 1 (object/get @open layerNumber))))),
+            items: (array/concat (array/map @entity.levels (fn l { id: (str/concat "level-" (math/max 1 (object/get @l layerNumber))), label: (i18n/t "path.levelN" { number: (math/max 1 (object/get @l layerNumber)) }), content: { type: stack, direction: vertical, gap: md, children: [
+              { type: stack, direction: horizontal, gap: md, justify: between, align: center, wrap: true, children: [
+                { type: typography, variant: body, color: muted, content: (object/get @l goal) },
+                (if (> (object/get @l layerNumber) 0)
+                  { type: button, variant: ghost, size: sm, icon: clipboard-check, label: (i18n/t "path.practice"), action: REQUEST_PRACTICE, actionPayload: { graphId: @entity.graphId, layerNumber: (object/get @l layerNumber), review: (object/get @l review), conceptNames: (array/map (object/get @l concepts) (fn c (object/get @c name))) } }
+                  { type: stack, direction: horizontal, gap: none, children: [] })
+              ] },
+              (if (> (array/len (object/get @l concepts)) 0)
+                { type: data-list, look: card-rows, gap: sm, pageSize: 0, maxInlineActions: 0, itemClickEvent: CONCEPT_ROW_CLICK, itemActions: [{ label: (i18n/t "path.connect"), event: CONNECT_CONCEPT, icon: users, variant: ghost }], aria-label: (i18n/t "path.levelN" { number: (math/max 1 (object/get @l layerNumber)) }), entity: (array/map (object/get @l concepts) (fn c { id: (object/get @c routeKey), name: (object/get @c name), status: (if (== (object/get @c masteryLevel) 3) "learned" (if (== (object/get @c routeKey) @entity.nextKey) "next" "")), lesson: (if (object/get @c hasLesson) "ready" "none"), canonicalKey: (object/get @c canonicalKey) })), fields: [{ name: name, variant: h5 }], renderItem: (fn item { type: stack, direction: vertical, gap: xs, className: "ps-4 pe-12 py-4 min-w-0", children: [
+                  { type: typography, variant: h5, overflow: wrap, content: @item.name },
+                  { type: stack, direction: horizontal, gap: xs, wrap: true, children: [
+                    (if (= @item.status "learned") { type: badge, variant: success, label: (i18n/t "path.statusLearned") } (if (= @item.status "next") { type: badge, variant: primary, label: (i18n/t "path.statusNext") } null)),
+                    (if (= @item.lesson "ready") { type: badge, variant: info, label: (i18n/t "path.lessonReady") } { type: badge, variant: neutral, label: (i18n/t "path.lessonNone") })
+                  ] }
+                ] }) }
+                { type: typography, variant: body, color: muted, content: (i18n/t "path.noConcepts") })
+            ] } }))
+            [{ id: "map", label: (i18n/t "path.mapTab"), icon: "share-2", content: { type: graph-canvas, height: 420, showLabels: true, interactive: true, draggable: true, nodeClickEvent: GRAPH_NODE_CLICK, description: (i18n/t "path.mapDescription"), nodes: (array/map @entity.concepts (fn c { id: (object/get @c routeKey), label: (object/get @c name), group: (i18n/t "path.levelN" { number: (math/max 1 (object/get @c layer)) }) })), edges: (array/flatten (array/map @entity.concepts (fn c (array/map (array/filter @entity.concepts (fn q (or (array/includes (object/get @c parents) (object/get @q name)) (array/includes (object/get @c prerequisites) (object/get @q name))))) (fn q { source: (object/get @q routeKey), target: (object/get @c routeKey) }))))) } }]) }
+        ] } })
+      PATH_LOADED -> empty when (<= (array/len ?layers) 0)
+        (set @entity.title ?title)
+        (set @entity.goal ?goal)
+        (set @entity.seedConcept ?seedConcept)
+        (emit ASSISTANT_PAGE_CONTEXT { context: (str/concat "The person is on the page of the path \"" (default ?title "") "\" (goal: " (default ?goal "") "), which has no levels built yet. Use this id for tools that act on this path: graphId " (default @entity.graphId "") ".") , label: (default ?title "") })
+        (render-ui main { type: container, size: lg, children: { type: stack, direction: vertical, gap: lg, children: [
+          { type: breadcrumb, items: [{ label: (i18n/t "path.home"), href: (str/concat @config.prefix "/home") }, { label: ?title, isCurrent: true }] },
+          { type: empty-state, icon: layers, title: (i18n/t "path.emptyTitle"), description: (i18n/t "path.emptyBody"), actionLabel: (i18n/t "path.generateFirstLevel"), actionEvent: LOAD_NEXT_LEVEL }
+        ] } })
+      PATH_LOAD_FAILED -> failed
+        (render-ui main { type: container, size: lg, children: { type: error-state, title: (i18n/t "path.loadFailed"), message: ?error, retryEvent: RETRY } })
+    }
+
+    state ready {
+      LEVEL_CANCELLED -> ready
+      PATH_LOADED -> loading
+        (emit PATH_LOADED { graphId: ?graphId, title: ?title, goal: ?goal, seedConcept: ?seedConcept, layers: ?layers })
+      INIT -> loading
+        (set @entity.graphId (default ?graphId ""))
+        (emit NODE_VIEWED { nodeKey: (str/concat "path:" (default ?graphId "")) })
+        (render-ui main @config.skeletonView)
+        (when (validate/required ?graphId)
+          (emit KNOWLEDGE_CONCEPTS_BY_LAYER { graphId: (default ?graphId ""), pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|PATH_LOADED") CallKey) }))
+      LEVEL_ADDED -> loading
+        (render-ui main @config.skeletonView)
+        (emit KNOWLEDGE_CONCEPTS_BY_LAYER { graphId: @entity.graphId, pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|PATH_LOADED") CallKey) })
+      GRAPH_NODE_CLICK -> ready
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" (default @entity.graphId "") "/concepts/" ?id) (str/concat @config.prefix "/paths/" (default @entity.graphId "") "/concepts/" ?id)))
+      CONCEPT_ROW_CLICK -> ready
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" (default @entity.graphId "") "/concepts/" ?id) (str/concat @config.prefix "/paths/" (default @entity.graphId "") "/concepts/" ?id)))
+      REQUEST_PRACTICE -> ready
+        (emit PRACTICE_REQUESTED { graphId: ?graphId, layerNumber: ?layerNumber, review: ?review, conceptNames: ?conceptNames })
+      CONNECT_CONCEPT -> ready
+        (emit PEER_CONNECT_OPEN { nodeKey: (str/concat "concept:" (default ?row.canonicalKey "")), label: (default ?row.name "") })
+      LOAD_NEXT_LEVEL -> expanding
+        (set @entity.expandSteps [])
+        (set @entity.expandModel "")
+        (render-ui modal @config.expandView)
+        (emit KNOWLEDGE_EXPAND { graphId: @entity.graphId, numConcepts: @config.nextLevelCount, key: (as (str/concat @config.callScope "|" @config.callName "|LEVEL_ADDED") CallKey) })
+    }
+
+    state empty {
+      PATH_LOADED -> loading
+        (emit PATH_LOADED { graphId: ?graphId, title: ?title, goal: ?goal, seedConcept: ?seedConcept, layers: ?layers })
+      INIT -> loading
+        (set @entity.graphId (default ?graphId ""))
+        (emit NODE_VIEWED { nodeKey: (str/concat "path:" (default ?graphId "")) })
+        (render-ui main @config.skeletonView)
+        (when (validate/required ?graphId)
+          (emit KNOWLEDGE_CONCEPTS_BY_LAYER { graphId: (default ?graphId ""), pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|PATH_LOADED") CallKey) }))
+      LEVEL_ADDED -> loading
+        (render-ui main @config.skeletonView)
+        (emit KNOWLEDGE_CONCEPTS_BY_LAYER { graphId: @entity.graphId, pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|PATH_LOADED") CallKey) })
+      LOAD_NEXT_LEVEL -> expanding
+        (set @entity.expandSteps [])
+        (set @entity.expandModel "")
+        (render-ui modal @config.expandView)
+        (emit KNOWLEDGE_EXPAND { graphId: @entity.graphId, numConcepts: @config.nextLevelCount, key: (as (str/concat @config.callScope "|" @config.callName "|LEVEL_ADDED") CallKey) })
+    }
+
+    state failed {
+      INIT -> loading
+        (set @entity.graphId (default ?graphId ""))
+        (emit NODE_VIEWED { nodeKey: (str/concat "path:" (default ?graphId "")) })
+        (render-ui main @config.skeletonView)
+        (when (validate/required ?graphId)
+          (emit KNOWLEDGE_CONCEPTS_BY_LAYER { graphId: (default ?graphId ""), pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|PATH_LOADED") CallKey) }))
+      RETRY -> loading
+        (render-ui main @config.skeletonView)
+        (emit KNOWLEDGE_CONCEPTS_BY_LAYER { graphId: @entity.graphId, pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|PATH_LOADED") CallKey) })
+    }
+
+    state expanding {
+      LEVEL_CANCELLED -> expanding
+      INIT -> loading
+        (set @entity.graphId (default ?graphId ""))
+        (emit NODE_VIEWED { nodeKey: (str/concat "path:" (default ?graphId "")) })
+        (render-ui modal null)
+        (render-ui main @config.skeletonView)
+        (when (validate/required ?graphId)
+          (emit KNOWLEDGE_CONCEPTS_BY_LAYER { graphId: (default ?graphId ""), pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|PATH_LOADED") CallKey) }))
+      EXPAND_PROGRESS -> expanding
+        (set @entity.expandModel (if (== ?phase "start") ?model @entity.expandModel))
+        (set @entity.expandSteps (if (== ?phase "step") (array/append @entity.expandSteps ?text) @entity.expandSteps))
+        (render-ui modal @config.expandView)
+      CANCEL_EXPAND -> loading
+        (emit KNOWLEDGE_CANCEL { key: (as (str/concat @config.callScope "|" @config.callName "|LEVEL_ADDED") CallKey) })
+        (render-ui modal null)
+        (render-ui main @config.skeletonView)
+        (emit KNOWLEDGE_CONCEPTS_BY_LAYER { graphId: @entity.graphId, pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|PATH_LOADED") CallKey) })
+      LEVEL_ADDED -> loading
+        (render-ui modal null)
+        (render-ui main @config.skeletonView)
+        (render-ui toast { type: alert, variant: success, message: (i18n/t "path.levelAdded"), dismissible: true })
+        (emit SUGGESTIONS_TRIGGERED {})
+        (emit KNOWLEDGE_CONCEPTS_BY_LAYER { graphId: @entity.graphId, pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|PATH_LOADED") CallKey) })
+      LEVEL_FAILED -> loading
+        (render-ui modal null)
+        (render-ui main @config.skeletonView)
+        (render-ui toast { type: alert, variant: error, message: (i18n/t "path.expandFailed"), dismissible: true })
+        (emit KNOWLEDGE_CONCEPTS_BY_LAYER { graphId: @entity.graphId, pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|PATH_LOADED") CallKey) })
+    }
+
+    emits {
+      ASSISTANT_PAGE_CONTEXT -> external { context : string!, label : string! }
+        @description "Where the learner is: this path's page, with the id the companion's tools act on."
+        @tier "internal"
+      PEER_CONNECT_OPEN -> external {
+        nodeKey : string!
+        label : string
+      }
+        @description "The learner asked to find peers learning a concept, from its card's options."
+        @tier "domain"
+      NODE_VIEWED -> external {
+        nodeKey : string!
+      }
+        @description "The path page was opened; records presence on the path node."
+        @tier "domain"
+      GRAPH_NODE_CLICK -> external {
+        id : string!
+      }
+        @description "A concept was clicked on the map."
+        @tier "internal"
+      CONCEPT_ROW_CLICK {
+        id : string!
+        row : ConceptListRow
+      }
+        @description "A concept row in a level's list was opened."
+        @tier "presentation"
+      CONNECT_CONCEPT {
+        id : string!
+        row : ConceptListRow
+      }
+        @description "Learn with others was chosen from a concept card's options."
+        @tier "presentation"
+      REQUEST_PRACTICE -> external {
+        graphId : string!
+        layerNumber : number!
+        review : string
+        conceptNames : [string]!
+      }
+        @description "A level's practice review button was pressed."
+        @tier "internal"
+      PRACTICE_REQUESTED -> external {
+        graphId : string
+        layerNumber : number
+        review : string
+        conceptNames : [string]!
+      }
+        @description "A level's practice review was requested."
+        @tier "internal"
+      SUGGESTIONS_TRIGGERED -> external {
+      }
+        @description "A new level was generated; the companion may run."
+        @tier "domain"
+      CANCEL_EXPAND
+        @description "The learner stopped waiting for the next level."
+        @tier "internal"
+      PATH_LOADED -> internal {
+        graphId : string
+        title : string
+        goal : string
+        seedConcept : string
+        layers : [PathLayer]!
+      }
+        @description "A newer levels answer arrived after the page painted; it is painted again from loading."
+        @tier "internal"
+      KNOWLEDGE_CONCEPTS_BY_LAYER -> external { graphId : string!, key : CallKey, pageBound : boolean }
+      KNOWLEDGE_EXPAND -> external { graphId : string!, numConcepts : number, difficulty : "beginner" | "intermediate" | "advanced", key : CallKey }
+      KNOWLEDGE_CANCEL -> external { key : CallKey! }
+    }
+
+    listens {
+      INIT {
+        graphId : string
+      }
+        @description "Opens the path named by the route's graphId."
+      *.KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT -> PATH_LOADED when (= ?key (str/concat @config.callScope "|" @config.callName "|PATH_LOADED"))
+      *.KNOWLEDGE_FAILED -> PATH_LOAD_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PATH_LOADED"))
+      *.KNOWLEDGE_EXPAND_RESULT -> LEVEL_ADDED when (= ?key (str/concat @config.callScope "|" @config.callName "|LEVEL_ADDED"))
+      *.KNOWLEDGE_FAILED -> LEVEL_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|LEVEL_ADDED"))
+      *.KNOWLEDGE_PROGRESS -> EXPAND_PROGRESS when (= ?key (str/concat @config.callScope "|" @config.callName "|LEVEL_ADDED"))
+      *.KNOWLEDGE_CANCELLED -> LEVEL_CANCELLED when (= ?key (str/concat @config.callScope "|" @config.callName "|LEVEL_ADDED"))
+      EXPAND_PROGRESS {
+        phase : string
+        text : string
+        model : string
+      }
+        @description "Live progress while the next level is generated."
+        @tier "internal"
+      LEVEL_ADDED {
+        levelName : string
+      }
+        @description "The next level was generated."
+        @tier "internal"
+      LEVEL_CANCELLED
+        @description "Generating the next level was stopped by the learner."
+        @tier "internal"
+      LEVEL_FAILED
+        @description "The next level could not be generated."
+        @tier "internal"
+      PATH_LOADED {
+        graphId : string
+        title : string
+        goal : string
+        seedConcept : string
+        layers : [PathLayer]!
+      }
+        @description "The path's levels arrived."
+        @tier "internal"
+      PATH_LOAD_FAILED {
+        error : string
+      }
+        @description "The path could not be loaded."
+        @tier "internal"
+    }
+
+    config {
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @description "The language prefix every navigation of this trait stays inside."
+        @tier "presentation"
+      nextLevelCount : number = 10
+        @label "Concepts per level"
+        @description "How many concepts the next-level generation adds."
+        @tier "presentation"
+      skeletonView : render-ui = { type: container, size: lg, children: { type: stack, direction: vertical, gap: lg, children: [{ type: skeleton, variant: header }, { type: skeleton, variant: text, rows: 1 }, { type: skeleton, variant: card, rows: 4 }] } }
+        @label "Loading view"
+        @tier "internal"
+      expandView : render-ui = { type: modal, title: (i18n/t "path.generatingTitle"), size: md, showCloseButton: false, closeOnEscape: false, closeOnOverlayClick: false, children: { type: stack, direction: vertical, gap: md, children: [
+          { type: loading-state, message: (i18n/t "path.generatingLevel") },
+          { type: typography, variant: caption, color: muted, content: (i18n/t "path.conceptsAdded" { count: (array/len @entity.expandSteps) }) },
+          { type: stack, direction: vertical, gap: xs, children: (array/map @entity.expandSteps (fn s { type: typography, variant: body, content: @s })) },
+          { type: stack, direction: horizontal, justify: end, children: [{ type: button, variant: ghost, label: (i18n/t "path.cancel"), action: CANCEL_EXPAND }] }
+        ] } }
+        @label "Next-level progress"
+        @tier "internal"
+      callName : string = "PathBody"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+  }
+
+  trait PathParse = Segments.traits.LessonSegments {
+    listens {
+      PathPractice.PARSE_LESSON -> PARSE_LESSON
+    }
+  }
+  trait PathPractice -> PracticeView [client] {
+    initial: closed
+
+    state closed {
+      LESSON_SEGMENTS -> closed
+        (if (== ?lessonId "stream") (set @entity.streamSegments ?segments) (set @entity.reviewSegments ?segments))
+      INIT -> closed
+      PRACTICE_PROGRESS -> closed
+      PRACTICE_DONE -> closed
+      PRACTICE_FAILED -> closed
+      OPEN_PRACTICE -> closed when (not (and (validate/required ?graphId) (validate/required ?layerNumber)))
+      OPEN_PRACTICE -> open when (and (validate/required ?graphId) (validate/required ?layerNumber))
+        (set @entity.graphId ?graphId)
+        (set @entity.layerNumber ?layerNumber)
+        (set @entity.review ?review)
+        (set @entity.reviewSegments [])
+        (emit PARSE_LESSON { lessonId: "review", text: (default ?review "") })
+        (set @entity.conceptNames ?conceptNames)
+        (set @entity.failed false)
+        (render-ui drawer { type: drawer, title: (i18n/t "path.practiceTitle" { number: ?layerNumber }), width: lg, closeEvent: CLOSE, children: { type: stack, direction: vertical, gap: md, children: [
+          { type: typography, variant: caption, color: muted, content: (i18n/t "path.conceptsCovered" { count: (array/len ?conceptNames) }) },
+          { type: stack, direction: horizontal, gap: xs, wrap: true, children: (array/map ?conceptNames (fn n { type: badge, variant: neutral, label: @n })) },
+          (if (validate/required ?review)
+            { type: segment-renderer, segments: @entity.reviewSegments }
+            { type: empty-state, icon: clipboard-check, title: (i18n/t "path.noReview"), description: (i18n/t "path.noReviewBody"), actionLabel: (i18n/t "path.generateReview"), actionEvent: GENERATE_PRACTICE }),
+          (if (validate/required ?review)
+            { type: button, variant: secondary, icon: refresh-cw, label: (i18n/t "path.regenerateReview"), action: GENERATE_PRACTICE }
+            { type: typography, variant: caption, content: "" })
+        ] } })
+    }
+
+    state open {
+      LESSON_SEGMENTS -> open when (and (== ?lessonId "review") (not (default @entity.failed false)))
+        (set @entity.reviewSegments ?segments)
+        (render-ui drawer { type: drawer, title: (i18n/t "path.practiceTitle" { number: @entity.layerNumber }), width: lg, closeEvent: CLOSE, children: { type: stack, direction: vertical, gap: md, children: [
+          { type: segment-renderer, segments: @entity.reviewSegments },
+          { type: button, variant: secondary, icon: refresh-cw, label: (i18n/t "path.regenerateReview"), action: GENERATE_PRACTICE }
+        ] } })
+      LESSON_SEGMENTS -> open when (not (and (== ?lessonId "review") (not (default @entity.failed false))))
+        (if (== ?lessonId "stream") (set @entity.streamSegments ?segments) (set @entity.reviewSegments ?segments))
+      INIT -> closed
+        (render-ui drawer null)
+      GENERATE_PRACTICE -> generating
+        (set @entity.streamText "")
+        (set @entity.streamSegments [])
+        (set @entity.model "")
+        (set @entity.failed false)
+        (render-ui drawer { type: drawer, title: (i18n/t "path.practiceTitle" { number: @entity.layerNumber }), width: lg, closeEvent: CLOSE, children: { type: loading-state, message: (i18n/t "path.generatingReview") } })
+        (emit KNOWLEDGE_LAYER_PRACTICE { graphId: @entity.graphId, layerNumber: @entity.layerNumber, key: (as (str/concat @config.callScope "|" @config.callName "|PRACTICE_DONE") CallKey) })
+      CLOSE -> closed
+        (render-ui drawer null)
+    }
+
+    state generating {
+      LESSON_SEGMENTS -> generating
+        (if (== ?lessonId "stream") (set @entity.streamSegments ?segments) (set @entity.reviewSegments ?segments))
+        (render-ui drawer { type: drawer, title: (i18n/t "path.practiceTitle" { number: @entity.layerNumber }), width: lg, closeEvent: CLOSE, children: { type: stack, direction: vertical, gap: md, children: [
+          { type: loading-state, message: (i18n/t "path.generatingReview") },
+          { type: badge, variant: info, label: (i18n/t "path.generatingModel" { model: @entity.model }) },
+          { type: segment-renderer, segments: @entity.streamSegments },
+          { type: typography, variant: body, content: (default (array/last (str/split @entity.streamText "\n")) "") }
+        ] } })
+      INIT -> closed
+        (render-ui drawer null)
+      CLOSE -> closed
+        (render-ui drawer null)
+      PRACTICE_PROGRESS -> generating
+        (set @entity.model (if (== ?phase "start") ?model @entity.model))
+        (set @entity.streamText (if (== ?phase "delta") (str/concat @entity.streamText (default ?text "")) @entity.streamText))
+        (when (and (== ?phase "delta") (str/includes (default ?text "") "\n")) (emit PARSE_LESSON { lessonId: "stream", text: (str/slice @entity.streamText 0 (- (str/len @entity.streamText) (str/len (default (array/last (str/split @entity.streamText "\n")) "")))) }))
+        (render-ui drawer { type: drawer, title: (i18n/t "path.practiceTitle" { number: @entity.layerNumber }), width: lg, closeEvent: CLOSE, children: { type: stack, direction: vertical, gap: md, children: [
+          { type: loading-state, message: (i18n/t "path.generatingReview") },
+          { type: badge, variant: info, label: (i18n/t "path.generatingModel" { model: @entity.model }) },
+          { type: segment-renderer, segments: @entity.streamSegments },
+          { type: typography, variant: body, content: (default (array/last (str/split @entity.streamText "\n")) "") }
+        ] } })
+      PRACTICE_DONE -> open
+        (set @entity.review ?review)
+        (set @entity.reviewSegments [])
+        (emit PARSE_LESSON { lessonId: "review", text: (default ?review "") })
+        (render-ui drawer { type: drawer, title: (i18n/t "path.practiceTitle" { number: @entity.layerNumber }), width: lg, closeEvent: CLOSE, children: { type: stack, direction: vertical, gap: md, children: [
+          { type: segment-renderer, segments: @entity.reviewSegments },
+          { type: button, variant: secondary, icon: refresh-cw, label: (i18n/t "path.regenerateReview"), action: GENERATE_PRACTICE }
+        ] } })
+      PRACTICE_FAILED -> open
+        (set @entity.failed true)
+        (render-ui drawer { type: drawer, title: (i18n/t "path.practiceTitle" { number: @entity.layerNumber }), width: lg, closeEvent: CLOSE, children: { type: error-state, title: (i18n/t "path.reviewFailed"), message: ?error, retryEvent: GENERATE_PRACTICE } })
+    }
+
+    listens {
+      PathParse.LESSON_SEGMENTS -> LESSON_SEGMENTS
+      LESSON_SEGMENTS {
+        lessonId : string!
+        segments : [LessonSegment]!
+      }
+        @description "The segments of the review (lessonId review) or of the streaming text (lessonId stream)."
+        @tier "internal"
+      PathBody.PRACTICE_REQUESTED -> OPEN_PRACTICE
+      *.KNOWLEDGE_LAYER_PRACTICE_RESULT -> PRACTICE_DONE when (= ?key (str/concat @config.callScope "|" @config.callName "|PRACTICE_DONE"))
+      *.KNOWLEDGE_FAILED -> PRACTICE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PRACTICE_DONE"))
+      *.KNOWLEDGE_PROGRESS -> PRACTICE_PROGRESS when (= ?key (str/concat @config.callScope "|" @config.callName "|PRACTICE_DONE"))
+      PRACTICE_DONE {
+        review : string
+      }
+        @description "The level review was generated."
+        @tier "internal"
+      PRACTICE_FAILED {
+        error : string
+      }
+        @description "The level review could not be generated."
+        @tier "internal"
+      PRACTICE_PROGRESS {
+        phase : string
+        text : string
+        model : string
+      }
+        @description "Live progress while a level review is generated."
+        @tier "internal"
+    }
+
+    emits {
+      OPEN_PRACTICE -> external {
+        graphId : string!
+        layerNumber : number!
+        review : string
+        conceptNames : [string]!
+      }
+        @description "A level's practice review was opened."
+        @tier "internal"
+      KNOWLEDGE_LAYER_PRACTICE -> external { graphId : string!, layerNumber : number!, key : CallKey }
+      PARSE_LESSON -> internal {
+        lessonId : string!
+        text : string!
+      }
+        @description "Review or streamed text to parse into segments."
+        @tier "internal"
+    }
+    config {
+      callName : string = "PathPractice"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+  }
+
+  page "/paths/:graphId" as KflowPathPage -> PathLayout, PathBody, PathRecent, PathRoute, PathPractice, PathParse, PathLanguage, PathThemeMenu
+}

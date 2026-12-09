@@ -1,0 +1,14 @@
+{
+  "chat.placeholder": "Ask about your paths or what to study next…",
+  "chat.greeting": "Hi, I'm your learning companion. Ask about your paths or what to study next.",
+  "chat.suggestionHistory": "Past suggestions",
+  "chat.runHistory": "Activity log",
+  "chat.suggestions": "Suggestions",
+  "chat.newChat": "New chat",
+  "chat.chats": "Past chats",
+  "chat.memory": "What I remember",
+  "chat.untitled": "New chat",
+  "chat.chatsEmpty": "No chats yet",
+  "chat.memoryEmpty": "Nothing remembered yet",
+  "chat.back": "Back to the chat"
+}

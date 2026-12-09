@@ -1,0 +1,16 @@
+{
+  "connection.discussing": "نقاش حول {{topic}}",
+  "connection.startDiscussion": "ابدأ بالتحية واسأل عن {{topic}}.",
+  "connection.flaggedOffTopic": "خارج الموضوع",
+  "connection.flaggedReason": "تم الإبلاغ: {{reason}}",
+  "connection.composerPlaceholder": "ناقش الموضوع…",
+  "connection.archived": "مؤرشف",
+  "connection.archivedNotice": "هذا النقاش مؤرشف. يمكنك قراءته دون الرد.",
+  "connection.back": "رجوع",
+  "connection.sendFailed": "لم يتم إرسال الرسالة.",
+  "connection.loadFailed": "تعذّر تحميل هذا النقاش.",
+  "connection.badgeFailed": "تعذّر تغيير الموضوع.",
+  "connection.refreshFailed": "تعذّر تحديث النقاش.",
+  "connection.topics": "المواضيع",
+  "connection.retry": "حاول مرة أخرى"
+}

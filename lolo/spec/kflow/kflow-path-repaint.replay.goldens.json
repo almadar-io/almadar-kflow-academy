@@ -1,0 +1,430 @@
+{
+ "atom": "kflow/atoms/kflow-path.lolo",
+ "trait": "PathBody",
+ "note": "kflow-path PathBody paints a newer levels answer that arrives after the page already painted (G-BEHAVIORS-221): the device store answers from the kept copy first and the host's answer follows.",
+ "cases": [
+  {
+   "id": "a-host-answer-after-the-kept-copy-is-painted-again",
+   "steps": [
+    {
+     "event": "PATH_LOADED",
+     "from": "ready",
+     "entity": {
+      "id": "p",
+      "graphId": "g1"
+     },
+     "payload": {
+      "graphId": "g1",
+      "title": "Erlang",
+      "goal": "G",
+      "seedConcept": "Erlang",
+      "layers": [
+       {
+        "layerNumber": 0,
+        "goal": "",
+        "review": "",
+        "concepts": [
+         {
+          "id": "Erlang",
+          "name": "Erlang",
+          "description": "d",
+          "layer": 0,
+          "isSeed": true,
+          "sequence": 0,
+          "prerequisites": [],
+          "parents": [],
+          "masteryLevel": 0,
+          "hasLesson": false,
+          "canonicalKey": "erlang",
+          "routeKey": "Erlang"
+         }
+        ]
+       },
+       {
+        "layerNumber": 1,
+        "goal": "L1",
+        "review": "",
+        "concepts": [
+         {
+          "id": "BEAM VM",
+          "name": "BEAM VM",
+          "description": "d",
+          "layer": 1,
+          "isSeed": false,
+          "sequence": 0,
+          "prerequisites": [],
+          "parents": [],
+          "masteryLevel": 0,
+          "hasLesson": false,
+          "canonicalKey": "beam-vm",
+          "routeKey": "BEAM VM"
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "state": "loading",
+      "emits": [
+       {
+        "event": "PATH_LOADED",
+        "payload": {
+         "graphId": "g1",
+         "title": "Erlang",
+         "goal": "G",
+         "seedConcept": "Erlang",
+         "layers": [
+          {
+           "layerNumber": 0,
+           "goal": "",
+           "review": "",
+           "concepts": [
+            {
+             "id": "Erlang",
+             "name": "Erlang",
+             "description": "d",
+             "layer": 0,
+             "isSeed": true,
+             "sequence": 0,
+             "prerequisites": [],
+             "parents": [],
+             "masteryLevel": 0,
+             "hasLesson": false,
+             "canonicalKey": "erlang",
+             "routeKey": "Erlang"
+            }
+           ]
+          },
+          {
+           "layerNumber": 1,
+           "goal": "L1",
+           "review": "",
+           "concepts": [
+            {
+             "id": "BEAM VM",
+             "name": "BEAM VM",
+             "description": "d",
+             "layer": 1,
+             "isSeed": false,
+             "sequence": 0,
+             "prerequisites": [],
+             "parents": [],
+             "masteryLevel": 0,
+             "hasLesson": false,
+             "canonicalKey": "beam-vm",
+             "routeKey": "BEAM VM"
+            }
+           ]
+          }
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "PATH_LOADED",
+     "from": "loading",
+     "entity": {
+      "id": "p",
+      "graphId": "g1"
+     },
+     "payload": {
+      "graphId": "g1",
+      "title": "Erlang",
+      "goal": "G",
+      "seedConcept": "Erlang",
+      "layers": [
+       {
+        "layerNumber": 0,
+        "goal": "",
+        "review": "",
+        "concepts": [
+         {
+          "id": "Erlang",
+          "name": "Erlang",
+          "description": "d",
+          "layer": 0,
+          "isSeed": true,
+          "sequence": 0,
+          "prerequisites": [],
+          "parents": [],
+          "masteryLevel": 0,
+          "hasLesson": false,
+          "canonicalKey": "erlang",
+          "routeKey": "Erlang"
+         }
+        ]
+       },
+       {
+        "layerNumber": 1,
+        "goal": "L1",
+        "review": "",
+        "concepts": [
+         {
+          "id": "BEAM VM",
+          "name": "BEAM VM",
+          "description": "d",
+          "layer": 1,
+          "isSeed": false,
+          "sequence": 0,
+          "prerequisites": [],
+          "parents": [],
+          "masteryLevel": 0,
+          "hasLesson": false,
+          "canonicalKey": "beam-vm",
+          "routeKey": "BEAM VM"
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "seedConcept": "Erlang"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-host-answer-after-an-empty-kept-copy-is-painted-again",
+   "steps": [
+    {
+     "event": "PATH_LOADED",
+     "from": "empty",
+     "entity": {
+      "id": "p",
+      "graphId": "g1"
+     },
+     "payload": {
+      "graphId": "g1",
+      "title": "Erlang",
+      "goal": "G",
+      "seedConcept": "Erlang",
+      "layers": [
+       {
+        "layerNumber": 0,
+        "goal": "",
+        "review": "",
+        "concepts": [
+         {
+          "id": "Erlang",
+          "name": "Erlang",
+          "description": "d",
+          "layer": 0,
+          "isSeed": true,
+          "sequence": 0,
+          "prerequisites": [],
+          "parents": [],
+          "masteryLevel": 0,
+          "hasLesson": false,
+          "canonicalKey": "erlang",
+          "routeKey": "Erlang"
+         }
+        ]
+       },
+       {
+        "layerNumber": 1,
+        "goal": "L1",
+        "review": "",
+        "concepts": [
+         {
+          "id": "BEAM VM",
+          "name": "BEAM VM",
+          "description": "d",
+          "layer": 1,
+          "isSeed": false,
+          "sequence": 0,
+          "prerequisites": [],
+          "parents": [],
+          "masteryLevel": 0,
+          "hasLesson": false,
+          "canonicalKey": "beam-vm",
+          "routeKey": "BEAM VM"
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "state": "loading",
+      "emits": [
+       {
+        "event": "PATH_LOADED",
+        "payload": {
+         "graphId": "g1",
+         "title": "Erlang",
+         "goal": "G",
+         "seedConcept": "Erlang",
+         "layers": [
+          {
+           "layerNumber": 0,
+           "goal": "",
+           "review": "",
+           "concepts": [
+            {
+             "id": "Erlang",
+             "name": "Erlang",
+             "description": "d",
+             "layer": 0,
+             "isSeed": true,
+             "sequence": 0,
+             "prerequisites": [],
+             "parents": [],
+             "masteryLevel": 0,
+             "hasLesson": false,
+             "canonicalKey": "erlang",
+             "routeKey": "Erlang"
+            }
+           ]
+          },
+          {
+           "layerNumber": 1,
+           "goal": "L1",
+           "review": "",
+           "concepts": [
+            {
+             "id": "BEAM VM",
+             "name": "BEAM VM",
+             "description": "d",
+             "layer": 1,
+             "isSeed": false,
+             "sequence": 0,
+             "prerequisites": [],
+             "parents": [],
+             "masteryLevel": 0,
+             "hasLesson": false,
+             "canonicalKey": "beam-vm",
+             "routeKey": "BEAM VM"
+            }
+           ]
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-the-first-answer-paints-without-asking-again",
+   "steps": [
+    {
+     "event": "PATH_LOADED",
+     "from": "loading",
+     "entity": {
+      "id": "p",
+      "graphId": "g1"
+     },
+     "payload": {
+      "graphId": "g1",
+      "title": "Erlang",
+      "goal": "G",
+      "seedConcept": "Erlang",
+      "layers": [
+       {
+        "layerNumber": 0,
+        "goal": "",
+        "review": "",
+        "concepts": [
+         {
+          "id": "Erlang",
+          "name": "Erlang",
+          "description": "d",
+          "layer": 0,
+          "isSeed": true,
+          "sequence": 0,
+          "prerequisites": [],
+          "parents": [],
+          "masteryLevel": 0,
+          "hasLesson": false,
+          "canonicalKey": "erlang",
+          "routeKey": "Erlang"
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "PATH_LOADED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-answer-while-the-next-level-is-built-is-not-painted",
+   "steps": [
+    {
+     "event": "PATH_LOADED",
+     "from": "expanding",
+     "entity": {
+      "id": "p",
+      "graphId": "g1"
+     },
+     "payload": {
+      "graphId": "g1",
+      "title": "Erlang",
+      "goal": "G",
+      "seedConcept": "Erlang",
+      "layers": [
+       {
+        "layerNumber": 0,
+        "goal": "",
+        "review": "",
+        "concepts": [
+         {
+          "id": "Erlang",
+          "name": "Erlang",
+          "description": "d",
+          "layer": 0,
+          "isSeed": true,
+          "sequence": 0,
+          "prerequisites": [],
+          "parents": [],
+          "masteryLevel": 0,
+          "hasLesson": false,
+          "canonicalKey": "erlang",
+          "routeKey": "Erlang"
+         }
+        ]
+       },
+       {
+        "layerNumber": 1,
+        "goal": "L1",
+        "review": "",
+        "concepts": [
+         {
+          "id": "BEAM VM",
+          "name": "BEAM VM",
+          "description": "d",
+          "layer": 1,
+          "isSeed": false,
+          "sequence": 0,
+          "prerequisites": [],
+          "parents": [],
+          "masteryLevel": 0,
+          "hasLesson": false,
+          "canonicalKey": "beam-vm",
+          "routeKey": "BEAM VM"
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "state": "expanding",
+      "neverEmits": [
+       "PATH_LOADED"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

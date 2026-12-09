@@ -1,0 +1,998 @@
+app kflow [
+  signUp: true,
+  version: "2.0.0",
+  env: ["CORS_ORIGIN", "PORT", "ORB_PUBLIC_ORIGIN", "VAPID_PUBLIC_KEY", "ORB_TICK_INVOKER", "ALMADAR_API_KEY_SALT", "NODE_ENV", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE", "LLM_HOST"],
+  exec: [env ORB_CHROME],
+  fs: { cwd: "dist/client/**": [read], cwd: "data/chrome/**": [read, write, create, remove] },
+  net: { "10.250.70.2:5432": [tcp], "10.250.70.4:3000": [tcp], "0.0.0.0:3000": [listen], "0.0.0.0", env PORT: [listen], env LLM_HOST, 11434: [tcp], "api.iconify.design:443": [tcp] },
+  kv: { postgresSessions: [read, write] },
+  inbound: ["personas", "persona-sign-in"],
+  description: "kflow — KFlow, the open learning app, running on your own machine: every orbital of std-kflow (the knowledge-map dashboard, learning paths, lessons that ask before they tell, notes import, discussions, settings and the learning companion) with every model call sent to the OpenAI-compatible model server at LLM_HOST, port 11434, which serves the chat model as kflow and the embedding model as kflow-embed. Sign-in is the kflow-auth issuer beside it; rows are kept in Postgres.",
+  theme: "kflow-dark",
+  themes: ["kflow-dark", "kflow-light", "almadar-heritage-light", "almadar-heritage-dark", "almadar-website-light", "almadar-website-dark", "almadar-light", "aqua-light", "aqua-dark", "arabesque-light", "arabesque-dark", "art-deco-light", "art-deco-dark", "art-nouveau-light", "art-nouveau-dark", "atelier-light", "atelier-dark", "bauhaus-light", "bauhaus-dark", "bloomberg-dense-light", "bloomberg-dense-dark", "blueprint-light", "blueprint-dark", "clay-light", "clay-dark", "comic-light", "comic-dark", "constructivist-light", "constructivist-dark", "corporate-light", "corporate-dark", "cyberpunk-light", "cyberpunk-dark", "frutiger-aero-light", "frutiger-aero-dark", "game-adventure-dark", "game-rpg-dark", "game-sci-fi-dark", "game-ui-pack-dark", "gazette-light", "gazette-dark", "glass-light", "glass-dark", "gothic-light", "gothic-dark", "ink-wash-light", "ink-wash-dark", "kawaii-light", "kawaii-dark", "kiosk-light", "kiosk-dark", "linear-clean-light", "linear-clean-dark", "luxury-light", "luxury-dark", "mac-classic-light", "mac-classic-dark", "material-light", "material-dark", "memphis-light", "memphis-dark", "mid-century-light", "mid-century-dark", "minimalist-light", "minimalist-dark", "mudcloth-light", "mudcloth-dark", "nata-light", "nata-dark", "neon-light", "neon-dark", "neumorphic-light", "neumorphic-dark", "newsprint-light", "newsprint-dark", "notion-editorial-light", "notion-editorial-dark", "orb-light", "orb-dark", "pixel-light", "pixel-dark", "prism-light", "prism-dark", "rawi-light", "rawi-dark", "retro-light", "retro-dark", "risograph-light", "risograph-dark", "scandi-light", "scandi-dark", "sketch-light", "sketch-dark", "solarpunk-light", "solarpunk-dark", "steampunk-light", "steampunk-dark", "swiss-light", "swiss-dark", "terminal-light", "terminal-dark", "trait-wars-light", "trait-wars-dark", "ukiyo-e-light", "ukiyo-e-dark", "vaporwave-light", "vaporwave-dark", "victorian-light", "victorian-dark", "wabi-sabi-light", "wabi-sabi-dark", "win95-light", "win95-dark", "wireframe-light", "wireframe-dark", "zine-light", "zine-dark"],
+  locales: [en, ar, sl],
+  origin: "http://localhost:3000",
+  icon: "/img/kflow-favicon.svg",
+  siteName: "KFlow",
+  signIn: "/login",
+  egress: ["https://api.iconify.design", "https://export.arxiv.org", "https://en.wikipedia.org"],
+  store: Rows
+]
+
+
+;; @capabilities "learning app, knowledge map, local model, self-hosted"
+
+uses Kflow from "kflow/std-kflow"
+
+orbital Rows = Kflow.orbitals.Rows {
+  traits {
+    RowsRowStoreDriver {
+      config {
+        host: "10.250.70.2"
+        url: "postgres://kflow@10.250.70.2:5432/kflow"
+      }
+    }
+  }
+}
+
+orbital Api = Kflow.orbitals.Api {
+  config {
+    keysHost: "10.250.70.4"
+    keysPort: 3000
+    keysPath: "/api/hooks/jwks"
+    trustedProxyHops: 0
+  }
+}
+
+orbital LandingEN = Kflow.orbitals.LandingEN {
+  traits {
+    LandingENKflowLandingAnalytics {
+      config {
+        endpoint: ""
+      }
+    }
+  }
+}
+
+orbital LandingAR = Kflow.orbitals.LandingAR {
+  traits {
+    LandingARKflowLandingAnalytics {
+      config {
+        endpoint: ""
+      }
+    }
+  }
+}
+
+orbital LandingSL = Kflow.orbitals.LandingSL {
+  traits {
+    LandingSLKflowLandingAnalytics {
+      config {
+        endpoint: ""
+      }
+    }
+  }
+}
+
+orbital DashboardEN = Kflow.orbitals.DashboardEN {
+  traits {
+    DashboardENOriginatorLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    DashboardENOriginatorChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    DashboardENOriginatorChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+  }
+}
+
+orbital DashboardAR = Kflow.orbitals.DashboardAR {
+  traits {
+    DashboardAROriginatorLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    DashboardAROriginatorChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    DashboardAROriginatorChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+  }
+}
+
+orbital DashboardSL = Kflow.orbitals.DashboardSL {
+  traits {
+    DashboardSLOriginatorLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    DashboardSLOriginatorChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    DashboardSLOriginatorChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+  }
+}
+
+orbital StartEN = Kflow.orbitals.StartEN {}
+
+orbital StartAR = Kflow.orbitals.StartAR {}
+
+orbital StartSL = Kflow.orbitals.StartSL {}
+
+orbital PathEN = Kflow.orbitals.PathEN {
+  traits {
+    PathENOriginatorLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    PathENOriginatorChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    PathENOriginatorChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+  }
+}
+
+orbital PathAR = Kflow.orbitals.PathAR {
+  traits {
+    PathAROriginatorLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    PathAROriginatorChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    PathAROriginatorChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+  }
+}
+
+orbital PathSL = Kflow.orbitals.PathSL {
+  traits {
+    PathSLOriginatorLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    PathSLOriginatorChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    PathSLOriginatorChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+  }
+}
+
+orbital LessonEN = Kflow.orbitals.LessonEN {
+  traits {
+    LessonENLessonVizGenLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    LessonENLessonVizGenChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    LessonENLessonVizGenChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+    LessonENOriginatorLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    LessonENOriginatorChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    LessonENOriginatorChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+  }
+}
+
+orbital LessonAR = Kflow.orbitals.LessonAR {
+  traits {
+    LessonARLessonVizGenLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    LessonARLessonVizGenChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    LessonARLessonVizGenChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+    LessonAROriginatorLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    LessonAROriginatorChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    LessonAROriginatorChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+  }
+}
+
+orbital LessonSL = Kflow.orbitals.LessonSL {
+  traits {
+    LessonSLLessonVizGenLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    LessonSLLessonVizGenChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    LessonSLLessonVizGenChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+    LessonSLOriginatorLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    LessonSLOriginatorChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    LessonSLOriginatorChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+  }
+}
+
+orbital ImportEN = Kflow.orbitals.ImportEN {
+  traits {
+    ImportENImportProposalLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    ImportENImportProposalChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    ImportENImportProposalChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+  }
+}
+
+orbital ImportAR = Kflow.orbitals.ImportAR {
+  traits {
+    ImportARImportProposalLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    ImportARImportProposalChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    ImportARImportProposalChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+  }
+}
+
+orbital ImportSL = Kflow.orbitals.ImportSL {
+  traits {
+    ImportSLImportProposalLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    ImportSLImportProposalChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    ImportSLImportProposalChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+  }
+}
+
+orbital SettingsEN = Kflow.orbitals.SettingsEN {
+  config {
+    models: [{ value: "kflow", label: "kflow" }]
+  }
+}
+
+orbital SettingsAR = Kflow.orbitals.SettingsAR {
+  config {
+    models: [{ value: "kflow", label: "kflow" }]
+  }
+}
+
+orbital SettingsSL = Kflow.orbitals.SettingsSL {
+  config {
+    models: [{ value: "kflow", label: "kflow" }]
+  }
+}
+
+orbital ConnectionEN = Kflow.orbitals.ConnectionEN {}
+
+orbital ConnectionAR = Kflow.orbitals.ConnectionAR {}
+
+orbital ConnectionSL = Kflow.orbitals.ConnectionSL {}
+
+orbital Learner = Kflow.orbitals.Learner {}
+
+orbital KflowCompanionEN = Kflow.orbitals.KflowCompanionEN {}
+
+orbital KflowCompanionAR = Kflow.orbitals.KflowCompanionAR {}
+
+orbital KflowCompanionSL = Kflow.orbitals.KflowCompanionSL {}
+
+orbital KflowAssistant = Kflow.orbitals.KflowAssistant {
+  entities {
+    LearnerKflowAssistantMessage: LearnerKflowAssistantMessage
+    LearnerKflowAssistantMemory: LearnerKflowAssistantMemory
+    LearnerKflowAssistantRun: LearnerKflowAssistantRun
+    LearnerKflowAssistantChat: LearnerKflowAssistantChat
+  }
+  traits {
+    KflowAssistantAssistantLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+        embedProvider: lmstudio
+        embedBasePath: "/v1"
+        embedModel: "kflow-embed"
+      }
+    }
+    KflowAssistantAsstChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    KflowAssistantAsstChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+    KflowAssistantAsstEmbedRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    KflowAssistantAsstEmbedHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+  }
+}
+
+orbital AssistantChrome = Kflow.orbitals.AssistantChrome {}
+
+orbital KflowSuggestionRecords = Kflow.orbitals.KflowSuggestionRecords {}
+
+orbital Answers = Kflow.orbitals.Answers {}
+
+orbital PathStore = Kflow.orbitals.PathStore {}
+
+orbital Theme = Kflow.orbitals.Theme {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Recent = Kflow.orbitals.Recent {}
+
+orbital Icons = Kflow.orbitals.Icons {}
+
+orbital Nudges = Kflow.orbitals.Nudges {
+  entities {
+    LearnerKflowSuggestion: LearnerKflowSuggestion
+    LearnerKflowSuggestionRun: LearnerKflowSuggestionRun
+  }
+  traits {
+    NudgesAgentSuggestionLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    NudgesSuggestChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    NudgesSuggestChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+  }
+}
+
+orbital Graph = Kflow.orbitals.Graph {
+  entities {
+    Learner: Learner
+  }
+  traits {
+    GraphEmbedLlm {
+      config {
+        embedProvider: lmstudio
+        embedBasePath: "/v1"
+        embedModel: "kflow-embed"
+      }
+    }
+    GraphKgEmbedRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    GraphKgEmbedHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+  }
+}
+
+orbital Paths = Kflow.orbitals.Paths {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Lesson = Kflow.orbitals.Lesson {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Progress = Kflow.orbitals.Progress {
+  entities {
+    Learner: Learner
+  }
+  config {
+    modelOptions: ["kflow"]
+    defaultExpandModel: "kflow"
+    defaultExplainModel: "kflow"
+  }
+}
+
+orbital Goal = Kflow.orbitals.Goal {
+  entities {
+    Learner: Learner
+  }
+  traits {
+    GoalGoalLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    GoalGoalChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    GoalGoalChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+    GoalGoalCreator {
+      config {
+        model: "kflow"
+      }
+    }
+  }
+}
+
+orbital Expand = Kflow.orbitals.Expand {
+  entities {
+    Learner: Learner
+  }
+  config {
+    modelOptions: ["kflow"]
+    modelIds: ["kflow"]
+    defaultExpandModel: "kflow"
+  }
+  traits {
+    ExpandExpandLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    ExpandExpandChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    ExpandExpandChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+  }
+}
+
+orbital Practice = Kflow.orbitals.Practice {
+  entities {
+    Learner: Learner
+  }
+  traits {
+    PracticePracticeLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    PracticePracticeChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    PracticePracticeChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+    PracticeLayerPractice {
+      config {
+        model: "kflow"
+      }
+    }
+  }
+}
+
+orbital Explain = Kflow.orbitals.Explain {
+  entities {
+    Learner: Learner
+  }
+  config {
+    modelOptions: ["kflow"]
+    modelIds: ["kflow"]
+    defaultExplainModel: "kflow"
+  }
+  traits {
+    ExplainExplainLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    ExplainExplainChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    ExplainExplainChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+  }
+}
+
+orbital Answer = Kflow.orbitals.Answer {
+  entities {
+    Learner: Learner
+  }
+  traits {
+    AnswerAnswerLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    AnswerAnswerChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    AnswerAnswerChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+    AnswerAnswerer {
+      config {
+        model: "kflow"
+      }
+    }
+  }
+}
+
+orbital Feed = Kflow.orbitals.Feed {
+  entities {
+    Learner: Learner
+  }
+  traits {
+    FeedCardLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    FeedCardChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    FeedCardChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+    FeedProposeLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    FeedProposeChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    FeedProposeChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+    FeedCardWriter {
+      config {
+        model: "kflow"
+      }
+    }
+    FeedFeedBuilder {
+      config {
+        model: "kflow"
+      }
+    }
+  }
+}
+
+orbital Social = Kflow.orbitals.Social {
+  entities {
+    Learner: Learner
+  }
+  traits {
+    SocialBadgeLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    SocialBadgeChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    SocialBadgeChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+    SocialModerationLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    SocialModerationChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    SocialModerationChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+    SocialBadgeWriter {
+      config {
+        model: "kflow"
+      }
+    }
+    SocialModerator {
+      config {
+        model: "kflow"
+      }
+    }
+  }
+}
+
+orbital Enrich = Kflow.orbitals.Enrich {
+  entities {
+    Learner: Learner
+  }
+  traits {
+    EnrichEnrichLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+      }
+    }
+    EnrichEnrichChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    EnrichEnrichChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+    EnrichEnrichPreviewer {
+      config {
+        model: "kflow"
+      }
+    }
+  }
+}
+
+orbital Import = Kflow.orbitals.Import {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital NotFound = Kflow.orbitals.NotFound {}

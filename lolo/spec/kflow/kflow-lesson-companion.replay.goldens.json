@@ -1,0 +1,78 @@
+{
+  "atom": "kflow/atoms/kflow-lesson.lolo",
+  "trait": "LessonBody",
+  "note": "kflow-lesson LessonBody Ask the companion: with the companion knob on it puts this lesson in the companion chat box (ASSISTANT_FOCUS) and opens the panel (ASSISTANT_OPEN); with it off the event changes nothing.",
+  "cases": [
+    {
+      "id": "ask-the-companion-focuses-this-lesson-and-opens-the-panel",
+      "config": {
+        "companion": true
+      },
+      "steps": [
+        {
+          "event": "COMPANION_FOCUS",
+          "from": "viewing",
+          "entity": {
+            "id": "l",
+            "graphId": "g1",
+            "conceptId": "c1",
+            "routeKey": "r1",
+            "lessonId": "lesson-c1",
+            "conceptName": "BEAM VM",
+            "pathTitle": "Erlang"
+          },
+          "payload": {},
+          "expect": {
+            "state": "viewing",
+            "emits": [
+              {
+                "event": "ASSISTANT_FOCUS",
+                "payload": {
+                  "focus": {
+                    "level": "page",
+                    "orbital": "Lesson",
+                    "label": "BEAM VM"
+                  },
+                  "text": "The learner is asking about the lesson of the concept \"BEAM VM\" in the path \"Erlang\". Act on this lesson: graphId g1, conceptId c1, routeKey r1, lessonId lesson-c1; a change to it is staged as the draft target lesson:g1:c1."
+                }
+              },
+              {
+                "event": "ASSISTANT_OPEN",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-without-the-companion-knob-nothing-is-sent",
+      "config": {
+        "companion": false
+      },
+      "steps": [
+        {
+          "event": "COMPANION_FOCUS",
+          "from": "viewing",
+          "entity": {
+            "id": "l",
+            "graphId": "g1",
+            "conceptId": "c1",
+            "routeKey": "r1",
+            "lessonId": "lesson-c1",
+            "conceptName": "BEAM VM",
+            "pathTitle": "Erlang"
+          },
+          "payload": {},
+          "expect": {
+            "state": "viewing",
+            "emitCounts": {
+              "ASSISTANT_FOCUS": 0,
+              "ASSISTANT_OPEN": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

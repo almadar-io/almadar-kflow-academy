@@ -1,0 +1,102 @@
+{
+ "atom": "knowledge/atoms/knowledge-practice-front.lolo",
+ "trait": "PracticeFront",
+ "note": "the front forwards the cancel of the RUNNING request to the worker so the model call is aborted and nothing is written. G-BEHAVIORS-091.",
+ "cases": [
+  {
+   "id": "cancelling-the-running-request-forwards-the-cancel-to-the-worker",
+   "config": {},
+   "steps": [
+    {
+     "event": "KNOWLEDGE_CANCEL",
+     "payload": {
+      "key": "k1"
+     },
+     "from": "busy",
+     "entity": {
+      "id": "f",
+      "key": "k1",
+      "cancelled": false,
+      "event": "practice"
+     },
+     "expect": {
+      "state": "busy",
+      "emits": [
+       {
+        "event": "FWD_KNOWLEDGE_LAYER_PRACTICE_CANCEL",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "cancelling-a-queued-request-does-not-reach-the-worker",
+   "config": {},
+   "steps": [
+    {
+     "event": "KNOWLEDGE_CANCEL",
+     "payload": {
+      "key": "k2"
+     },
+     "from": "busy",
+     "entity": {
+      "id": "f",
+      "key": "k1",
+      "cancelled": false,
+      "event": "practice",
+      "backlog": [
+       {
+        "event": "X",
+        "key": "k2",
+        "req": {}
+       }
+      ]
+     },
+     "expect": {
+      "state": "busy",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_CANCELLED",
+        "payload": {
+         "key": "k2"
+        }
+       }
+      ],
+      "neverEmits": [
+       "FWD_KNOWLEDGE_LAYER_PRACTICE_CANCEL"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "cancelling-an-unknown-key-does-not-reach-the-worker",
+   "config": {},
+   "steps": [
+    {
+     "event": "KNOWLEDGE_CANCEL",
+     "payload": {
+      "key": "zzz"
+     },
+     "from": "busy",
+     "entity": {
+      "id": "f",
+      "key": "k1",
+      "cancelled": false,
+      "event": "practice"
+     },
+     "expect": {
+      "state": "busy",
+      "emits": [],
+      "neverEmits": [
+       "FWD_KNOWLEDGE_LAYER_PRACTICE_CANCEL",
+       "KNOWLEDGE_CANCELLED"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

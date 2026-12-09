@@ -1,0 +1,20 @@
+{
+  "atom": "kflow/atoms/kflow-lesson.lolo",
+  "trait": "LessonBody",
+  "note": "kflow-lesson LessonBody assembles a streamed lesson by each piece's position, so pieces that arrive out of order or twice still read in order.",
+  "cases": [
+    { "id": "pieces-out-of-order-are-placed-by-position", "steps": [
+      { "event": "EXPLAIN_PROGRESS", "from": "generating", "entity": { "id": "l", "streamText": "", "streamPending": [] }, "payload": { "phase": "delta", "text": "Hello ", "at": 0, "model": "m" },
+        "expect": { "state": "generating", "entity": { "streamText": "Hello " } } },
+      { "event": "EXPLAIN_PROGRESS", "from": "generating", "payload": { "phase": "delta", "text": "world", "at": 12, "model": "m" },
+        "expect": { "state": "generating", "entity": { "streamText": "Hello ", "streamPending": [{ "at": 12, "text": "world" }] } } },
+      { "event": "EXPLAIN_PROGRESS", "from": "generating", "payload": { "phase": "delta", "text": "there ", "at": 6, "model": "m" },
+        "expect": { "state": "generating", "entity": { "streamText": "Hello there world", "streamPending": [] } } } ] },
+    { "id": "control-a-late-duplicate-is-ignored", "steps": [
+      { "event": "EXPLAIN_PROGRESS", "from": "generating", "entity": { "id": "l", "streamText": "Hello there ", "streamPending": [] }, "payload": { "phase": "delta", "text": "there ", "at": 6, "model": "m" },
+        "expect": { "state": "generating", "entity": { "streamText": "Hello there ", "streamPending": [] } } } ] },
+    { "id": "control-a-piece-without-a-position-is-appended", "steps": [
+      { "event": "EXPLAIN_PROGRESS", "from": "generating", "entity": { "id": "l", "streamText": "Hi", "streamPending": [] }, "payload": { "phase": "delta", "text": "!", "model": "m" },
+        "expect": { "state": "generating", "entity": { "streamText": "Hi!" } } } ] }
+  ]
+}

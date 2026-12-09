@@ -1,0 +1,320 @@
+app std-math-unitcircle [
+  version: "2.0.0",
+  description: "Unit-circle lab instrument — a point sweeps a sampled circle while dashed cos/sin projection guides and a swept angle mark θ track it; readouts quote θ, cosθ, sinθ live. The Step/Run-Pause/Reset transport and the step clock come from the std-learn-transport atom (MathUnitCircleTransport); the angle-stepping and trig math live in the sibling MathUnitCircleSim trait, which transitions directly on the transport's LEARN_STEP (advances θ by π/12 and wraps continuously around the circle, recomputing cosθ/sinθ and the projection guides), LEARN_RESET (reseeds θ and the circle from config), and LEARN_UPDATED (full-shell repaint) broadcasts — delivered by the same bare-event cascade the lab routers use — and owns the full-shell scene render (the transport strip is embedded via @trait.MathUnitCircleTransport — one render authority per shared entity). θ wraps continuously around the circle and never rests — done stays false always, there is no completion condition to detect. Standalone by default; behind a lab router set matchMode and it renders only when MODE_SELECTED matches."
+]
+orbital MathUnitCircleEngineOrbital {
+  type MathSample = {
+    x : number!
+    y : number!
+  }
+  type MathCurve = {
+    label : string
+    color : string
+    dash : string
+    samples : [MathSample]
+  }
+  type MathPoint = {
+    x : number!
+    y : number!
+    label : string
+    color : string
+    radius : number
+  }
+
+  entity MathUnitCircleState [runtime, shared] {
+    id : string!
+    active : boolean = false
+    title : string
+    running : boolean = false
+    steps : int = 0
+    elapsedMs : number = 0
+    done : boolean = false
+    theta : number = 0
+    thetaDegrees : number = 0
+    cosValue : number = 1
+    sinValue : number = 0
+    curves : [MathCurve] = []
+    points : [MathPoint] = []
+    narration : string = ""
+  }
+
+  uses LearnTransport from "std/behaviors/std-learn-transport"
+
+  trait MathUnitCircleTransport = LearnTransport.traits.LearnTransportSim -> MathUnitCircleState {
+    config {
+      title: "Unit Circle"
+      summary: "A point sweeps the circle; its shadows on the axes are cos θ and sin θ."
+      stepIntervalMs: 550
+    }
+    listens {
+      MathUnitCircleSim.TOGGLE_RUN -> TOGGLE_RUN
+      MathUnitCircleSim.STEP -> STEP
+      MathUnitCircleSim.RESET -> RESET
+      SPEED_SET {
+        speed : number
+      }
+      MODE_SELECTED {
+        mode : string
+      }
+    }
+  }
+
+  trait MathUnitCircleSim -> @rebindable MathUnitCircleState [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle when (== @config.matchMode "")
+        (set @entity.done false)
+        (let (
+            (px (* @config.radius (math/cos 0)))
+            (py (* @config.radius (math/sin 0)))
+            (circleSamples (array/map (array/range 0 @config.sampleCount) (fn idx (let (
+                  (a (* @idx (default (/ 6.283185307179586 (- @config.sampleCount 1)) 0)))
+                )
+                { x: (* @config.radius (math/cos @a)), y: (* @config.radius (math/sin @a)) }))))
+          )
+          (do
+            (set @entity.theta 0)
+            (set @entity.thetaDegrees 0)
+            (set @entity.cosValue 1)
+            (set @entity.sinValue 0)
+            (set @entity.curves [
+              { label: "unit circle", color: "ink", samples: @circleSamples },
+              { label: "cos", color: "series-1", dash: "dashed", samples: [ { x: 0, y: 0 }, { x: @px, y: 0 } ] },
+              { label: "sin", color: "series-2", dash: "dashed", samples: [ { x: @px, y: 0 }, { x: @px, y: @py } ] }
+            ])
+            (set @entity.points [ { x: @px, y: @py, label: "P", color: "highlight", radius: 6 } ])
+            (set @entity.narration "θ = 0 rad — cosθ = 1.00, sinθ = 0.00")
+          ))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.MathUnitCircleTransport,
+                { type: math-canvas, aspect: equal, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.xMin, xMax: @config.xMax, yMin: @config.yMin, yMax: @config.yMax, showTickLabels: true, curves: @entity.curves, points: @entity.points, angles: [ { x: 0, y: 0, from: 0, to: @entity.thetaDegrees, radius: @config.radius, label: "θ" } ], readouts: [ { label: "θ", value: @entity.thetaDegrees }, { label: "cosθ", value: @entity.cosValue }, { label: "sinθ", value: @entity.sinValue } ] },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+        (emit UNITCIRCLE_UPDATED { curves: @entity.curves, points: @entity.points, theta: @entity.theta, narration: @entity.narration })
+
+      MODE_SELECTED -> idle when (and (not (== @config.matchMode "")) (not (== ?mode @config.matchMode)))
+        (render-ui main null)
+
+      MODE_SELECTED -> idle when (== ?mode @config.matchMode)
+        (set @entity.done false)
+        (let (
+            (px (* @config.radius (math/cos 0)))
+            (py (* @config.radius (math/sin 0)))
+            (circleSamples (array/map (array/range 0 @config.sampleCount) (fn idx (let (
+                  (a (* @idx (default (/ 6.283185307179586 (- @config.sampleCount 1)) 0)))
+                )
+                { x: (* @config.radius (math/cos @a)), y: (* @config.radius (math/sin @a)) }))))
+          )
+          (do
+            (set @entity.theta 0)
+            (set @entity.thetaDegrees 0)
+            (set @entity.cosValue 1)
+            (set @entity.sinValue 0)
+            (set @entity.curves [
+              { label: "unit circle", color: "ink", samples: @circleSamples },
+              { label: "cos", color: "series-1", dash: "dashed", samples: [ { x: 0, y: 0 }, { x: @px, y: 0 } ] },
+              { label: "sin", color: "series-2", dash: "dashed", samples: [ { x: @px, y: 0 }, { x: @px, y: @py } ] }
+            ])
+            (set @entity.points [ { x: @px, y: @py, label: "P", color: "highlight", radius: 6 } ])
+            (set @entity.narration "θ = 0 rad — cosθ = 1.00, sinθ = 0.00")
+          ))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.MathUnitCircleTransport,
+                { type: math-canvas, aspect: equal, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.xMin, xMax: @config.xMax, yMin: @config.yMin, yMax: @config.yMax, showTickLabels: true, curves: @entity.curves, points: @entity.points, angles: [ { x: 0, y: 0, from: 0, to: @entity.thetaDegrees, radius: @config.radius, label: "θ" } ], readouts: [ { label: "θ", value: @entity.thetaDegrees }, { label: "cosθ", value: @entity.cosValue }, { label: "sinθ", value: @entity.sinValue } ] },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+        (emit UNITCIRCLE_UPDATED { curves: @entity.curves, points: @entity.points, theta: @entity.theta, narration: @entity.narration })
+
+      LEARN_STEP -> idle when (and (== @entity.active true) (not (== @entity.done true)))
+        (let (
+            (step 0.2617993877991494)
+            (newTheta (math/mod (+ @entity.theta @step) 6.283185307179586))
+            (degrees (/ (math/round (* (/ @newTheta 6.283185307179586) 3600)) 10))
+            (px (* @config.radius (math/cos @newTheta)))
+            (py (* @config.radius (math/sin @newTheta)))
+            (cosVal (/ (math/round (* (math/cos @newTheta) 100)) 100))
+            (sinVal (/ (math/round (* (math/sin @newTheta) 100)) 100))
+            (circleSamples (array/map (array/range 0 @config.sampleCount) (fn idx (let (
+                  (a (* @idx (default (/ 6.283185307179586 (- @config.sampleCount 1)) 0)))
+                )
+                { x: (* @config.radius (math/cos @a)), y: (* @config.radius (math/sin @a)) }))))
+          )
+          (do
+            (set @entity.theta @newTheta)
+            (set @entity.thetaDegrees @degrees)
+            (set @entity.cosValue @cosVal)
+            (set @entity.sinValue @sinVal)
+            (set @entity.curves [
+              { label: "unit circle", color: "ink", samples: @circleSamples },
+              { label: "cos", color: "series-1", dash: "dashed", samples: [ { x: 0, y: 0 }, { x: @px, y: 0 } ] },
+              { label: "sin", color: "series-2", dash: "dashed", samples: [ { x: @px, y: 0 }, { x: @px, y: @py } ] }
+            ])
+            (set @entity.points [ { x: @px, y: @py, label: "P", color: "highlight", radius: 6 } ])
+            (set @entity.narration (str/concat "θ = " (str/concat "" @degrees) "° — cosθ = " (str/concat "" @cosVal) ", sinθ = " (str/concat "" @sinVal)))
+          ))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.MathUnitCircleTransport,
+                { type: math-canvas, aspect: equal, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.xMin, xMax: @config.xMax, yMin: @config.yMin, yMax: @config.yMax, showTickLabels: true, curves: @entity.curves, points: @entity.points, angles: [ { x: 0, y: 0, from: 0, to: @entity.thetaDegrees, radius: @config.radius, label: "θ" } ], readouts: [ { label: "θ", value: @entity.thetaDegrees }, { label: "cosθ", value: @entity.cosValue }, { label: "sinθ", value: @entity.sinValue } ] },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+        (emit UNITCIRCLE_UPDATED { curves: @entity.curves, points: @entity.points, theta: @entity.theta, narration: @entity.narration })
+
+      LEARN_RESET -> idle when (== @entity.active true)
+        (set @entity.done false)
+        (let (
+            (px (* @config.radius (math/cos 0)))
+            (py (* @config.radius (math/sin 0)))
+            (circleSamples (array/map (array/range 0 @config.sampleCount) (fn idx (let (
+                  (a (* @idx (default (/ 6.283185307179586 (- @config.sampleCount 1)) 0)))
+                )
+                { x: (* @config.radius (math/cos @a)), y: (* @config.radius (math/sin @a)) }))))
+          )
+          (do
+            (set @entity.theta 0)
+            (set @entity.thetaDegrees 0)
+            (set @entity.cosValue 1)
+            (set @entity.sinValue 0)
+            (set @entity.curves [
+              { label: "unit circle", color: "ink", samples: @circleSamples },
+              { label: "cos", color: "series-1", dash: "dashed", samples: [ { x: 0, y: 0 }, { x: @px, y: 0 } ] },
+              { label: "sin", color: "series-2", dash: "dashed", samples: [ { x: @px, y: 0 }, { x: @px, y: @py } ] }
+            ])
+            (set @entity.points [ { x: @px, y: @py, label: "P", color: "highlight", radius: 6 } ])
+            (set @entity.narration "θ = 0 rad — cosθ = 1.00, sinθ = 0.00")
+          ))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.MathUnitCircleTransport,
+                { type: math-canvas, aspect: equal, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.xMin, xMax: @config.xMax, yMin: @config.yMin, yMax: @config.yMax, showTickLabels: true, curves: @entity.curves, points: @entity.points, angles: [ { x: 0, y: 0, from: 0, to: @entity.thetaDegrees, radius: @config.radius, label: "θ" } ], readouts: [ { label: "θ", value: @entity.thetaDegrees }, { label: "cosθ", value: @entity.cosValue }, { label: "sinθ", value: @entity.sinValue } ] },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+        (emit UNITCIRCLE_UPDATED { curves: @entity.curves, points: @entity.points, theta: @entity.theta, narration: @entity.narration })
+
+      LEARN_UPDATED -> idle when (== @entity.active true)
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.MathUnitCircleTransport,
+                { type: math-canvas, aspect: equal, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.xMin, xMax: @config.xMax, yMin: @config.yMin, yMax: @config.yMax, showTickLabels: true, curves: @entity.curves, points: @entity.points, angles: [ { x: 0, y: 0, from: 0, to: @entity.thetaDegrees, radius: @config.radius, label: "θ" } ], readouts: [ { label: "θ", value: @entity.thetaDegrees }, { label: "cosθ", value: @entity.cosValue }, { label: "sinθ", value: @entity.sinValue } ] },
+                { type: typography, variant: body, content: @entity.narration }
+              ] }
+          ]
+        })
+    }
+
+    listens {
+      MathUnitCircleTransport.LEARN_RESET -> LEARN_RESET
+      MathUnitCircleTransport.LEARN_STEP -> LEARN_STEP
+      MathUnitCircleTransport.LEARN_UPDATED -> LEARN_UPDATED
+      MODE_SELECTED {
+        mode : string
+      }
+        @description "Lab router broadcast naming the active mode; this instrument renders when the mode equals matchMode, otherwise renders null."
+        @tier "domain"
+      LEARN_STEP {
+        steps : int
+      }
+        @description "One step of the transport clock or Step button (from the composed std-learn-transport trait); advances θ by π/12 and wraps continuously around the circle, recomputing cosθ/sinθ and the projection guides."
+        @tier "domain"
+      LEARN_RESET {
+      }
+        @description "Transport Reset broadcast (from the composed std-learn-transport trait); reseeds θ and the circle from config."
+        @tier "domain"
+      LEARN_UPDATED {
+        running : boolean
+        steps : int
+      }
+        @description "Transport state broadcast on load and Run/Pause toggle (from the composed std-learn-transport trait); repaints the full shell so the strip's Run/Pause label and step caption stay fresh."
+        @tier "domain"
+    }
+
+    emits {
+      UNITCIRCLE_UPDATED -> external {
+        curves : [MathCurve]
+        points : [MathPoint]
+        theta : number
+        narration : string
+      }
+        @description "The circle scene and θ after each step/toggle/reset — a composed listener (readout, grader) can subscribe; a harmless no-op when the atom runs standalone."
+        @synonyms "unit circle, trig circle, radian sweep, cos sin"
+        @tier "domain"
+      RESET {
+      }
+        @tier "presentation"
+      STEP {
+      }
+        @tier "presentation"
+      TOGGLE_RUN {
+      }
+        @tier "presentation"
+    }
+
+    config {
+      matchMode : string = ""
+        @label "Match Mode"
+        @description "When composed behind a lab router, the MODE_SELECTED mode value this instrument responds to. Empty string means standalone — render immediately on INIT."
+        @tier "presentation"
+      radius : number = 6
+        @label "Radius"
+        @description "Radius of the circle in data coordinates; scales cosθ and sinθ projections proportionally."
+        @synonyms "radius, r"
+        @tier "domain"
+      sampleCount : number = 37
+        @label "Sample Count"
+        @description "Number of points sampled around the circle to draw its outline."
+        @tier "presentation"
+      xMin : number = -9
+        @label "X Min"
+        @description "Left edge of the plotted domain."
+        @tier "presentation"
+      xMax : number = 9
+        @label "X Max"
+        @description "Right edge of the plotted domain."
+        @tier "presentation"
+      yMin : number = -7
+        @label "Y Min"
+        @description "Bottom edge of the plotted range."
+        @tier "presentation"
+      yMax : number = 7
+        @label "Y Max"
+        @description "Top edge of the plotted range."
+        @tier "presentation"
+      width : number = 600
+        @label "Width"
+        @description "Canvas width in pixels."
+        @tier "presentation"
+      height : number = 400
+        @label "Height"
+        @description "Canvas height in pixels."
+        @tier "presentation"
+    }
+  }
+
+  page "/math-unitcircle" as MathUnitCircleEnginePage -> MathUnitCircleTransport, MathUnitCircleSim
+}

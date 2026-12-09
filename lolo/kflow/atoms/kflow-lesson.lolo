@@ -1,0 +1,2083 @@
+app kflow-lesson [
+  version: "1.0.0",
+  description: "kflow-lesson — one concept's lesson: generated, regenerated or simplified with labeled live progress, read as lesson segments with activation, reflection and Bloom progress recorded, edited and saved, marked learned, navigated by previous, next and prerequisite concepts, visualised with an embedded learning instrument, and annotated with notes and questions (answered with related concepts across paths) from a text selection or a button.",
+  locales: [en, ar, sl],
+  egress: ["https://api.openai.com", "https://openrouter.ai"],
+  net: { "api.deepseek.com:443": [tcp] }
+]
+
+type StreamPiece = { at : number!, text : string! }
+type LessonAssistantFocus = { level : "page"!, orbital : string!, label : string! }
+type StreamJoin = { text : string!, rest : [StreamPiece]! }
+type LessonConceptRef = {
+  id : string!
+  routeKey : string!
+  name : string!
+}
+
+type KflowLessonNoteRow = {
+  id : string!
+  text : string!
+  selectedText : string!
+  timestamp : instant!
+}
+
+type KflowLessonQuestionRow = {
+  id : string!
+  question : string!
+  answer : string!
+  selectedText : string!
+  timestamp : instant!
+}
+
+type LessonRelatedConcept = {
+  graphId : string!
+  conceptId : string!
+  routeKey : string!
+  name : string
+  text : string
+}
+
+type LessonEditData = {
+  lesson : string
+}
+
+type LessonDraftItem = { label : string!, refs : [string] }
+
+type PredictRoster = {
+  scenarios : [VizPredictScenario]!
+}
+
+type ClassifyRoster = {
+  items : [VizClassifyItem]!
+  categories : [VizClassifyCategory]!
+}
+
+type StepperRoster = {
+  stages : [VizStepperStage]!
+  categories : [VizStepperCategory]!
+  categorySummaries : [VizStepperSummary]!
+}
+
+type DiagramRoster = {
+  parts : [VizDiagramPart]!
+  links : [VizDiagramLink]!
+}
+
+type EstimateRoster = {
+  prompts : [VizEstimatePrompt]!
+}
+
+type ScenarioRoster = {
+  nodes : [VizScenarioNode]!
+  startId : string!
+}
+
+type ArrangementRoster = {
+  items : [VizArrangementItem]!
+}
+
+type TracePlayerRoster = {
+  frames : [VizTraceFrame]!
+}
+
+type VizPredictFrame = {
+  caption : string!
+  value : number!
+}
+
+type VizPredictScenario = {
+  setup : string!
+  question : string!
+  options : [string]!
+  correctIndex : number!
+  explanation : string
+  frames : [VizPredictFrame]!
+}
+
+type VizClassifyItemOption = {
+  category : string!
+  label : string!
+}
+
+type VizClassifyItem = {
+  text : string!
+  category : string!
+  hint : string
+  explanation : string
+  options : [VizClassifyItemOption]
+}
+
+type VizClassifyCategory = {
+  value : string!
+  label : string!
+  color : string!
+}
+
+type VizStepperStage = {
+  id : string!
+  position : number!
+  label : string!
+  category : string!
+  description : string
+}
+
+type VizStepperCategory = {
+  category : string!
+  color : string!
+  label : string
+}
+
+type VizStepperSummary = {
+  category : string!
+  summary : string!
+}
+
+type VizDiagramPart = {
+  id : string!
+  label : string!
+  description : string
+  x : number!
+  y : number!
+  radius : number!
+  color : string
+}
+
+type VizDiagramLink = {
+  from : string!
+  to : string!
+  color : string
+  label : string
+}
+
+type VizEstimatePrompt = {
+  prompt : string!
+  answer : number!
+  unit : string
+  hint : string
+}
+
+type VizScenarioChoice = {
+  label : string!
+  next : string!
+  deltaA : number
+  deltaB : number
+  note : string
+}
+
+type VizScenarioNode = {
+  id : string!
+  situation : string!
+  choices : [VizScenarioChoice]
+}
+
+type VizArrangementItem = {
+  id : string!
+  label : string!
+  correctPosition : number!
+  hint : string
+}
+
+type VizTraceFrame = {
+  label : string!
+  caption : string!
+  values : [number]!
+  highlights : [number]!
+}
+
+type LessonDeleteRow = {
+  id : string!
+  name : string?
+}
+
+type LessonConcept = {
+  id : string!
+  routeKey : string
+  name : string
+  description : string
+  layer : number
+  isSeed : boolean
+  masteryLevel : number
+  activationResponse : string
+  hasLesson : boolean
+  canonicalKey : string
+}
+
+type SiteLanguage = { code : string!, label : string!, href : string! }
+type KflowNavEntry = { key : "home" | "create" | "import" | "companion" | "settings" | "course" | "mentor" | "courses"!, href : string!, icon : string! }
+
+type AgentToolKind = "input" | "read" | "invalid"
+type AgentToolCallActivity = {
+  type : "tool_call"!
+  tool : string!
+  kind : AgentToolKind
+  argsText : string!
+  timestamp : instant!
+  isExecuting : boolean
+}
+type AgentToolResultActivity = {
+  type : "tool_result"!
+  tool : string!
+  kind : AgentToolKind
+  success : boolean!
+  detail : string
+  rows : number
+  resultText : string!
+  timestamp : instant!
+}
+type AgentLlmCall = {
+  service : string!
+  provider : string!
+  model : string!
+  systemPrompt : string!
+  userPrompt : string!
+  toolCallsJson : string
+  attempt : number
+  durationMs : number!
+  promptTokens : number
+  completionTokens : number
+  cachedPromptTokens : number
+  costUSD : number
+}
+type AgentLlmResponseActivity = {
+  type : "llm_response"!
+  content : string!
+  llm : AgentLlmCall
+  timestamp : instant!
+}
+type AgentActivity = AgentToolCallActivity | AgentToolResultActivity | AgentLlmResponseActivity
+type AgentUsage = {
+  promptTokens : number!
+  completionTokens : number!
+  totalTokens : number!
+  modelCalls : number!
+}
+
+type JsonValue = string | number | boolean | [JsonValue] | Map string JsonValue
+type ToolArguments = Map string JsonValue
+type ToolCall = { id : string!, name : string!, arguments : ToolArguments }
+type LessonBloomLevel = "remember" | "understand" | "apply" | "analyze" | "evaluate" | "create"
+type LessonVisualKind = "algorithms" | "math" | "physics" | "biology" | "chemistry" | "probability"
+type LessonMarkdown = { type : "markdown"!, content : string! }
+type LessonCode = { type : "code"!, language : string!, content : string!, runnable : boolean }
+type LessonQuiz = { type : "quiz"!, question : string!, answer : string! }
+type LessonActivate = { type : "activate"!, question : string! }
+type LessonConnect = { type : "connect"!, content : string! }
+type LessonReflect = { type : "reflect"!, prompt : string! }
+type LessonBloom = { type : "bloom"!, level : LessonBloomLevel!, question : string!, answer : string! }
+type LessonVisualization = { type : "visualization"!, visualizationType : LessonVisualKind!, description : string! }
+type LessonSegment = LessonMarkdown | LessonCode | LessonQuiz | LessonActivate | LessonConnect | LessonReflect | LessonBloom | LessonVisualization
+orbital KflowLesson {
+  uses Chrome from "kflow/kflow-chrome" {
+    config {
+      pathPrefix: @config.pathPrefix
+      pagePath: @config.pagePath
+      languages: @config.languages
+      nav: @config.nav
+    }
+  }
+  uses Confirmation from "std/behaviors/std-confirmation"
+  uses Draft from "std/behaviors/std-agent-draft"
+  uses Predict from "std/behaviors/std-learn-predict"
+  uses Classify from "std/behaviors/std-learn-classify"
+  uses Stepper from "std/behaviors/std-learn-stepper"
+  uses Diagram from "std/behaviors/std-learn-diagram"
+  uses Estimate from "std/behaviors/std-learn-estimate"
+  uses Scenario from "std/behaviors/std-learn-scenario"
+  uses Arrangement from "std/behaviors/std-learn-arrangement"
+  uses TracePlayer from "std/behaviors/std-learn-trace-player"
+  uses Gen from "std/behaviors/std-learn-generate"
+  uses Delay from "std/behaviors/std-delay"
+  uses Req from "std/behaviors/std-http-request"
+  uses Http from "std/behaviors/std-http-client"
+  uses Frame from "std/behaviors/std-http-frame"
+  uses Segments from "std/behaviors/std-lesson-segments"
+
+  expects page "/settings"
+  expects page "/companion"
+  config {
+    pathPrefix : string = ""
+      @label "Language path prefix"
+      @description "Empty for English, /ar or /sl for the other languages; every in-app link and navigation is prefixed with it."
+    pagePath : string = "/paths/:graphId/concepts/:routeKey"
+      @label "Current page"
+      @description "The page's path."
+    languages : [SiteLanguage] = [{ code: "en", label: "English", href: "/paths/:graphId/concepts/:routeKey" }, { code: "ar", label: "العربية", href: "/ar/paths/:graphId/concepts/:routeKey" }, { code: "sl", label: "Slovenščina", href: "/sl/paths/:graphId/concepts/:routeKey" }]
+      @label "This page in each language"
+      @description "This page under each language prefix, listed in the app shell's language picker."
+    nav : [KflowNavEntry] = [{ key: "home", href: "/home", icon: "house" }, { key: "create", href: "/start", icon: "plus" }, { key: "import", href: "/import", icon: "upload" }, { key: "companion", href: "/companion", icon: "sparkles" }, { key: "settings", href: "/settings", icon: "settings" }]
+      @label "Menu"
+      @description "The app shell's menu entries, handed to kflow-chrome's nav; KFlow's own five by default."
+  }
+
+  entity LessonView [runtime] {
+    id : string!
+    pendingDraftId : string = ""
+    graphId : string = ""
+    pathTitle : string = ""
+    conceptId : string = ""
+    routeKey : string = ""
+    conceptName : string = ""
+    description : string = ""
+    layer : number = 0
+    isSeed : boolean = false
+    canonicalKey : string = ""
+    masteryLevel : number = 0
+    lessonId : string = ""
+    lesson : string = ""
+    streamText : string = ""
+    streamPending : [StreamPiece] @description "Streamed pieces that arrived before the text before them; each is placed when the text reaches its position." = []
+    streamModel : string = ""
+    lessonSegments : [LessonSegment] = []
+    streamSegments : [LessonSegment] = []
+    simple : boolean = false
+    courseId : string = ""
+    prerequisites : [LessonConceptRef] = []
+    previous : [LessonConceptRef] = []
+    next : [LessonConceptRef] = []
+    notes : [KflowLessonNoteRow] = []
+    questions : [KflowLessonQuestionRow] = []
+    activationResponse : string = ""
+    reflectionNotes : [string] = []
+    bloomAnswered : Map string boolean = {}
+    learnedPending : boolean = false
+    pendingDeleteId : string = ""
+    error : string = ""
+  }
+
+  entity LessonAskView [runtime] {
+    id : string!
+    graphId : string = ""
+    conceptId : string = ""
+    selectedText : string = ""
+    question : string = ""
+    answerText : string = ""
+    model : string = ""
+    related : [LessonRelatedConcept] = []
+    error : string = ""
+  }
+
+  entity LessonNoteView [runtime] {
+    id : string!
+    graphId : string = ""
+    lessonId : string = ""
+    selectedText : string = ""
+    text : string = ""
+    error : string = ""
+  }
+
+  entity LessonVizView [runtime] {
+    id : string!
+    graphId : string = ""
+    conceptId : string = ""
+    markerDescription : string = ""
+    subject : string = ""
+    context : string = ""
+    mode : string = ""
+    error : string = ""
+  }
+
+  entity LessonDeleteTarget [runtime] {
+    id : string!
+    name : string = ""
+    pendingId : string = ""
+  }
+
+  trait LessonLayout = Chrome.traits.KflowAppLayout {
+    config {
+      contentTrait: @trait.LessonBody
+      sidebarTrait: @trait.LessonRecent
+      headerTrait: @trait.LessonThemeMenu
+    }
+  }
+
+  trait LessonRecent = Chrome.traits.KflowRecent { config { pickerTrait: @trait.LessonLanguage } }
+  trait LessonLanguage = Chrome.traits.KflowLanguagePicker {}
+  trait LessonThemeMenu = Chrome.traits.KflowThemeMenu {}
+
+  trait LessonRoute = Chrome.traits.KflowChromeRoute {
+  }
+
+  trait NoteDeleteConfirm = Confirmation.traits.ConfirmActionConfirmation -> LessonDeleteTarget [optimistic] {
+    events {
+      REQUEST: NOTE_DELETE_ASKED
+      CONFIRM: NOTE_DELETE_CONFIRMED
+    }
+
+    config {
+      icon: trash-2
+      title: (i18n/t "lesson.deleteNoteTitle")
+      alertMessage: (i18n/t "lesson.deleteNoteMessage")
+      confirmLabel: (i18n/t "lesson.delete")
+    }
+
+    listens {
+      LessonBody.NOTE_DELETE_REQUESTED -> NOTE_DELETE_ASKED
+      NOTE_DELETE_ASKED {
+        id : string!
+        row : LessonDeleteRow
+      }
+        @description "The learner asked to delete a note; the confirmation shows its text."
+        @tier "presentation"
+    }
+  }
+
+  trait QuestionDeleteConfirm = Confirmation.traits.ConfirmActionConfirmation -> LessonDeleteTarget [optimistic] {
+    events {
+      REQUEST: QUESTION_DELETE_ASKED
+      CONFIRM: QUESTION_DELETE_CONFIRMED
+    }
+
+    config {
+      icon: trash-2
+      title: (i18n/t "lesson.deleteQuestionTitle")
+      alertMessage: (i18n/t "lesson.deleteQuestionMessage")
+      confirmLabel: (i18n/t "lesson.delete")
+    }
+
+    listens {
+      LessonBody.QUESTION_DELETE_REQUESTED -> QUESTION_DELETE_ASKED
+      QUESTION_DELETE_ASKED {
+        id : string!
+        row : LessonDeleteRow
+      }
+        @description "The learner asked to delete a question; the confirmation shows it."
+        @tier "presentation"
+    }
+  }
+
+  trait LessonBody -> LessonView [client] {
+    initial: loading
+
+    state loading {
+      LESSON_SEGMENTS -> loading
+        (if (== ?lessonId "stream") (set @entity.streamSegments ?segments) (set @entity.lessonSegments ?segments))
+      INIT -> loading
+        (set @entity.graphId (default ?graphId ""))
+        (set @entity.routeKey (default ?routeKey ""))
+        (set @entity.courseId (default ?courseId ""))
+        (render-ui main @config.loadingView)
+        (when (validate/required ?graphId)
+          (emit KNOWLEDGE_CONCEPT_DETAIL { graphId: (default ?graphId ""), routeKey: (default ?routeKey ""), key: (as (str/concat @config.callScope "|" @config.callName "|DETAIL_LOADED") CallKey) }))
+      RETRY -> loading
+        (emit KNOWLEDGE_CONCEPT_DETAIL { graphId: @entity.graphId, routeKey: @entity.routeKey, key: (as (str/concat @config.callScope "|" @config.callName "|DETAIL_LOADED") CallKey) })
+      DETAIL_LOADED -> viewing when (validate/required ?lesson)
+        (set @entity.pathTitle ?pathTitle)
+        (set @entity.conceptId (object/get ?concept id))
+        (set @entity.conceptName (default (object/get ?concept name) ""))
+        (set @entity.description (default (object/get ?concept description) ""))
+        (set @entity.layer (default (object/get ?concept layer) 0))
+        (set @entity.isSeed (default (object/get ?concept isSeed) false))
+        (set @entity.canonicalKey (default (object/get ?concept canonicalKey) ""))
+        (set @entity.masteryLevel (default (object/get ?concept masteryLevel) 0))
+        (set @entity.activationResponse (default (object/get ?concept activationResponse) ""))
+        (set @entity.lessonId ?lessonId)
+        (set @entity.lesson ?lesson)
+        (emit ASSISTANT_PAGE_CONTEXT { context: (str/concat "The person is on the lesson page of the concept \"" (default (object/get ?concept name) "") "\" in the path \"" (default ?pathTitle "") "\". Use these ids for tools that act on what is in front of them: graphId " (default @entity.graphId "") ", conceptId " (default (object/get ?concept id) "") ", routeKey " (default @entity.routeKey "") ", lessonId " (default ?lessonId "") ".") , label: (str/concat (default (object/get ?concept name) "") " · " (default ?pathTitle "")) })
+        (set @entity.lessonSegments [])
+        (emit PARSE_LESSON { lessonId: "lesson", text: (default ?lesson "") })
+        (emit DRAFT_TARGETS { targets: [(str/concat "lesson:" @entity.graphId ":" (default (object/get ?concept id) ""))] })
+        (set @entity.prerequisites (array/concat ?prerequisites (array/filter ?parents (fn p (not (array/includes (array/map ?prerequisites (fn q (object/get @q id))) (object/get @p id)))))))
+        (set @entity.previous ?previous)
+        (set @entity.next ?next)
+        (set @entity.notes ?notes)
+        (set @entity.questions ?questions)
+        (emit NODE_VIEWED { nodeKey: (str/concat "concept:" (default (object/get ?concept canonicalKey) "")) })
+        (render-ui main @config.readView)
+      DETAIL_LOADED -> empty when (not (validate/required ?lesson))
+        (set @entity.pathTitle ?pathTitle)
+        (set @entity.conceptId (object/get ?concept id))
+        (set @entity.conceptName (default (object/get ?concept name) ""))
+        (set @entity.description (default (object/get ?concept description) ""))
+        (set @entity.layer (default (object/get ?concept layer) 0))
+        (set @entity.isSeed (default (object/get ?concept isSeed) false))
+        (set @entity.canonicalKey (default (object/get ?concept canonicalKey) ""))
+        (set @entity.masteryLevel (default (object/get ?concept masteryLevel) 0))
+        (set @entity.activationResponse (default (object/get ?concept activationResponse) ""))
+        (set @entity.lessonId ?lessonId)
+        (set @entity.lesson "")
+        (emit ASSISTANT_PAGE_CONTEXT { context: (str/concat "The person is on the lesson page of the concept \"" (default (object/get ?concept name) "") "\" in the path \"" (default ?pathTitle "") "\", which has no lesson written yet. Use these ids for tools that act on what is in front of them: graphId " (default @entity.graphId "") ", conceptId " (default (object/get ?concept id) "") ", routeKey " (default @entity.routeKey "") ", lessonId " (default ?lessonId "") ".") , label: (str/concat (default (object/get ?concept name) "") " · " (default ?pathTitle "")) })
+        (set @entity.lessonSegments [])
+        (set @entity.prerequisites (array/concat ?prerequisites (array/filter ?parents (fn p (not (array/includes (array/map ?prerequisites (fn q (object/get @q id))) (object/get @p id)))))))
+        (set @entity.previous ?previous)
+        (set @entity.next ?next)
+        (set @entity.notes ?notes)
+        (set @entity.questions ?questions)
+        (emit NODE_VIEWED { nodeKey: (str/concat "concept:" (default (object/get ?concept canonicalKey) "")) })
+        (render-ui main @config.emptyView)
+      DETAIL_FAILED -> failed
+        (set @entity.error ?error)
+        (render-ui main @config.failedView)
+    }
+
+    state failed {
+      LESSON_SEGMENTS -> failed
+        (if (== ?lessonId "stream") (set @entity.streamSegments ?segments) (set @entity.lessonSegments ?segments))
+      INIT -> loading
+        (set @entity.graphId (default ?graphId ""))
+        (set @entity.routeKey (default ?routeKey ""))
+        (set @entity.courseId (default ?courseId ""))
+        (render-ui modal null)
+        (render-ui main @config.loadingView)
+        (when (validate/required ?graphId)
+          (emit KNOWLEDGE_CONCEPT_DETAIL { graphId: (default ?graphId ""), routeKey: (default ?routeKey ""), key: (as (str/concat @config.callScope "|" @config.callName "|DETAIL_LOADED") CallKey) }))
+      RETRY -> loading
+        (render-ui main @config.loadingView)
+        (emit KNOWLEDGE_CONCEPT_DETAIL { graphId: @entity.graphId, routeKey: @entity.routeKey, key: (as (str/concat @config.callScope "|" @config.callName "|DETAIL_LOADED") CallKey) })
+      GO_BACK -> failed when (and @config.backToCourse (!= @entity.courseId ""))
+        (navigate (if (== @config.prefix "") (str/concat "/courses/" @entity.graphId "/" @entity.courseId) (str/concat @config.prefix "/courses/" @entity.graphId "/" @entity.courseId)))
+      GO_BACK -> failed when (not (and @config.backToCourse (!= @entity.courseId "")))
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" @entity.graphId) (str/concat @config.prefix "/paths/" @entity.graphId)))
+    }
+
+    state empty {
+      DETAIL_LOADED -> loading
+        (emit DETAIL_LOADED { concept: ?concept, pathTitle: ?pathTitle, lessonId: ?lessonId, lesson: ?lesson, prerequisites: ?prerequisites, parents: ?parents, previous: ?previous, next: ?next, notes: ?notes, questions: ?questions })
+      LESSON_SEGMENTS -> empty
+        (if (== ?lessonId "stream") (set @entity.streamSegments ?segments) (set @entity.lessonSegments ?segments))
+      INIT -> loading
+        (set @entity.graphId (default ?graphId ""))
+        (set @entity.routeKey (default ?routeKey ""))
+        (set @entity.courseId (default ?courseId ""))
+        (render-ui modal null)
+        (render-ui main @config.loadingView)
+        (when (validate/required ?graphId)
+          (emit KNOWLEDGE_CONCEPT_DETAIL { graphId: (default ?graphId ""), routeKey: (default ?routeKey ""), key: (as (str/concat @config.callScope "|" @config.callName "|DETAIL_LOADED") CallKey) }))
+      GENERATE -> generating
+        (set @entity.simple false)
+        (set @entity.streamText "")
+        (set @entity.streamPending [])
+        (set @entity.streamSegments [])
+        (set @entity.streamModel "")
+        (render-ui main @config.generatingView)
+        (emit KNOWLEDGE_EXPLAIN { graphId: @entity.graphId, conceptId: @entity.conceptId, simple: false, key: (as (str/concat @config.callScope "|" @config.callName "|LESSON_GENERATED") CallKey) })
+      GO_BACK -> empty when (and @config.backToCourse (!= @entity.courseId ""))
+        (navigate (if (== @config.prefix "") (str/concat "/courses/" @entity.graphId "/" @entity.courseId) (str/concat @config.prefix "/courses/" @entity.graphId "/" @entity.courseId)))
+      GO_BACK -> empty when (not (and @config.backToCourse (!= @entity.courseId "")))
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" @entity.graphId) (str/concat @config.prefix "/paths/" @entity.graphId)))
+      GO_CONCEPT -> empty when (and @config.backToCourse (!= @entity.courseId ""))
+        (navigate (if (== @config.prefix "") (str/concat "/courses/" @entity.graphId "/" @entity.courseId "/concepts/" ?routeKey) (str/concat @config.prefix "/courses/" @entity.graphId "/" @entity.courseId "/concepts/" ?routeKey)))
+      GO_CONCEPT -> empty when (not (and @config.backToCourse (!= @entity.courseId "")))
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" @entity.graphId "/concepts/" ?routeKey) (str/concat @config.prefix "/paths/" @entity.graphId "/concepts/" ?routeKey)))
+      CONNECT -> empty
+        (emit PEER_CONNECT_OPEN { nodeKey: (str/concat "concept:" @entity.canonicalKey), label: @entity.conceptName })
+    }
+
+    state viewing {
+      DETAIL_LOADED -> loading
+        (emit DETAIL_LOADED { concept: ?concept, pathTitle: ?pathTitle, lessonId: ?lessonId, lesson: ?lesson, prerequisites: ?prerequisites, parents: ?parents, previous: ?previous, next: ?next, notes: ?notes, questions: ?questions })
+      LESSON_SEGMENTS -> viewing
+        (if (== ?lessonId "stream") (set @entity.streamSegments ?segments) (set @entity.lessonSegments ?segments))
+        (render-ui main @config.readView)
+      INIT -> loading
+        (set @entity.graphId (default ?graphId ""))
+        (set @entity.routeKey (default ?routeKey ""))
+        (set @entity.courseId (default ?courseId ""))
+        (render-ui modal null)
+        (render-ui main @config.loadingView)
+        (when (validate/required ?graphId)
+          (emit KNOWLEDGE_CONCEPT_DETAIL { graphId: (default ?graphId ""), routeKey: (default ?routeKey ""), key: (as (str/concat @config.callScope "|" @config.callName "|DETAIL_LOADED") CallKey) }))
+      DRAFT_ACCEPTED -> viewing when (and (= ?kind "lesson") (= ?target (str/concat "lesson:" @entity.graphId ":" @entity.conceptId)) (= @entity.pendingDraftId "") (!= @entity.lessonId ""))
+        (set @entity.pendingDraftId ?id)
+        (set @entity.streamText ?value)
+        (emit KNOWLEDGE_SAVE_LESSON { graphId: @entity.graphId, lessonId: @entity.lessonId, content: ?value, key: (as (str/concat @config.callScope "|" @config.callName "|DRAFT_LESSON_SAVED") CallKey) })
+      DRAFT_ACCEPTED -> viewing when (and (= ?kind "lesson") (= ?target (str/concat "lesson:" @entity.graphId ":" @entity.conceptId)) (= @entity.pendingDraftId "") (= @entity.lessonId ""))
+        (notify error (i18n/t "lesson.draftNoLesson"))
+        (emit DRAFT_COMMIT_FAILED { id: ?id, error: "" })
+      DRAFT_LESSON_SAVED -> viewing when (!= @entity.pendingDraftId "")
+        (set @entity.lesson @entity.streamText)
+        (set @entity.lessonSegments [])
+        (emit PARSE_LESSON { lessonId: "lesson", text: @entity.streamText })
+        (set @entity.streamText "")
+        (emit DRAFT_COMMITTED { id: @entity.pendingDraftId })
+        (set @entity.pendingDraftId "")
+        (render-ui main @config.readView)
+      DRAFT_LESSON_FAILED -> viewing when (!= @entity.pendingDraftId "")
+        (set @entity.streamText "")
+        (emit DRAFT_COMMIT_FAILED { id: @entity.pendingDraftId, error: (default ?error "") })
+        (set @entity.pendingDraftId "")
+      EDIT -> editing
+        (render-ui main @config.editView)
+      TOGGLE_LEARNED -> viewing when (not @entity.learnedPending)
+        (set @entity.learnedPending true)
+        (render-ui main @config.readView)
+        (emit KNOWLEDGE_MARK_LEARNED { graphId: @entity.graphId, conceptId: @entity.conceptId, learned: (!= @entity.masteryLevel 3), key: (as (str/concat @config.callScope "|" @config.callName "|LEARNED_SET") CallKey) })
+      LEARNED_SET -> viewing when (== ?masteryLevel 3)
+        (set @entity.learnedPending false)
+        (set @entity.masteryLevel ?masteryLevel)
+        (notify success (i18n/t "lesson.learnedToast"))
+        (emit SUGGESTIONS_TRIGGERED {})
+        (emit PROGRESS_CHANGED { graphId: @entity.graphId })
+        (render-ui main @config.readView)
+      LEARNED_SET -> viewing when (!= ?masteryLevel 3)
+        (set @entity.learnedPending false)
+        (set @entity.masteryLevel ?masteryLevel)
+        (emit PROGRESS_CHANGED { graphId: @entity.graphId })
+        (render-ui main @config.readView)
+      LEARNED_FAILED -> viewing
+        (set @entity.learnedPending false)
+        (notify error (i18n/t "lesson.learnedFailed"))
+        (render-ui main @config.readView)
+      GO_BACK -> viewing when (and @config.backToCourse (!= @entity.courseId ""))
+        (navigate (if (== @config.prefix "") (str/concat "/courses/" @entity.graphId "/" @entity.courseId) (str/concat @config.prefix "/courses/" @entity.graphId "/" @entity.courseId)))
+      GO_BACK -> viewing when (not (and @config.backToCourse (!= @entity.courseId "")))
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" @entity.graphId) (str/concat @config.prefix "/paths/" @entity.graphId)))
+      GO_CONCEPT -> viewing when (and @config.backToCourse (!= @entity.courseId ""))
+        (navigate (if (== @config.prefix "") (str/concat "/courses/" @entity.graphId "/" @entity.courseId "/concepts/" ?routeKey) (str/concat @config.prefix "/courses/" @entity.graphId "/" @entity.courseId "/concepts/" ?routeKey)))
+      GO_CONCEPT -> viewing when (not (and @config.backToCourse (!= @entity.courseId "")))
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" @entity.graphId "/concepts/" ?routeKey) (str/concat @config.prefix "/paths/" @entity.graphId "/concepts/" ?routeKey)))
+      CONNECT -> viewing
+        (emit PEER_CONNECT_OPEN { nodeKey: (str/concat "concept:" @entity.canonicalKey), label: @entity.conceptName })
+      COMPANION_FOCUS -> viewing when @config.companion
+        (emit ASSISTANT_FOCUS { focus: { level: "page", orbital: "Lesson", label: @entity.conceptName }, text: (str/concat "The learner is asking about the lesson of the concept \"" @entity.conceptName "\" in the path \"" @entity.pathTitle "\". Act on this lesson: graphId " @entity.graphId ", conceptId " @entity.conceptId ", routeKey " @entity.routeKey ", lessonId " @entity.lessonId "; a change to it is staged as the draft target lesson:" @entity.graphId ":" @entity.conceptId ".") })
+        (emit ASSISTANT_OPEN {})
+      VISUALIZE -> viewing
+        (emit VISUALIZE_REQUESTED { graphId: @entity.graphId, conceptId: @entity.conceptId, subject: @entity.conceptName, context: @entity.description, markerDescription: "" })
+      ASK_OPEN -> viewing
+        (emit ASK_REQUESTED { graphId: @entity.graphId, conceptId: @entity.conceptId, selectedText: "" })
+      ASK_SELECTION -> viewing
+        (emit ASK_REQUESTED { graphId: @entity.graphId, conceptId: @entity.conceptId, selectedText: ?selectedText })
+      NOTE_OPEN -> viewing
+        (emit NOTE_REQUESTED { graphId: @entity.graphId, lessonId: @entity.lessonId, selectedText: "" })
+      NOTE_SELECTION -> viewing
+        (emit NOTE_REQUESTED { graphId: @entity.graphId, lessonId: @entity.lessonId, selectedText: ?selectedText })
+      ACTIVATION_SAVE -> viewing
+        (set @entity.activationResponse ?response)
+        (emit KNOWLEDGE_RECORD_LESSON_PROGRESS { graphId: @entity.graphId, conceptId: @entity.conceptId, activationResponse: ?response, key: (as (str/concat @config.callScope "|" @config.callName "|PROGRESS_RECORDED") CallKey) })
+      REFLECTION_SAVE -> viewing
+        (set @entity.reflectionNotes (array/map (array/range 0 (math/max (array/len @entity.reflectionNotes) (+ ?index 1))) (fn i (if (== @i ?index) ?note (if (< @i (array/len @entity.reflectionNotes)) (array/nth @entity.reflectionNotes @i) "")))))
+        (emit KNOWLEDGE_RECORD_LESSON_PROGRESS { graphId: @entity.graphId, conceptId: @entity.conceptId, reflection: ?note, key: (as (str/concat @config.callScope "|" @config.callName "|PROGRESS_RECORDED") CallKey) })
+      BLOOM_ANSWER -> viewing
+        (set @entity.bloomAnswered (default (object/set @entity.bloomAnswered (str/concat "" ?index) true) {}))
+        (emit KNOWLEDGE_RECORD_LESSON_PROGRESS { graphId: @entity.graphId, conceptId: @entity.conceptId, bloomLevel: ?level, key: (as (str/concat @config.callScope "|" @config.callName "|PROGRESS_RECORDED") CallKey) })
+      VIZ_ROUND_COMPLETE -> viewing
+        (emit KNOWLEDGE_RECORD_LESSON_PROGRESS { graphId: @entity.graphId, conceptId: @entity.conceptId, bloomLevel: "apply", correct: true, key: (as (str/concat @config.callScope "|" @config.callName "|PROGRESS_RECORDED") CallKey) })
+      PROGRESS_RECORDED -> viewing
+        (set @entity.masteryLevel ?masteryLevel)
+        (emit PROGRESS_CHANGED { graphId: @entity.graphId })
+        (render-ui main @config.readView)
+      PROGRESS_FAILED -> viewing
+        (notify error (i18n/t "lesson.progressFailed"))
+      QUESTION_ADDED -> viewing
+        (set @entity.questions (array/prepend @entity.questions ?question))
+        (render-ui main @config.readView)
+      NOTE_SAVED -> viewing
+        (set @entity.notes (array/prepend @entity.notes ?note))
+        (render-ui main @config.readView)
+      ANNOTATION_CLICK -> viewing
+        (let (
+            (n (array/find @entity.notes (fn x (== (object/get @x id) ?annotationId))))
+            (q (array/find @entity.questions (fn x (== (object/get @x id) ?annotationId))))
+          )
+          (if (validate/required @n)
+            (render-ui modal { type: modal, title: (i18n/t "lesson.noteTitle"), size: md, closeEvent: CLOSE, children: { type: stack, direction: vertical, gap: md, children: [
+              (if (!= (object/get @n selectedText) "") { type: typography, variant: caption, color: muted, content: (object/get @n selectedText) } null),
+              { type: markdown-content, content: (object/get @n text) },
+              { type: typography, variant: caption, color: muted, content: (i18n/t "lesson.added" { when: (time/relative (object/get @n timestamp)) }) },
+              { type: stack, direction: horizontal, justify: end, children: [{ type: button, variant: danger, icon: trash-2, label: (i18n/t "lesson.delete"), action: ASK_DELETE_NOTE, actionPayload: { id: (object/get @n id) } }] }
+            ] } })
+            (if (validate/required @q)
+              (render-ui modal { type: modal, title: (i18n/t "lesson.questionTitle"), size: md, closeEvent: CLOSE, children: { type: stack, direction: vertical, gap: md, children: [
+                (if (!= (object/get @q selectedText) "") { type: typography, variant: caption, color: muted, content: (object/get @q selectedText) } null),
+                { type: typography, variant: h3, content: (object/get @q question) },
+                { type: markdown-content, content: (object/get @q answer) },
+                { type: typography, variant: caption, color: muted, content: (i18n/t "lesson.added" { when: (time/relative (object/get @q timestamp)) }) },
+                { type: stack, direction: horizontal, justify: end, children: [{ type: button, variant: danger, icon: trash-2, label: (i18n/t "lesson.delete"), action: ASK_DELETE_QUESTION, actionPayload: { id: (object/get @q id) } }] }
+              ] } })
+              (render-ui modal null))))
+      CLOSE -> viewing
+        (render-ui modal null)
+      ASK_DELETE_NOTE -> viewing
+        (let (
+            (n (array/find @entity.notes (fn x (== (object/get @x id) ?id))))
+          )
+          (emit NOTE_DELETE_REQUESTED { id: ?id, row: { id: ?id, name: (if (!= @n null) (object/get @n text) "") } }))
+      ASK_DELETE_QUESTION -> viewing
+        (let (
+            (q (array/find @entity.questions (fn x (== (object/get @x id) ?id))))
+          )
+          (emit QUESTION_DELETE_REQUESTED { id: ?id, row: { id: ?id, name: (if (!= @q null) (object/get @q question) "") } }))
+      NOTE_DELETE_CONFIRMED -> viewing
+        (set @entity.pendingDeleteId ?id)
+        (emit KNOWLEDGE_DELETE_NOTE { graphId: @entity.graphId, lessonId: @entity.lessonId, noteId: ?id, key: (as (str/concat @config.callScope "|" @config.callName "|NOTE_DELETED") CallKey) })
+      NOTE_DELETED -> viewing
+        (set @entity.notes (array/filter @entity.notes (fn x (!= (object/get @x id) @entity.pendingDeleteId))))
+        (set @entity.pendingDeleteId "")
+        (notify success (i18n/t "lesson.noteDeleted"))
+        (render-ui main @config.readView)
+      QUESTION_DELETE_CONFIRMED -> viewing
+        (set @entity.pendingDeleteId ?id)
+        (emit KNOWLEDGE_DELETE_QUESTION { graphId: @entity.graphId, lessonId: @entity.lessonId, questionId: ?id, key: (as (str/concat @config.callScope "|" @config.callName "|QUESTION_DELETED") CallKey) })
+      QUESTION_DELETED -> viewing
+        (set @entity.questions (array/filter @entity.questions (fn x (!= (object/get @x id) @entity.pendingDeleteId))))
+        (set @entity.pendingDeleteId "")
+        (notify success (i18n/t "lesson.questionDeleted"))
+        (render-ui main @config.readView)
+      DELETE_FAILED -> viewing
+        (set @entity.pendingDeleteId "")
+        (notify error (i18n/t "lesson.deleteFailed"))
+    }
+
+    state generating {
+      LESSON_SEGMENTS -> generating
+        (if (== ?lessonId "stream") (set @entity.streamSegments ?segments) (set @entity.lessonSegments ?segments))
+        (render-ui main @config.generatingView)
+      INIT -> loading
+        (set @entity.graphId (default ?graphId ""))
+        (set @entity.routeKey (default ?routeKey ""))
+        (set @entity.courseId (default ?courseId ""))
+        (render-ui modal null)
+        (render-ui main @config.loadingView)
+        (when (validate/required ?graphId)
+          (emit KNOWLEDGE_CONCEPT_DETAIL { graphId: (default ?graphId ""), routeKey: (default ?routeKey ""), key: (as (str/concat @config.callScope "|" @config.callName "|DETAIL_LOADED") CallKey) }))
+      EXPLAIN_PROGRESS -> generating
+        (set @entity.streamModel (if (== ?phase "start") ?model @entity.streamModel))
+        (when (== ?phase "delta")
+          (let ((len (str/len @entity.streamText)) (at (default ?at -1)))
+            (if (or (< @at 0) (== @at @len))
+              (let ((joined : StreamJoin (array/reduce (array/sort @entity.streamPending "at" "asc") { text: (str/concat @entity.streamText (default ?text "")), rest: [] } (fn acc p (let ((l (str/len @acc.text))) (if (== @p.at @l) { text: (str/concat @acc.text @p.text), rest: @acc.rest } (if (< @p.at @l) @acc { text: @acc.text, rest: (array/append @acc.rest @p) })))))))
+                (do
+                  (set @entity.streamText @joined.text)
+                  (set @entity.streamPending @joined.rest)))
+              (when (> @at @len) (set @entity.streamPending (array/append @entity.streamPending { at: @at, text: (default ?text "") }))))))
+        (when (and (== ?phase "delta") (str/includes (default ?text "") "\n")) (emit PARSE_LESSON { lessonId: "stream", text: (str/slice @entity.streamText 0 (- (str/len @entity.streamText) (str/len (default (array/last (str/split @entity.streamText "\n")) "")))) }))
+        (render-ui main @config.generatingView)
+      LESSON_GENERATED -> viewing
+        (set @entity.lessonId ?lessonId)
+        (set @entity.lesson ?lesson)
+        (set @entity.lessonSegments [])
+        (emit PARSE_LESSON { lessonId: "lesson", text: (default ?lesson "") })
+        (set @entity.streamText "")
+        (set @entity.streamPending [])
+        (set @entity.streamSegments [])
+        (notify success (i18n/t "lesson.generatedToast"))
+        (render-ui main @config.readView)
+      LESSON_FAILED -> viewing when (!= @entity.lesson "")
+        (set @entity.streamText "")
+        (set @entity.streamPending [])
+        (set @entity.streamSegments [])
+        (notify error (i18n/t "lesson.generateFailed"))
+        (render-ui main @config.readView)
+      LESSON_FAILED -> empty when (== @entity.lesson "")
+        (set @entity.streamText "")
+        (set @entity.streamPending [])
+        (set @entity.streamSegments [])
+        (notify error (i18n/t "lesson.generateFailed"))
+        (render-ui main @config.emptyView)
+    }
+
+    state editing {
+      LESSON_SEGMENTS -> editing
+        (if (== ?lessonId "stream") (set @entity.streamSegments ?segments) (set @entity.lessonSegments ?segments))
+      INIT -> loading
+        (set @entity.graphId (default ?graphId ""))
+        (set @entity.routeKey (default ?routeKey ""))
+        (set @entity.courseId (default ?courseId ""))
+        (render-ui modal null)
+        (render-ui main @config.loadingView)
+        (when (validate/required ?graphId)
+          (emit KNOWLEDGE_CONCEPT_DETAIL { graphId: (default ?graphId ""), routeKey: (default ?routeKey ""), key: (as (str/concat @config.callScope "|" @config.callName "|DETAIL_LOADED") CallKey) }))
+      SAVE_LESSON -> saving
+        (set @entity.streamText (default (object/get ?data lesson) ""))
+        (render-ui main @config.savingView)
+        (emit KNOWLEDGE_SAVE_LESSON { graphId: @entity.graphId, lessonId: @entity.lessonId, content: (default (object/get ?data lesson) ""), key: (as (str/concat @config.callScope "|" @config.callName "|LESSON_SAVED") CallKey) })
+      CANCEL_EDIT -> viewing
+        (render-ui main @config.readView)
+    }
+
+    state saving {
+      LESSON_SEGMENTS -> saving
+        (if (== ?lessonId "stream") (set @entity.streamSegments ?segments) (set @entity.lessonSegments ?segments))
+      INIT -> loading
+        (set @entity.graphId (default ?graphId ""))
+        (set @entity.routeKey (default ?routeKey ""))
+        (set @entity.courseId (default ?courseId ""))
+        (render-ui modal null)
+        (render-ui main @config.loadingView)
+        (when (validate/required ?graphId)
+          (emit KNOWLEDGE_CONCEPT_DETAIL { graphId: (default ?graphId ""), routeKey: (default ?routeKey ""), key: (as (str/concat @config.callScope "|" @config.callName "|DETAIL_LOADED") CallKey) }))
+      LESSON_SAVED -> viewing
+        (set @entity.lesson @entity.streamText)
+        (set @entity.lessonSegments [])
+        (emit PARSE_LESSON { lessonId: "lesson", text: @entity.streamText })
+        (set @entity.streamText "")
+        (set @entity.streamPending [])
+        (set @entity.streamSegments [])
+        (notify success (i18n/t "lesson.savedToast"))
+        (render-ui main @config.readView)
+      SAVE_FAILED -> editing
+        (notify error (i18n/t "lesson.saveFailed"))
+        (render-ui main @config.editView)
+    }
+
+    emits {
+      DETAIL_LOADED -> internal {
+        concept : LessonConcept!
+        pathTitle : string
+        lessonId : string
+        lesson : string
+        prerequisites : [LessonConceptRef]!
+        parents : [LessonConceptRef]!
+        previous : [LessonConceptRef]
+        next : [LessonConceptRef]
+        notes : [KflowLessonNoteRow]
+        questions : [KflowLessonQuestionRow]
+      }
+        @description "A newer concept answer arrived after the page painted; it is painted again from loading."
+        @tier "internal"
+      ASSISTANT_PAGE_CONTEXT -> external { context : string!, label : string! }
+        @description "Where the learner is: the lesson page of this concept, with the ids the companion's tools act on."
+        @tier "internal"
+      PARSE_LESSON -> internal {
+        lessonId : string!
+        text : string!
+      }
+        @description "Lesson or streamed text to parse into segments."
+        @tier "internal"
+      NODE_VIEWED -> external {
+        nodeKey : string!
+      }
+        @description "The lesson page was opened; records presence on the concept node."
+        @tier "domain"
+      PEER_CONNECT_OPEN -> external {
+        nodeKey : string!
+        label : string
+      }
+        @description "The learner asked to find peers learning this concept."
+        @tier "domain"
+      PROGRESS_CHANGED -> external {
+        graphId : string!
+      }
+        @description "The learner's mastery of a concept in this path changed (learned, or a lesson step recorded)."
+        @tier "domain"
+      SUGGESTIONS_TRIGGERED -> external {
+      }
+        @description "A concept was marked learned; the companion may run."
+        @tier "domain"
+      ASK_REQUESTED -> external {
+        graphId : string!
+        conceptId : string!
+        selectedText : string
+      }
+        @description "The learner wants to ask about the lesson, optionally about a selected passage."
+        @tier "internal"
+      NOTE_REQUESTED -> external {
+        graphId : string!
+        lessonId : string!
+        selectedText : string
+      }
+        @description "The learner wants to attach a note to the lesson, optionally to a selected passage."
+        @tier "internal"
+      ASSISTANT_FOCUS -> external {
+        focus : LessonAssistantFocus!
+        text : string!
+      }
+        @description "This lesson, fed into the companion's chat box as what the next question is about (std-agent-session's ASSISTANT_FOCUS)."
+        @tier "internal"
+      ASSISTANT_OPEN -> external
+        @description "Open the companion's panel."
+        @tier "internal"
+      VISUALIZE_REQUESTED -> external {
+        graphId : string!
+        conceptId : string!
+        subject : string!
+        context : string
+        markerDescription : string
+      }
+        @description "The learner asked for an interactive visualisation of the concept."
+        @tier "internal"
+      NOTE_DELETE_REQUESTED -> external {
+        id : string!
+        row : LessonDeleteRow
+      }
+        @description "The learner asked to delete a note."
+        @tier "internal"
+      QUESTION_DELETE_REQUESTED -> external {
+        id : string!
+        row : LessonDeleteRow
+      }
+        @description "The learner asked to delete a question."
+        @tier "internal"
+      GO_CONCEPT -> external {
+        routeKey : string!
+      }
+        @description "A previous, next or prerequisite concept was opened."
+        @tier "internal"
+      ASK_SELECTION -> external {
+        selectedText : string!
+      }
+        @description "Ask was picked on selected lesson text."
+        @tier "internal"
+      NOTE_SELECTION -> external {
+        selectedText : string!
+      }
+        @description "Note was picked on selected lesson text."
+        @tier "internal"
+      ACTIVATION_SAVE -> external {
+        response : string!
+      }
+        @description "The activation prompt was answered or skipped."
+        @tier "internal"
+      REFLECTION_SAVE -> external {
+        index : number!
+        note : string!
+      }
+        @description "A reflection note was saved."
+        @tier "internal"
+      BLOOM_ANSWER -> external {
+        index : number!
+        level : string!
+      }
+        @description "A Bloom question was answered."
+        @tier "internal"
+      ANNOTATION_CLICK -> external {
+        annotationId : string
+      }
+        @description "A highlighted passage was clicked."
+        @tier "internal"
+      ASK_DELETE_NOTE -> external {
+        id : string!
+      }
+        @description "Delete was pressed on a note."
+        @tier "internal"
+      ASK_DELETE_QUESTION -> external {
+        id : string!
+      }
+        @description "Delete was pressed on a question."
+        @tier "internal"
+      SAVE_LESSON -> external {
+        data : LessonEditData!
+      }
+        @description "The edited lesson was submitted."
+        @tier "internal"
+      KNOWLEDGE_CONCEPT_DETAIL -> external { graphId : string!, routeKey : string!, key : CallKey }
+      KNOWLEDGE_DELETE_NOTE -> external { graphId : string!, lessonId : string!, noteId : string!, key : CallKey }
+      KNOWLEDGE_DELETE_QUESTION -> external { graphId : string!, lessonId : string!, questionId : string!, key : CallKey }
+      KNOWLEDGE_EXPLAIN -> external { graphId : string!, conceptId : string!, simple : boolean, key : CallKey }
+      DRAFT_TARGETS -> external { targets : [string]! }
+        @description "The lesson this page shows, as the assistant's draft target lesson:<graphId>:<conceptId>."
+        @tier "internal"
+      DRAFT_COMMITTED -> external { id : string! }
+        @description "A saved draft of this lesson was written."
+        @tier "internal"
+      DRAFT_COMMIT_FAILED -> external { id : string!, error : string! }
+        @description "A saved draft of this lesson could not be written."
+        @tier "internal"
+      KNOWLEDGE_MARK_LEARNED -> external { graphId : string!, conceptId : string!, learned : boolean!, key : CallKey }
+      KNOWLEDGE_RECORD_LESSON_PROGRESS -> external { graphId : string!, conceptId : string!, activationResponse : string, reflection : string, bloomLevel : string, correct : boolean, key : CallKey }
+      KNOWLEDGE_SAVE_LESSON -> external { graphId : string!, lessonId : string!, content : string!, key : CallKey }
+    }
+
+    listens {
+      LessonParse.LESSON_SEGMENTS -> LESSON_SEGMENTS
+      LESSON_SEGMENTS {
+        lessonId : string!
+        segments : [LessonSegment]!
+      }
+        @description "The segments of the lesson (lessonId lesson) or of the streaming text (lessonId stream)."
+        @tier "internal"
+      LessonAsk.QUESTION_ADDED -> QUESTION_ADDED
+      LessonNote.NOTE_SAVED -> NOTE_SAVED
+      NoteDeleteConfirm.NOTE_DELETE_CONFIRMED -> NOTE_DELETE_CONFIRMED
+      QuestionDeleteConfirm.QUESTION_DELETE_CONFIRMED -> QUESTION_DELETE_CONFIRMED
+      VizPredict.LEARN_ROUND_COMPLETE -> VIZ_ROUND_COMPLETE
+      VizClassify.LEARN_ROUND_COMPLETE -> VIZ_ROUND_COMPLETE
+      VizEstimate.LEARN_ROUND_COMPLETE -> VIZ_ROUND_COMPLETE
+      VizArrangement.LEARN_ROUND_COMPLETE -> VIZ_ROUND_COMPLETE
+      VIZ_ROUND_COMPLETE {
+        score : number
+        total : number
+      }
+        @description "An embedded visualisation finished a round; it counts as a correct apply-level answer."
+        @tier "domain"
+      INIT {
+        graphId : string
+        routeKey : string
+        courseId : string?
+      }
+        @description "Opens the concept named by the route's graphId and routeKey; a course route also names the courseId it was opened from."
+      QUESTION_ADDED {
+        question : KflowLessonQuestionRow
+      }
+        @description "A question was answered and kept with the lesson."
+        @tier "internal"
+      NOTE_SAVED {
+        note : KflowLessonNoteRow
+      }
+        @description "A note was attached to the lesson."
+        @tier "internal"
+      NOTE_DELETE_CONFIRMED {
+        id : string!
+      }
+        @description "The learner confirmed deleting a note."
+        @tier "internal"
+      QUESTION_DELETE_CONFIRMED {
+        id : string!
+      }
+        @description "The learner confirmed deleting a question."
+        @tier "internal"
+      *.KNOWLEDGE_SAVE_LESSON_RESULT -> LESSON_SAVED when (= ?key (str/concat @config.callScope "|" @config.callName "|LESSON_SAVED"))
+      *.KNOWLEDGE_SAVE_LESSON_RESULT -> DRAFT_LESSON_SAVED when (= ?key (str/concat @config.callScope "|" @config.callName "|DRAFT_LESSON_SAVED"))
+      *.KNOWLEDGE_FAILED -> DRAFT_LESSON_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|DRAFT_LESSON_SAVED"))
+      *.DRAFT_ACCEPTED -> DRAFT_ACCEPTED
+      DRAFT_ACCEPTED { id : string!, target : string!, kind : string!, value : string!, items : [LessonDraftItem]! }
+      DRAFT_LESSON_SAVED { saved : boolean }
+      DRAFT_LESSON_FAILED { error : string }
+      *.KNOWLEDGE_FAILED -> SAVE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|LESSON_SAVED"))
+      *.KNOWLEDGE_DELETE_QUESTION_RESULT -> QUESTION_DELETED when (= ?key (str/concat @config.callScope "|" @config.callName "|QUESTION_DELETED"))
+      *.KNOWLEDGE_FAILED -> DELETE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|QUESTION_DELETED"))
+      *.KNOWLEDGE_DELETE_NOTE_RESULT -> NOTE_DELETED when (= ?key (str/concat @config.callScope "|" @config.callName "|NOTE_DELETED"))
+      *.KNOWLEDGE_FAILED -> DELETE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|NOTE_DELETED"))
+      *.KNOWLEDGE_PROGRESS_RESULT -> PROGRESS_RECORDED when (= ?key (str/concat @config.callScope "|" @config.callName "|PROGRESS_RECORDED"))
+      *.KNOWLEDGE_FAILED -> PROGRESS_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PROGRESS_RECORDED"))
+      *.KNOWLEDGE_PROGRESS_RESULT -> LEARNED_SET when (= ?key (str/concat @config.callScope "|" @config.callName "|LEARNED_SET"))
+      *.KNOWLEDGE_FAILED -> LEARNED_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|LEARNED_SET"))
+      *.KNOWLEDGE_EXPLAIN_RESULT -> LESSON_GENERATED when (= ?key (str/concat @config.callScope "|" @config.callName "|LESSON_GENERATED"))
+      *.KNOWLEDGE_FAILED -> LESSON_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|LESSON_GENERATED"))
+      *.KNOWLEDGE_PROGRESS -> EXPLAIN_PROGRESS when (= ?key (str/concat @config.callScope "|" @config.callName "|LESSON_GENERATED"))
+      *.KNOWLEDGE_CONCEPT_DETAIL_RESULT -> DETAIL_LOADED when (= ?key (str/concat @config.callScope "|" @config.callName "|DETAIL_LOADED"))
+      *.KNOWLEDGE_FAILED -> DETAIL_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|DETAIL_LOADED"))
+      DELETE_FAILED {
+        error : string
+      }
+        @description "A note or question could not be deleted."
+        @tier "internal"
+      DETAIL_FAILED {
+        error : string
+      }
+        @description "The concept could not be loaded."
+        @tier "internal"
+      DETAIL_LOADED {
+        concept : LessonConcept!
+        pathTitle : string
+        lessonId : string
+        lesson : string
+        prerequisites : [LessonConceptRef]!
+        parents : [LessonConceptRef]!
+        previous : [LessonConceptRef]
+        next : [LessonConceptRef]
+        notes : [KflowLessonNoteRow]
+        questions : [KflowLessonQuestionRow]
+      }
+        @description "The concept and its lesson arrived."
+        @tier "internal"
+      EXPLAIN_PROGRESS {
+        phase : string
+        text : string
+        at : number
+        model : string
+      }
+        @description "Live progress while the lesson is generated."
+        @tier "internal"
+      LEARNED_FAILED {
+        error : string
+      }
+        @description "The learned state could not be changed."
+        @tier "internal"
+      LEARNED_SET {
+        masteryLevel : number
+      }
+        @description "The concept's learned state changed."
+        @tier "internal"
+      LESSON_FAILED {
+        error : string
+      }
+        @description "The lesson could not be generated."
+        @tier "internal"
+      LESSON_GENERATED {
+        lessonId : string
+        lesson : string
+      }
+        @description "The lesson was generated."
+        @tier "internal"
+      LESSON_SAVED {
+        saved : boolean
+      }
+        @description "The edited lesson was saved."
+        @tier "internal"
+      NOTE_DELETED {
+        deleted : boolean
+      }
+        @description "A note was deleted."
+        @tier "internal"
+      PROGRESS_FAILED {
+        error : string
+      }
+        @description "Lesson progress could not be recorded."
+        @tier "internal"
+      PROGRESS_RECORDED {
+        masteryLevel : number
+      }
+        @description "Lesson progress was recorded and mastery recomputed."
+        @tier "internal"
+      QUESTION_DELETED {
+        deleted : boolean
+      }
+        @description "A question was deleted."
+        @tier "internal"
+      SAVE_FAILED {
+        error : string
+      }
+        @description "The edited lesson could not be saved."
+        @tier "internal"
+    }
+
+    config {
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @description "The language prefix every navigation of this trait stays inside."
+        @tier "presentation"
+      draftsTrait : trait = @trait.LessonDrafts
+        @label "Assistant drafts"
+        @description "The assistant's drafts of this lesson, drawn above it with Save and Discard."
+        @tier "internal"
+      companion : boolean = false
+        @label "Ask the companion button"
+        @description "Shows Ask the companion on the toolbar, which puts this lesson in the companion's chat box and opens its panel. Turn it on only in an app that composes an assistant (std-agent-session) and a dock listening to ASSISTANT_OPEN."
+        @tier "presentation"
+      backToCourse : boolean = false
+        @label "Back to course"
+        @description "When the route names a courseId, Back, the breadcrumb and the previous, next and prerequisite links stay inside that course (/courses/:graphId/:courseId) instead of the path."
+        @tier "presentation"
+      loadingView : render-ui = {
+        type: container
+        size: md
+        children: { type: stack, direction: vertical, gap: xl, children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card, rows: 6 }] }
+      }
+        @label "Loading view"
+        @tier "internal"
+      failedView : render-ui = {
+        type: container
+        size: md
+        children: { type: stack, direction: vertical, gap: lg, children: [
+          { type: button, variant: ghost, icon: arrow-left, label: (if (and @config.backToCourse (!= @entity.courseId "")) (i18n/t "lesson.backCourse") (i18n/t "lesson.back")), action: GO_BACK },
+          { type: error-state, title: (i18n/t "lesson.loadFailed"), message: @entity.error, retryEvent: RETRY }
+        ] }
+      }
+        @label "Failed view"
+        @tier "internal"
+      emptyView : render-ui = {
+        type: container
+        size: md
+        enter: rise
+        children: { type: stack, direction: vertical, gap: xl, children: [
+          { type: breadcrumb, items: [{ label: (i18n/t "lesson.crumbHome"), href: (str/concat @config.prefix "/home") }, { label: (if (and @config.backToCourse (!= @entity.courseId "")) (i18n/t "lesson.crumbCourse") (if (!= @entity.pathTitle "") @entity.pathTitle (i18n/t "lesson.crumbPath"))), href: (str/concat @config.prefix (if (and @config.backToCourse (!= @entity.courseId "")) (str/concat "/courses/" @entity.graphId "/" @entity.courseId) (str/concat "/paths/" @entity.graphId))) }, { label: @entity.conceptName }] },
+          { type: stack, direction: vertical, gap: sm, children: [
+            { type: typography, variant: h1, content: @entity.conceptName },
+            { type: typography, variant: body, color: muted, content: @entity.description }
+          ] },
+          { type: card, children: { type: empty-state, icon: book-open, title: (i18n/t "lesson.emptyTitle"), description: (i18n/t "lesson.emptyBody"), actionLabel: (i18n/t "lesson.start"), actionEvent: GENERATE } },
+          { type: stack, direction: horizontal, gap: sm, justify: between, align: center, wrap: true, children: [
+            { type: stack, direction: horizontal, gap: sm, wrap: true, children: (array/map @entity.previous (fn c { type: button, variant: ghost, leftIcon: chevron-left, label: (str/concat (i18n/t "lesson.previous") ": " (object/get @c name)), action: GO_CONCEPT, actionPayload: { routeKey: (object/get @c routeKey) } })) },
+            { type: button, variant: ghost, icon: users, label: (i18n/t "lesson.connect"), action: CONNECT },
+            { type: stack, direction: horizontal, gap: sm, wrap: true, children: (array/map @entity.next (fn c { type: button, variant: ghost, rightIcon: chevron-right, label: (str/concat (i18n/t "lesson.next") ": " (object/get @c name)), action: GO_CONCEPT, actionPayload: { routeKey: (object/get @c routeKey) } })) }
+          ] }
+        ] }
+      }
+        @label "No-lesson view"
+        @tier "internal"
+      generatingView : render-ui = {
+        type: container
+        size: md
+        children: { type: card, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+          { type: stack, direction: vertical, gap: xs, children: [
+            { type: typography, variant: h1, content: @entity.conceptName },
+            { type: stack, direction: horizontal, gap: sm, align: center, wrap: true, aria-live: polite, children: [
+              { type: spinner, size: sm },
+              { type: typography, variant: caption, color: muted, content: (if @entity.simple (i18n/t "lesson.generatingSimple") (i18n/t "lesson.generating")) },
+              (if (!= @entity.streamModel "") { type: typography, variant: caption, color: muted, content: (str/concat "· " (i18n/t "lesson.generatingModel" { model: @entity.streamModel })) } null)
+            ] }
+          ] },
+          (if (== @entity.streamText "") { type: skeleton, variant: card, rows: 6 } null),
+          (if (!= @entity.streamText "") { type: segment-renderer, segments: @entity.streamSegments } null),
+          (if (!= @entity.streamText "") { type: typography, variant: body, content: (default (array/last (str/split @entity.streamText "\n")) "") } null)
+        ] }] }
+      }
+        @label "Generating view"
+        @tier "internal"
+      savingView : render-ui = {
+        type: container
+        size: md
+        children: { type: stack, direction: vertical, gap: xl, children: [
+          { type: typography, variant: h1, content: @entity.conceptName },
+          { type: loading-state, message: (i18n/t "lesson.saving") }
+        ] }
+      }
+        @label "Saving view"
+        @tier "internal"
+      editView : render-ui = {
+        type: container
+        size: md
+        children: { type: stack, direction: vertical, gap: lg, children: [
+          { type: typography, variant: h1, content: (i18n/t "lesson.editTitle" { name: @entity.conceptName }) },
+          { type: typography, variant: body, color: muted, content: (i18n/t "lesson.editHint") },
+          { type: form-section, mode: edit, initialData: { lesson: @entity.lesson }, fields: [{ name: lesson, label: (i18n/t "lesson.editLabel"), type: string, inputType: textarea, required: true }], submitEvent: SAVE_LESSON, submitLabel: (i18n/t "lesson.save"), cancelEvent: CANCEL_EDIT, cancelLabel: (i18n/t "lesson.cancel"), showCancel: true }
+        ] }
+      }
+        @label "Edit view"
+        @tier "internal"
+      readView : render-ui = {
+        type: container
+        size: md
+        enter: rise
+        children: { type: card, padding: lg, children: [{ type: stack, direction: vertical, gap: xl, children: [
+          { type: breadcrumb, items: [{ label: (i18n/t "lesson.crumbHome"), href: (str/concat @config.prefix "/home") }, { label: (if (and @config.backToCourse (!= @entity.courseId "")) (i18n/t "lesson.crumbCourse") (if (!= @entity.pathTitle "") @entity.pathTitle (i18n/t "lesson.crumbPath"))), href: (str/concat @config.prefix (if (and @config.backToCourse (!= @entity.courseId "")) (str/concat "/courses/" @entity.graphId "/" @entity.courseId) (str/concat "/paths/" @entity.graphId))) }, { label: @entity.conceptName }] },
+          { type: stack, direction: vertical, gap: sm, children: [
+            { type: typography, variant: h1, content: @entity.conceptName },
+            { type: typography, variant: caption, color: muted, content: (if @entity.isSeed (str/concat (i18n/t "lesson.level" { number: (math/max 1 @entity.layer) }) " · " (i18n/t "lesson.seed")) (i18n/t "lesson.level" { number: (math/max 1 @entity.layer) })) },
+            (if (> (array/len @entity.prerequisites) 0) { type: stack, direction: horizontal, gap: xs, align: center, wrap: true, children: [{ type: typography, variant: caption, color: muted, content: (i18n/t "lesson.prerequisites") }, { type: stack, direction: horizontal, gap: xs, wrap: true, children: (array/map @entity.prerequisites (fn p { type: button, variant: ghost, size: sm, icon: corner-down-right, label: (object/get @p name), action: GO_CONCEPT, actionPayload: { routeKey: (object/get @p routeKey) } })) }] } null)
+          ] },
+          { type: stack, direction: horizontal, gap: xs, justify: between, align: center, wrap: true, children: [
+            { type: stack, direction: horizontal, gap: xs, wrap: true, children: [
+              { type: button, variant: ghost, size: sm, icon: message-circle, label: (i18n/t "lesson.ask"), action: ASK_OPEN },
+              { type: button, variant: ghost, size: sm, icon: sticky-note, label: (i18n/t "lesson.note"), action: NOTE_OPEN },
+              { type: button, variant: ghost, size: sm, icon: presentation, label: (i18n/t "lesson.visualize"), action: VISUALIZE },
+              (if @config.companion { type: button, variant: ghost, size: sm, icon: sparkles, label: (i18n/t "lesson.askCompanion"), action: COMPANION_FOCUS } null)
+            ] },
+            { type: menu, trigger: { type: icon-button, icon: more-horizontal, variant: ghost, label: (i18n/t "lesson.more") }, items: [
+              { label: (i18n/t "lesson.edit"), icon: pencil, event: EDIT },
+              { label: (i18n/t "lesson.connect"), icon: users, event: CONNECT }
+            ] }
+          ] },
+          @config.draftsTrait,
+          { type: segment-renderer, segments: @entity.lessonSegments, activationSaveEvent: ACTIVATION_SAVE, reflectionSaveEvent: REFLECTION_SAVE, bloomAnswerEvent: BLOOM_ANSWER, askEvent: ASK_SELECTION, noteEvent: NOTE_SELECTION, askLabel: (i18n/t "lesson.ask"), noteLabel: (i18n/t "lesson.note"), annotationEvent: ANNOTATION_CLICK, annotations: (array/concat (array/map (array/filter @entity.notes (fn n (!= (object/get @n selectedText) ""))) (fn n { id: (object/get @n id), text: (object/get @n selectedText), kind: "note" })) (array/map (array/filter @entity.questions (fn q (!= (object/get @q selectedText) ""))) (fn q { id: (object/get @q id), text: (object/get @q selectedText), kind: "question" }))), userProgress: { activationResponse: @entity.activationResponse, reflectionNotes: @entity.reflectionNotes, bloomAnswered: @entity.bloomAnswered } },
+          { type: stack, direction: vertical, gap: md, align: center, children: [
+            (if (== @entity.masteryLevel 3)
+              { type: stack, direction: vertical, gap: md, align: center, children: [
+                { type: stack, direction: horizontal, gap: sm, align: center, children: [
+                  { type: icon, name: circle-check, color: success },
+                  { type: typography, variant: h3, color: success, content: (i18n/t "lesson.learned") },
+                  { type: button, variant: ghost, size: sm, label: (i18n/t "lesson.unlearn"), action: TOGGLE_LEARNED, disabled: @entity.learnedPending, isLoading: @entity.learnedPending }
+                ] },
+                { type: stack, direction: horizontal, gap: sm, wrap: true, justify: center, children: (array/map @entity.next (fn c { type: button, variant: primary, rightIcon: chevron-right, label: (str/concat (i18n/t "lesson.next") ": " (object/get @c name)), action: GO_CONCEPT, actionPayload: { routeKey: (object/get @c routeKey) } })) }
+              ] }
+              { type: button, variant: primary, icon: check, label: (i18n/t "lesson.markLearned"), action: TOGGLE_LEARNED, disabled: @entity.learnedPending, isLoading: @entity.learnedPending }),
+            { type: stack, direction: horizontal, gap: md, justify: between, align: center, wrap: true, children: [
+              { type: stack, direction: horizontal, gap: sm, wrap: true, children: (array/map @entity.previous (fn c { type: button, variant: ghost, leftIcon: chevron-left, label: (str/concat (i18n/t "lesson.previous") ": " (object/get @c name)), action: GO_CONCEPT, actionPayload: { routeKey: (object/get @c routeKey) } })) },
+              (if (== @entity.masteryLevel 3) null { type: stack, direction: horizontal, gap: sm, wrap: true, children: (array/map @entity.next (fn c { type: button, variant: ghost, rightIcon: chevron-right, label: (str/concat (i18n/t "lesson.next") ": " (object/get @c name)), action: GO_CONCEPT, actionPayload: { routeKey: (object/get @c routeKey) } })) })
+            ] }
+          ] },
+          { type: accordion, items: [{ id: "notes", title: (i18n/t "lesson.notesAndQuestions" { count: (+ (array/len @entity.notes) (array/len @entity.questions)) }), content: { type: stack, direction: vertical, gap: lg, children: [
+            (if (> (array/len @entity.notes) 0)
+              { type: stack, direction: vertical, gap: md, children: [
+                { type: typography, variant: h3, content: (i18n/t "lesson.notesHeading") },
+                { type: stack, direction: vertical, gap: lg, children: (array/map @entity.notes (fn n { type: stack, direction: vertical, gap: xs, children: [
+                  (if (!= (object/get @n selectedText) "") { type: typography, variant: caption, color: muted, content: (object/get @n selectedText) } null),
+                  { type: markdown-content, content: (object/get @n text) },
+                  { type: stack, direction: horizontal, justify: between, align: center, children: [
+                    { type: typography, variant: caption, color: muted, content: (i18n/t "lesson.added" { when: (time/relative (object/get @n timestamp)) }) },
+                    { type: icon-button, icon: trash-2, variant: ghost, label: (i18n/t "lesson.delete"), action: ASK_DELETE_NOTE, actionPayload: { id: (object/get @n id) } }
+                  ] }
+                ] })) }
+              ] } null),
+            (if (> (array/len @entity.questions) 0)
+              { type: stack, direction: vertical, gap: md, children: [
+                { type: typography, variant: h3, content: (i18n/t "lesson.questionsHeading") },
+                { type: stack, direction: vertical, gap: lg, children: (array/map @entity.questions (fn q { type: stack, direction: vertical, gap: xs, children: [
+                  (if (!= (object/get @q selectedText) "") { type: typography, variant: caption, color: muted, content: (object/get @q selectedText) } null),
+                  { type: typography, variant: h4, content: (object/get @q question) },
+                  { type: markdown-content, content: (object/get @q answer) },
+                  { type: stack, direction: horizontal, justify: between, align: center, children: [
+                    { type: typography, variant: caption, color: muted, content: (i18n/t "lesson.added" { when: (time/relative (object/get @q timestamp)) }) },
+                    { type: icon-button, icon: trash-2, variant: ghost, label: (i18n/t "lesson.delete"), action: ASK_DELETE_QUESTION, actionPayload: { id: (object/get @q id) } }
+                  ] }
+                ] })) }
+              ] } null),
+            (if (== (+ (array/len @entity.notes) (array/len @entity.questions)) 0)
+              { type: stack, direction: vertical, gap: sm, children: [
+                { type: typography, variant: body, color: muted, content: (i18n/t "lesson.notesEmpty") },
+                { type: stack, direction: horizontal, gap: sm, wrap: true, children: [
+                  { type: button, variant: ghost, size: sm, icon: sticky-note, label: (i18n/t "lesson.addNote"), action: NOTE_OPEN },
+                  { type: button, variant: ghost, size: sm, icon: message-circle, label: (i18n/t "lesson.askAction"), action: ASK_OPEN }
+                ] }
+              ] } null)
+          ] } }] }
+        ] }] }
+      }
+        @label "Lesson view"
+        @tier "internal"
+      callName : string = "LessonBody"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+  }
+
+  trait LessonAsk -> LessonAskView [client] {
+    initial: closed
+
+    state closed {
+      INIT -> closed
+      ANSWER_PROGRESS -> closed
+      ASK_FAILED -> closed
+      ANSWERED -> closed
+        (emit QUESTION_ADDED { question: ?question })
+      OPEN_ASK -> composing
+        (set @entity.graphId ?graphId)
+        (set @entity.conceptId ?conceptId)
+        (set @entity.selectedText (default ?selectedText ""))
+        (set @entity.question "")
+        (set @entity.answerText "")
+        (set @entity.error "")
+        (render-ui drawer @config.composeView)
+    }
+
+    state composing {
+      INIT -> closed
+        (render-ui drawer null)
+      QUESTION_CHANGED -> composing
+        (set @entity.question ?value)
+      SUBMIT -> asking when (!= (str/trim @entity.question) "")
+        (set @entity.answerText "")
+        (set @entity.model "")
+        (set @entity.error "")
+        (render-ui drawer @config.askingView)
+        (emit KNOWLEDGE_ANSWER_QUESTION { graphId: @entity.graphId, conceptId: @entity.conceptId, question: @entity.question, selectedText: @entity.selectedText, key: (as (str/concat @config.callScope "|" @config.callName "|ANSWERED") CallKey) })
+      CLOSE -> closed
+        (render-ui drawer null)
+    }
+
+    state asking {
+      INIT -> closed
+        (render-ui drawer null)
+      ANSWER_PROGRESS -> asking
+        (set @entity.model (if (== ?phase "start") ?model @entity.model))
+        (set @entity.answerText (if (== ?phase "delta") (str/concat @entity.answerText (default ?text "")) @entity.answerText))
+        (render-ui drawer @config.askingView)
+      ANSWERED -> answered
+        (set @entity.answerText (default (object/get ?question answer) ""))
+        (set @entity.related ?relatedConcepts)
+        (emit QUESTION_ADDED { question: ?question })
+        (render-ui drawer @config.answeredView)
+      ASK_FAILED -> composing
+        (set @entity.error ?error)
+        (render-ui drawer @config.composeView)
+      CLOSE -> closed
+        (render-ui drawer null)
+    }
+
+    state answered {
+      INIT -> closed
+        (render-ui drawer null)
+      ASK_ANOTHER -> composing
+        (set @entity.selectedText "")
+        (set @entity.question "")
+        (set @entity.answerText "")
+        (set @entity.error "")
+        (render-ui drawer @config.composeView)
+      GO_RELATED -> closed
+        (render-ui drawer null)
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" ?graphId "/concepts/" ?routeKey) (str/concat @config.prefix "/paths/" ?graphId "/concepts/" ?routeKey)))
+      CLOSE -> closed
+        (render-ui drawer null)
+    }
+
+    emits {
+      QUESTION_CHANGED -> external {
+        value : string
+      }
+        @description "The question text changed."
+        @tier "internal"
+      QUESTION_ADDED -> external {
+        question : KflowLessonQuestionRow
+      }
+        @description "A question was answered and kept with the lesson."
+        @tier "internal"
+      GO_RELATED -> external {
+        graphId : string!
+        routeKey : string!
+      }
+        @description "A related concept, possibly on another path, was opened."
+        @tier "internal"
+      KNOWLEDGE_ANSWER_QUESTION -> external { graphId : string!, conceptId : string!, question : string!, selectedText : string, key : CallKey }
+    }
+
+    listens {
+      LessonBody.ASK_REQUESTED -> OPEN_ASK
+      OPEN_ASK {
+        graphId : string!
+        conceptId : string!
+        selectedText : string
+      }
+        @description "The learner wants to ask about the lesson."
+        @tier "internal"
+      *.KNOWLEDGE_ANSWER_QUESTION_RESULT -> ANSWERED when (= ?key (str/concat @config.callScope "|" @config.callName "|ANSWERED"))
+      *.KNOWLEDGE_FAILED -> ASK_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|ANSWERED"))
+      *.KNOWLEDGE_PROGRESS -> ANSWER_PROGRESS when (= ?key (str/concat @config.callScope "|" @config.callName "|ANSWERED"))
+      ANSWERED {
+        question : KflowLessonQuestionRow!
+        relatedConcepts : [LessonRelatedConcept]
+      }
+        @description "The answer arrived with the related concepts."
+        @tier "internal"
+      ANSWER_PROGRESS {
+        phase : string
+        text : string
+        model : string
+      }
+        @description "Live progress while the answer is generated."
+        @tier "internal"
+      ASK_FAILED {
+        error : string
+      }
+        @description "The question could not be answered."
+        @tier "internal"
+    }
+
+    config {
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @description "The language prefix every navigation of this trait stays inside."
+        @tier "presentation"
+      composeView : render-ui = {
+        type: drawer
+        title: (i18n/t "lesson.askTitle")
+        width: lg
+        closeEvent: CLOSE
+        children: { type: stack, direction: vertical, gap: md, children: [
+          (if (!= @entity.selectedText "") { type: stack, direction: vertical, gap: xs, children: [{ type: typography, variant: caption, color: muted, content: (i18n/t "lesson.askAbout") }, { type: typography, variant: body, color: muted, content: @entity.selectedText }] } null),
+          (if (!= @entity.error "") { type: alert, variant: error, message: (i18n/t "lesson.askFailed" { question: @entity.question }) } null),
+          { type: textarea, rows: 4, label: (i18n/t "lesson.askLabel"), placeholder: (i18n/t "lesson.askPlaceholder"), onChange: QUESTION_CHANGED },
+          { type: stack, direction: horizontal, justify: end, children: [{ type: button, variant: primary, icon: send, label: (i18n/t "lesson.askSubmit"), action: SUBMIT }] }
+        ] }
+      }
+        @label "Ask view"
+        @tier "internal"
+      askingView : render-ui = {
+        type: drawer
+        title: (i18n/t "lesson.askTitle")
+        width: lg
+        closeEvent: CLOSE
+        children: { type: stack, direction: vertical, gap: md, children: [
+          { type: typography, variant: h3, content: @entity.question },
+          { type: stack, direction: horizontal, gap: sm, align: center, wrap: true, aria-live: polite, children: [
+            { type: spinner, size: sm },
+            { type: typography, variant: caption, color: muted, content: (i18n/t "lesson.answering") },
+            (if (!= @entity.model "") { type: typography, variant: caption, color: muted, content: (str/concat "· " (i18n/t "lesson.generatingModel" { model: @entity.model })) } null)
+          ] },
+          (if (== @entity.answerText "") { type: skeleton, variant: text, rows: 4 } null),
+          (if (!= @entity.answerText "") { type: markdown-content, content: @entity.answerText } null)
+        ] }
+      }
+        @label "Asking view"
+        @tier "internal"
+      answeredView : render-ui = {
+        type: drawer
+        title: (i18n/t "lesson.askTitle")
+        width: lg
+        closeEvent: CLOSE
+        children: { type: stack, direction: vertical, gap: md, children: [
+          { type: typography, variant: h3, content: @entity.question },
+          { type: markdown-content, content: @entity.answerText },
+          (if (> (array/len @entity.related) 0)
+            { type: stack, direction: vertical, gap: sm, children: [
+              { type: typography, variant: h3, content: (i18n/t "lesson.related") },
+              { type: stack, direction: vertical, gap: xs, children: (array/map @entity.related (fn r { type: button, variant: ghost, icon: arrow-right, label: (object/get @r name), action: GO_RELATED, actionPayload: { graphId: (object/get @r graphId), routeKey: (object/get @r routeKey) } })) }
+            ] }
+            { type: typography, variant: caption, color: muted, content: (i18n/t "lesson.noRelated") }),
+          { type: stack, direction: horizontal, justify: end, children: [{ type: button, variant: secondary, icon: message-circle, label: (i18n/t "lesson.askAnother"), action: ASK_ANOTHER }] }
+        ] }
+      }
+        @label "Answer view"
+        @tier "internal"
+      callName : string = "LessonAsk"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+  }
+
+  trait LessonNote -> LessonNoteView [client] {
+    initial: closed
+
+    state closed {
+      INIT -> closed
+      NOTE_ADDED -> closed
+      NOTE_FAILED -> closed
+      OPEN_NOTE -> composing
+        (set @entity.graphId ?graphId)
+        (set @entity.lessonId ?lessonId)
+        (set @entity.selectedText (default ?selectedText ""))
+        (set @entity.text "")
+        (set @entity.error "")
+        (render-ui modal @config.composeView)
+    }
+
+    state composing {
+      INIT -> closed
+        (render-ui modal null)
+      NOTE_CHANGED -> composing
+        (set @entity.text ?value)
+      SAVE_NOTE -> saving when (!= (str/trim @entity.text) "")
+        (render-ui modal @config.savingView)
+        (emit KNOWLEDGE_ADD_NOTE { graphId: @entity.graphId, lessonId: @entity.lessonId, text: @entity.text, selectedText: @entity.selectedText, key: (as (str/concat @config.callScope "|" @config.callName "|NOTE_ADDED") CallKey) })
+      CLOSE -> closed
+        (render-ui modal null)
+    }
+
+    state saving {
+      INIT -> closed
+        (render-ui modal null)
+      NOTE_ADDED -> closed
+        (emit NOTE_SAVED { note: ?note })
+        (notify success (i18n/t "lesson.noteSaved"))
+        (render-ui modal null)
+      NOTE_FAILED -> composing
+        (set @entity.error ?error)
+        (render-ui modal @config.composeView)
+    }
+
+    emits {
+      NOTE_CHANGED -> external {
+        value : string
+      }
+        @description "The note text changed."
+        @tier "internal"
+      NOTE_SAVED -> external {
+        note : KflowLessonNoteRow
+      }
+        @description "A note was attached to the lesson."
+        @tier "internal"
+      KNOWLEDGE_ADD_NOTE -> external { graphId : string!, lessonId : string!, text : string!, selectedText : string, key : CallKey }
+    }
+
+    listens {
+      LessonBody.NOTE_REQUESTED -> OPEN_NOTE
+      OPEN_NOTE {
+        graphId : string!
+        lessonId : string!
+        selectedText : string
+      }
+        @description "The learner wants to attach a note to the lesson."
+        @tier "internal"
+      *.KNOWLEDGE_ADD_NOTE_RESULT -> NOTE_ADDED when (= ?key (str/concat @config.callScope "|" @config.callName "|NOTE_ADDED"))
+      *.KNOWLEDGE_FAILED -> NOTE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|NOTE_ADDED"))
+      NOTE_ADDED {
+        note : KflowLessonNoteRow
+      }
+        @description "The note was saved."
+        @tier "internal"
+      NOTE_FAILED {
+        error : string
+      }
+        @description "The note could not be saved."
+        @tier "internal"
+    }
+
+    config {
+      composeView : render-ui = {
+        type: modal
+        title: (i18n/t "lesson.noteTitle")
+        size: md
+        closeEvent: CLOSE
+        children: { type: stack, direction: vertical, gap: md, children: [
+          (if (!= @entity.selectedText "") { type: typography, variant: body, color: muted, content: @entity.selectedText } null),
+          (if (!= @entity.error "") { type: alert, variant: error, message: (i18n/t "lesson.noteFailed" { text: @entity.text }) } null),
+          { type: textarea, rows: 4, label: (i18n/t "lesson.noteLabel"), placeholder: (i18n/t "lesson.notePlaceholder"), onChange: NOTE_CHANGED },
+          { type: stack, direction: horizontal, gap: sm, justify: end, children: [
+            { type: button, variant: ghost, label: (i18n/t "lesson.cancel"), action: CLOSE },
+            { type: button, variant: primary, icon: check, label: (i18n/t "lesson.saveNote"), action: SAVE_NOTE }
+          ] }
+        ] }
+      }
+        @label "Note view"
+        @tier "internal"
+      savingView : render-ui = {
+        type: modal
+        title: (i18n/t "lesson.noteTitle")
+        size: md
+        showCloseButton: false
+        children: { type: loading-state, message: (i18n/t "lesson.saving") }
+      }
+        @label "Saving view"
+        @tier "internal"
+      callName : string = "LessonNote"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+  }
+
+  trait LessonViz -> LessonVizView [client] {
+    initial: closed
+
+    state closed {
+      INIT -> closed
+      VIZ_DONE -> closed
+      VIZ_FAILED -> closed
+      OPEN_VIZ -> loading
+        (set @entity.graphId ?graphId)
+        (set @entity.conceptId ?conceptId)
+        (set @entity.subject ?subject)
+        (set @entity.context (default ?context ""))
+        (set @entity.markerDescription (default ?markerDescription ""))
+        (render-ui drawer @config.loadingView)
+        (emit VIZ_GENERATE { subject: ?subject, context: (str/concat (default ?context "") (if (= (default ?markerDescription "") "") "" (str/concat "\nWhat the lesson asks to visualise: " (default ?markerDescription "")))) })
+    }
+
+    state loading {
+      INIT -> closed
+        (render-ui drawer null)
+      VIZ_DONE -> ready when (and (== ?mode "std-learn-predict") (!= (json/parse ?roster PredictRoster) null))
+        (set @entity.mode ?mode)
+        (render-ui drawer @config.readyView)
+        (emit VIZ_ROSTER_PREDICT { mode: ?mode, scenarios: (object/get (json/parse ?roster PredictRoster) scenarios) })
+      VIZ_DONE -> failed when (and (== ?mode "std-learn-predict") (= (json/parse ?roster PredictRoster) null))
+        (set @entity.error "The generated roster could not be read.")
+        (render-ui drawer @config.failedView)
+      VIZ_DONE -> ready when (and (== ?mode "std-learn-classify") (!= (json/parse ?roster ClassifyRoster) null))
+        (set @entity.mode ?mode)
+        (render-ui drawer @config.readyView)
+        (emit VIZ_ROSTER_CLASSIFY { mode: ?mode, items: (object/get (json/parse ?roster ClassifyRoster) items), categories: (object/get (json/parse ?roster ClassifyRoster) categories) })
+      VIZ_DONE -> failed when (and (== ?mode "std-learn-classify") (= (json/parse ?roster ClassifyRoster) null))
+        (set @entity.error "The generated roster could not be read.")
+        (render-ui drawer @config.failedView)
+      VIZ_DONE -> ready when (and (== ?mode "std-learn-stepper") (!= (json/parse ?roster StepperRoster) null))
+        (set @entity.mode ?mode)
+        (render-ui drawer @config.readyView)
+        (emit VIZ_ROSTER_STEPPER { mode: ?mode, stages: (object/get (json/parse ?roster StepperRoster) stages), categories: (object/get (json/parse ?roster StepperRoster) categories), categorySummaries: (object/get (json/parse ?roster StepperRoster) categorySummaries) })
+      VIZ_DONE -> failed when (and (== ?mode "std-learn-stepper") (= (json/parse ?roster StepperRoster) null))
+        (set @entity.error "The generated roster could not be read.")
+        (render-ui drawer @config.failedView)
+      VIZ_DONE -> ready when (and (== ?mode "std-learn-diagram") (!= (json/parse ?roster DiagramRoster) null))
+        (set @entity.mode ?mode)
+        (render-ui drawer @config.readyView)
+        (emit VIZ_ROSTER_DIAGRAM { mode: ?mode, parts: (object/get (json/parse ?roster DiagramRoster) parts), links: (object/get (json/parse ?roster DiagramRoster) links) })
+      VIZ_DONE -> failed when (and (== ?mode "std-learn-diagram") (= (json/parse ?roster DiagramRoster) null))
+        (set @entity.error "The generated roster could not be read.")
+        (render-ui drawer @config.failedView)
+      VIZ_DONE -> ready when (and (== ?mode "std-learn-estimate") (!= (json/parse ?roster EstimateRoster) null))
+        (set @entity.mode ?mode)
+        (render-ui drawer @config.readyView)
+        (emit VIZ_ROSTER_ESTIMATE { mode: ?mode, prompts: (object/get (json/parse ?roster EstimateRoster) prompts) })
+      VIZ_DONE -> failed when (and (== ?mode "std-learn-estimate") (= (json/parse ?roster EstimateRoster) null))
+        (set @entity.error "The generated roster could not be read.")
+        (render-ui drawer @config.failedView)
+      VIZ_DONE -> ready when (and (== ?mode "std-learn-scenario") (!= (json/parse ?roster ScenarioRoster) null))
+        (set @entity.mode ?mode)
+        (render-ui drawer @config.readyView)
+        (emit VIZ_ROSTER_SCENARIO { mode: ?mode, nodes: (object/get (json/parse ?roster ScenarioRoster) nodes), startId: (object/get (json/parse ?roster ScenarioRoster) startId) })
+      VIZ_DONE -> failed when (and (== ?mode "std-learn-scenario") (= (json/parse ?roster ScenarioRoster) null))
+        (set @entity.error "The generated roster could not be read.")
+        (render-ui drawer @config.failedView)
+      VIZ_DONE -> ready when (and (== ?mode "std-learn-arrangement") (!= (json/parse ?roster ArrangementRoster) null))
+        (set @entity.mode ?mode)
+        (render-ui drawer @config.readyView)
+        (emit VIZ_ROSTER_ARRANGEMENT { mode: ?mode, items: (object/get (json/parse ?roster ArrangementRoster) items) })
+      VIZ_DONE -> failed when (and (== ?mode "std-learn-arrangement") (= (json/parse ?roster ArrangementRoster) null))
+        (set @entity.error "The generated roster could not be read.")
+        (render-ui drawer @config.failedView)
+      VIZ_DONE -> ready when (and (== ?mode "std-learn-trace-player") (!= (json/parse ?roster TracePlayerRoster) null))
+        (set @entity.mode ?mode)
+        (render-ui drawer @config.readyView)
+        (emit VIZ_ROSTER_TRACE_PLAYER { mode: ?mode, frames: (object/get (json/parse ?roster TracePlayerRoster) frames) })
+      VIZ_DONE -> failed when (and (== ?mode "std-learn-trace-player") (= (json/parse ?roster TracePlayerRoster) null))
+        (set @entity.error "The generated roster could not be read.")
+        (render-ui drawer @config.failedView)
+      VIZ_DONE -> unavailable when (not (array/includes @config.supportedModes ?mode))
+        (set @entity.mode ?mode)
+        (render-ui drawer @config.unavailableView)
+      VIZ_FAILED -> failed
+        (set @entity.error ?error)
+        (render-ui drawer @config.failedView)
+      CLOSE -> closed
+        (render-ui drawer null)
+    }
+
+    state ready {
+      INIT -> closed
+        (render-ui drawer null)
+      VIZ_REGENERATE -> loading
+        (render-ui drawer @config.loadingView)
+        (emit VIZ_GENERATE { subject: @entity.subject, context: (str/concat @entity.context (if (= @entity.markerDescription "") "" (str/concat "\nWhat the lesson asks to visualise: " @entity.markerDescription))) })
+      CLOSE -> closed
+        (render-ui drawer null)
+    }
+
+    state unavailable {
+      INIT -> closed
+        (render-ui drawer null)
+      VIZ_REGENERATE -> loading
+        (render-ui drawer @config.loadingView)
+        (emit VIZ_GENERATE { subject: @entity.subject, context: (str/concat @entity.context (if (= @entity.markerDescription "") "" (str/concat "\nWhat the lesson asks to visualise: " @entity.markerDescription))) })
+      CLOSE -> closed
+        (render-ui drawer null)
+    }
+
+    state failed {
+      INIT -> closed
+        (render-ui drawer null)
+      VIZ_REGENERATE -> loading
+        (render-ui drawer @config.loadingView)
+        (emit VIZ_GENERATE { subject: @entity.subject, context: (str/concat @entity.context (if (= @entity.markerDescription "") "" (str/concat "\nWhat the lesson asks to visualise: " @entity.markerDescription))) })
+      CLOSE -> closed
+        (render-ui drawer null)
+    }
+
+    emits {
+      VIZ_ROSTER_PREDICT {
+        mode : string!
+        scenarios : [VizPredictScenario]!
+      }
+        @description "The predict roster, fed to the embedded instrument whose matchMode is std-learn-predict."
+        @tier "domain"
+      VIZ_ROSTER_CLASSIFY {
+        mode : string!
+        items : [VizClassifyItem]!
+        categories : [VizClassifyCategory]!
+      }
+        @description "The classify roster, fed to the embedded instrument whose matchMode is std-learn-classify."
+        @tier "domain"
+      VIZ_ROSTER_STEPPER {
+        mode : string!
+        stages : [VizStepperStage]!
+        categories : [VizStepperCategory]!
+        categorySummaries : [VizStepperSummary]!
+      }
+        @description "The stepper roster, fed to the embedded instrument whose matchMode is std-learn-stepper."
+        @tier "domain"
+      VIZ_ROSTER_DIAGRAM {
+        mode : string!
+        parts : [VizDiagramPart]!
+        links : [VizDiagramLink]!
+      }
+        @description "The diagram roster, fed to the embedded instrument whose matchMode is std-learn-diagram."
+        @tier "domain"
+      VIZ_ROSTER_ESTIMATE {
+        mode : string!
+        prompts : [VizEstimatePrompt]!
+      }
+        @description "The estimate roster, fed to the embedded instrument whose matchMode is std-learn-estimate."
+        @tier "domain"
+      VIZ_ROSTER_SCENARIO {
+        mode : string!
+        nodes : [VizScenarioNode]!
+        startId : string!
+      }
+        @description "The scenario roster, fed to the embedded instrument whose matchMode is std-learn-scenario."
+        @tier "domain"
+      VIZ_ROSTER_ARRANGEMENT {
+        mode : string!
+        items : [VizArrangementItem]!
+      }
+        @description "The arrangement roster, fed to the embedded instrument whose matchMode is std-learn-arrangement."
+        @tier "domain"
+      VIZ_ROSTER_TRACE_PLAYER {
+        mode : string!
+        frames : [VizTraceFrame]!
+      }
+        @description "The trace-player roster, fed to the embedded instrument whose matchMode is std-learn-trace-player."
+        @tier "domain"
+      VIZ_GENERATE {
+        subject : string!
+        context : string
+      }
+        @description "Ask the generator for an instrument and roster for the concept."
+        @tier "internal"
+    }
+
+    listens {
+      LessonBody.VISUALIZE_REQUESTED -> OPEN_VIZ
+      OPEN_VIZ {
+        graphId : string!
+        conceptId : string!
+        subject : string!
+        context : string
+        markerDescription : string
+      }
+        @description "The learner asked for a visualisation of the concept."
+        @tier "internal"
+      LessonVizGen.GENERATED -> VIZ_DONE
+      VIZ_DONE {
+        behavior : string!
+        mode : string!
+        roster : string!
+      }
+        @description "The generator chose an instrument and wrote its roster."
+        @tier "internal"
+      LessonVizGen.GENERATION_FAILED -> VIZ_FAILED
+      VIZ_FAILED {
+        error : string!
+      }
+        @description "No visualisation could be generated."
+        @tier "internal"
+    }
+
+    config {
+      supportedModes : [string] = ["std-learn-predict", "std-learn-classify", "std-learn-stepper", "std-learn-diagram", "std-learn-estimate", "std-learn-scenario", "std-learn-arrangement", "std-learn-trace-player"]
+        @label "Embedded instruments"
+        @description "The std learning instruments this page embeds; a visualisation naming any other instrument shows a not-available message."
+        @tier "presentation"
+      loadingView : render-ui = {
+        type: drawer
+        title: (i18n/t "lesson.vizTitle")
+        width: xl
+        closeEvent: CLOSE
+        children: { type: stack, direction: vertical, gap: md, children: [
+          { type: loading-state, message: (i18n/t "lesson.vizLoading") }
+        ] }
+      }
+        @label "Loading view"
+        @tier "internal"
+      failedView : render-ui = {
+        type: drawer
+        title: (i18n/t "lesson.vizTitle")
+        width: xl
+        closeEvent: CLOSE
+        children: { type: error-state, title: (i18n/t "lesson.vizFailed"), message: @entity.error, retryEvent: VIZ_REGENERATE }
+      }
+        @label "Failed view"
+        @tier "internal"
+      unavailableView : render-ui = {
+        type: drawer
+        title: (i18n/t "lesson.vizTitle")
+        width: xl
+        closeEvent: CLOSE
+        children: { type: stack, direction: vertical, gap: md, children: [
+          { type: empty-state, icon: presentation, title: (i18n/t "lesson.vizUnavailableTitle"), description: (i18n/t "lesson.vizUnavailableBody" { mode: @entity.mode }), actionLabel: (i18n/t "lesson.vizRetry"), actionEvent: VIZ_REGENERATE }
+        ] }
+      }
+        @label "Not-available view"
+        @tier "internal"
+      readyView : render-ui = {
+        type: drawer
+        title: (i18n/t "lesson.vizTitle")
+        width: xl
+        closeEvent: CLOSE
+        children: { type: stack, direction: vertical, gap: md, children: [
+          @trait.VizPredict,
+          @trait.VizClassify,
+          @trait.VizStepper,
+          @trait.VizDiagram,
+          @trait.VizEstimate,
+          @trait.VizScenario,
+          @trait.VizArrangement,
+          @trait.VizTrace,
+          { type: stack, direction: horizontal, justify: end, children: [{ type: button, variant: secondary, icon: refresh-cw, label: (i18n/t "lesson.vizRegenerate"), action: VIZ_REGENERATE }] }
+        ] }
+      }
+        @label "Visualisation view"
+        @tier "internal"
+    }
+  }
+
+  trait VizPredict = Predict.traits.PredictSim {
+    listens {
+      LessonViz.VIZ_ROSTER_PREDICT -> ROSTER_LOADED
+    }
+
+    config {
+      rosterSource: "event"
+      matchMode: "std-learn-predict"
+    }
+  }
+
+  trait VizClassify = Classify.traits.LearnClassifySim {
+    listens {
+      LessonViz.VIZ_ROSTER_CLASSIFY -> ROSTER_LOADED
+    }
+
+    config {
+      rosterSource: "event"
+      matchMode: "std-learn-classify"
+    }
+  }
+
+  trait VizStepper = Stepper.traits.LearnStepperSim {
+    listens {
+      LessonViz.VIZ_ROSTER_STEPPER -> ROSTER_LOADED
+    }
+
+    config {
+      rosterSource: "event"
+      matchMode: "std-learn-stepper"
+    }
+  }
+
+  trait VizDiagram = Diagram.traits.LearnDiagramSim {
+    listens {
+      LessonViz.VIZ_ROSTER_DIAGRAM -> ROSTER_LOADED
+    }
+
+    config {
+      rosterSource: "event"
+      matchMode: "std-learn-diagram"
+    }
+  }
+
+  trait VizEstimate = Estimate.traits.EstimateSim {
+    listens {
+      LessonViz.VIZ_ROSTER_ESTIMATE -> ROSTER_LOADED
+    }
+
+    config {
+      rosterSource: "event"
+      matchMode: "std-learn-estimate"
+    }
+  }
+
+  trait VizScenario = Scenario.traits.ScenarioSim {
+    listens {
+      LessonViz.VIZ_ROSTER_SCENARIO -> ROSTER_LOADED
+    }
+
+    config {
+      rosterSource: "event"
+      matchMode: "std-learn-scenario"
+    }
+  }
+
+  trait VizArrangement = Arrangement.traits.LearnArrangementSim {
+    listens {
+      LessonViz.VIZ_ROSTER_ARRANGEMENT -> ROSTER_LOADED
+    }
+
+    config {
+      rosterSource: "event"
+      matchMode: "std-learn-arrangement"
+    }
+  }
+
+  trait VizTrace = TracePlayer.traits.TracePlayerSim {
+    listens {
+      LessonViz.VIZ_ROSTER_TRACE_PLAYER -> ROSTER_LOADED
+    }
+
+    config {
+      rosterSource: "event"
+      matchMode: "std-learn-trace-player"
+    }
+  }
+
+  trait LessonDrafts = Draft.traits.AgentDraftBar {}
+  trait LessonParse = Segments.traits.LessonSegments {
+    listens {
+      LessonBody.PARSE_LESSON -> PARSE_LESSON
+    }
+  }
+  trait LessonVizGen = Gen.traits.LearnGenerate {
+    config {
+      toolRoles: ["learner"]
+      instruments: ["almadar-std/std-learn-predict", "almadar-std/std-learn-classify", "almadar-std/std-learn-stepper", "almadar-std/std-learn-diagram", "almadar-std/std-learn-estimate", "almadar-std/std-learn-scenario", "almadar-std/std-learn-arrangement", "almadar-std/std-learn-trace-player"]
+      chooseEvent: KflowLesson.LessonVizGen.CHOOSE
+      fillEvent: KflowLesson.LessonVizGen.FILL
+    }
+    listens {
+      LessonViz.VIZ_GENERATE -> GENERATE
+      CHOOSE
+      FILL
+      LessonVizGenTools.ASSISTANT_REPLIED -> ASSISTANT_REPLIED
+      LessonVizGenTools.ASSISTANT_REPLY_FAILED -> TOOLS_FAILED
+      TOOLS_FAILED
+    }
+  }
+  trait LessonVizGenTools = Gen.traits.LearnGenerateTools {
+    listens {
+      LessonVizGen.CONVERSE -> CONVERSE
+      LessonVizGenLlm.LLM_TOOLS_REQUESTED -> ToolsRequested
+      LessonVizGenLlm.LLM_TOOLS_STEP -> ToolsStep
+      LessonVizGenLlm.LLM_CALL_TOOLS_RESULT -> ToolsReplied
+      LessonVizGenLlm.LLM_FAILED -> ToolsFailed
+      LessonVizGenLlm.LLM_CANCELLED -> ToolsCancelled
+      ToolsRequested {
+        session : string!
+        calls : [ToolCall]!
+      }
+      ToolsStep {
+        activity : AgentActivity!
+      }
+      ToolsReplied {
+        reply : string!
+        steps : [AgentActivity]!
+        usage : AgentUsage!
+      }
+      ToolsFailed {
+        code : string
+        message : string!
+      }
+      ToolsCancelled {
+        key : string!
+      }
+    }
+  }
+  trait LessonVizGenLlm = Gen.traits.LearnGenerateLlm {
+    config {
+      provider: deepseek
+      basePath: "/v1"
+      model: "deepseek-v4-flash"
+    }
+    listens {
+      LessonVizGenChatRequest.HTTP_RESULT -> LLM_CHAT_WIRE_RESULT
+      LessonVizGenChatRequest.HTTP_REQUEST_FAILED -> LLM_CHAT_WIRE_FAILED
+      LessonVizGenChatRequest.HTTP_REQUEST_REFUSED -> LLM_CHAT_WIRE_REFUSED
+      LessonVizGenChatHttp.HTTP_STREAM_EVENT -> LLM_CHAT_WIRE_STREAM
+      LessonVizGenTools.LLM_CALL_TOOLS -> LLM_CALL_TOOLS
+      LessonVizGenTools.LLM_TOOLS_ANSWERED -> LLM_TOOLS_ANSWERED
+      LessonVizGenTools.LLM_CANCEL -> LLM_CANCEL
+    }
+  }
+
+  trait LessonVizGenChatRequest = Req.traits.HttpRequest {
+    listens {
+      LessonVizGenChatRequestDelay.ELAPSED -> RETRY_ELAPSED
+      LessonVizGenChatRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
+      LessonVizGenLlm.LLM_CHAT_WIRE -> HTTP_REQUEST
+      LessonVizGenLlm.LLM_CHAT_WIRE_CANCEL -> HTTP_REQUEST_CANCEL
+      LessonVizGenChatHttp.HTTP_REPLIED -> HTTP_REPLIED
+      LessonVizGenChatHttp.HTTP_FAILED -> HTTP_FAILED
+    }
+  }
+
+  trait LessonVizGenChatRequestDelay = Req.traits.RequestDelay {
+    listens {
+      LessonVizGenChatRequest.RETRY_WAIT -> START
+      LessonVizGenChatRequest.RETRY_STOP -> CANCEL
+    }
+  }
+
+  trait LessonVizGenChatRequestDeadline = Req.traits.RequestDeadline {
+    listens {
+      LessonVizGenChatRequest.TIMEOUT_START -> START
+      LessonVizGenChatRequest.TIMEOUT_STOP -> CANCEL
+    }
+  }
+
+  trait LessonVizGenChatHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      LessonVizGenChatHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait LessonVizGenChatHttp = Http.traits.HttpClient {
+    config {
+      host: "api.deepseek.com"
+      port: 443
+      tls: true
+      serverName: "api.deepseek.com"
+      credential: "DEEPSEEK_API_KEY"
+      credentialHeader: "authorization"
+      credentialPrefix: "Bearer "
+    }
+    listens {
+      LessonVizGenChatRequest.HTTP_SEND -> HTTP_SEND
+      LessonVizGenChatRequest.HTTP_CANCEL -> HTTP_CANCEL
+      LessonVizGenChatHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      LessonVizGenChatHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      LessonVizGenChatHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  page "/paths/:graphId/concepts/:routeKey" as KflowLessonPage -> LessonLayout, LessonBody, LessonParse, LessonRecent, LessonRoute, LessonAsk, LessonNote, LessonViz, LessonVizGen, LessonVizGenTools, LessonVizGenLlm, LessonVizGenChatRequest, LessonVizGenChatRequestDelay, LessonVizGenChatRequestDeadline, LessonVizGenChatHttp, LessonVizGenChatHttpFrame, NoteDeleteConfirm, QuestionDeleteConfirm, VizPredict, VizClassify, VizStepper, VizDiagram, VizEstimate, VizScenario, VizArrangement, VizTrace, LessonLanguage, LessonThemeMenu
+}

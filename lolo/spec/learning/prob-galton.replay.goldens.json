@@ -1,0 +1,55 @@
+{
+ "atom": "learning/atoms/std-prob-galton.lolo",
+ "trait": "GaltonSim",
+ "cases": [
+  {
+   "id": "step-before-the-bins-are-seeded-still-draws-a-histogram",
+   "note": "G-BEHAVIORS-141: binCounts is still [] (no reset yet); the step must not put a null bar value into array/max",
+   "entity": {
+    "active": true,
+    "done": false,
+    "bodies": [],
+    "binCounts": []
+   },
+   "steps": [
+    {
+     "event": "LEARN_STEP",
+     "payload": {},
+     "from": "idle",
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "GALTON_UPDATED"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-step-with-seeded-bins-draws-a-histogram",
+   "entity": {
+    "active": true,
+    "done": false,
+    "bodies": [],
+    "binCounts": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+   },
+   "steps": [
+    {
+     "event": "LEARN_STEP",
+     "payload": {},
+     "from": "idle",
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "GALTON_UPDATED"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

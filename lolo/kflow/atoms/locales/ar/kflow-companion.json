@@ -1,0 +1,14 @@
+{
+  "chat.placeholder": "اسأل عن مساراتك أو عمّا تدرسه تالياً…",
+  "chat.greeting": "مرحباً، أنا رفيقك في التعلم. اسألني عن مساراتك أو عمّا تدرسه تالياً.",
+  "chat.suggestionHistory": "الاقتراحات السابقة",
+  "chat.runHistory": "سجل النشاط",
+  "chat.suggestions": "الاقتراحات",
+  "chat.newChat": "محادثة جديدة",
+  "chat.chats": "المحادثات السابقة",
+  "chat.memory": "ما أتذكره",
+  "chat.untitled": "محادثة جديدة",
+  "chat.chatsEmpty": "لا توجد محادثات بعد",
+  "chat.memoryEmpty": "لا شيء محفوظ بعد",
+  "chat.back": "العودة إلى المحادثة"
+}

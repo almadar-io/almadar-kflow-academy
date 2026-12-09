@@ -1,0 +1,117 @@
+app knowledge-explain-front [
+  version: "1.0.0",
+  description: "knowledge-explain-front — the per-visitor front of knowledge-explain: it takes the requests one at a time, forwards each to the workers and answers under the key the request came with.",
+]
+type FrontAsk_KNOWLEDGE_EXPLAIN = { event : "KNOWLEDGE_EXPLAIN"!, key : CallKey!, req : FrontReq_KNOWLEDGE_EXPLAIN! }
+type ExplainFrontAsk = FrontAsk_KNOWLEDGE_EXPLAIN
+type FrontReq_KNOWLEDGE_EXPLAIN = { graphId : string!, conceptId : string!, simple : boolean? }
+orbital KnowledgeExplainFrontOrbital {
+  entity ExplainFrontRun [runtime] {
+    id : string!
+    key : CallKey
+    cancelled : boolean = false
+    event : string = ""
+    backlog : [ExplainFrontAsk] = []
+  }
+
+  trait ExplainFront -> ExplainFrontRun [client] {
+    @description "Takes the atom's requests one at a time and answers each with the key it came with: a request that arrives while another runs waits its turn, and the answer, the failure and the progress of the running one are sent out under its key so a caller hears only its own."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      KNOWLEDGE_CANCEL -> idle
+      KNOWLEDGE_EXPLAIN -> idle when (or (= ?graphId null) (= ?conceptId null))
+        (emit KNOWLEDGE_FAILED { action: "explain", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?conceptId null) "conceptId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_EXPLAIN -> busy when (not (or (= ?graphId null) (= ?conceptId null)))
+        (set @entity.key ?key)
+        (set @entity.cancelled false)
+        (set @entity.event "explain")
+        (emit FWD_KNOWLEDGE_EXPLAIN { graphId: ?graphId, conceptId: ?conceptId, simple: ?simple })
+      FrontNext -> idle when (= (array/len @entity.backlog) 0)
+      FrontNext -> busy when (and (> (array/len @entity.backlog) 0) (= (object/get (array/first @entity.backlog) event "") "KNOWLEDGE_EXPLAIN"))
+        (let ((ask (as (array/first @entity.backlog) FrontAsk_KNOWLEDGE_EXPLAIN)))
+          (do
+            (set @entity.key (object/get @ask key))
+            (set @entity.cancelled false)
+            (set @entity.event "explain")
+            (emit FWD_KNOWLEDGE_EXPLAIN { graphId: (object/get (object/get @ask req) graphId), conceptId: (object/get (object/get @ask req) conceptId), simple: (object/get (object/get @ask req) simple null) })))
+        (set @entity.backlog (array/drop @entity.backlog 1))
+    }
+
+    state busy for 1500s {
+      INIT -> busy
+      KNOWLEDGE_EXPLAIN -> busy when (or (= ?graphId null) (= ?conceptId null))
+        (emit KNOWLEDGE_FAILED { action: "explain", code: "VALIDATION_ERROR", error: (str/join [(if (= ?graphId null) "graphId: Required" ""), (if (= ?conceptId null) "conceptId: Required" "")] "; "), key: ?key })
+      KNOWLEDGE_EXPLAIN -> busy when (not (or (= ?graphId null) (= ?conceptId null)))
+        (set @entity.backlog (array/append @entity.backlog { event: "KNOWLEDGE_EXPLAIN", key: ?key, req: { graphId: ?graphId, conceptId: ?conceptId, simple: ?simple } }))
+      Done_KNOWLEDGE_EXPLAIN_RESULT -> idle when (and (not @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_EXPLAIN_RESULT { lessonId: ?lessonId, lesson: ?lesson, key: @entity.key })
+        (emit FrontNext)
+      Done_KNOWLEDGE_EXPLAIN_RESULT -> idle when (and @entity.cancelled (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      ;; no key means no ask in flight, so there is no caller to answer and the queue moves on
+      Done_KNOWLEDGE_EXPLAIN_RESULT -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Fail_Front -> busy when (!= ?action @entity.event)
+      Fail_Front -> idle when (and (and (= ?action @entity.event) (not @entity.cancelled)) (!= @entity.key null))
+        (emit KNOWLEDGE_FAILED { action: ?action, error: ?error, code: ?code, key: @entity.key })
+        (emit FrontNext)
+      Fail_Front -> idle when (and (and (= ?action @entity.event) @entity.cancelled) (!= @entity.key null))
+        (emit KNOWLEDGE_CANCELLED { key: @entity.key })
+        (emit FrontNext)
+      Fail_Front -> idle when (= @entity.key null)
+        (emit FrontNext)
+      Prog_Front -> busy when (and (and (not @entity.cancelled) (= ?action @entity.event)) (!= @entity.key null))
+        (emit KNOWLEDGE_PROGRESS { action: ?action, phase: ?phase, text: ?text, at: ?at, model: ?model, field: ?field, key: @entity.key })
+      Prog_Front -> busy when (= @entity.key null)
+      KNOWLEDGE_CANCEL -> busy when (= ?key @entity.key)
+        (set @entity.cancelled true)
+      KNOWLEDGE_CANCEL -> busy when (and (!= ?key @entity.key) (array/some @entity.backlog (fn a (= (object/get @a key "") ?key))))
+        (set @entity.backlog (array/filter @entity.backlog (fn a (!= (object/get @a key "") ?key))))
+        (emit KNOWLEDGE_CANCELLED { key: ?key })
+      KNOWLEDGE_CANCEL -> busy when (and (!= ?key @entity.key) (not (array/some @entity.backlog (fn a (= (object/get @a key "") ?key)))))
+      TIMEOUT -> idle when (!= @entity.key null)
+        (emit KNOWLEDGE_FAILED { action: @entity.event, code: "SERVICE_ERROR", error: "The request was not answered in time", key: @entity.key })
+        (emit FrontNext)
+      TIMEOUT -> idle when (= @entity.key null)
+        (emit FrontNext)
+    }
+
+    emits {
+      KNOWLEDGE_EXPLAIN_RESULT -> external { lessonId : string!, lesson : string!, key : CallKey }
+        @description "The answer to a request, under the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_FAILED -> external { action : string!, error : string!, code : string!, key : CallKey }
+        @description "The request failed: the action, a code (VALIDATION_ERROR, AUTH_ERROR, SERVICE_ERROR), the reason and the key the request came with."
+        @tier "primary"
+      KNOWLEDGE_PROGRESS -> external { action : string!, phase : "start" | "delta" | "step"!, text : string!, at : number, model : string!, field : string, key : CallKey }
+        @description "Progress of a model step under the key of the request that runs it."
+        @tier "secondary"
+      FWD_KNOWLEDGE_EXPLAIN -> external { graphId : string!, conceptId : string!, simple : boolean? }
+      KNOWLEDGE_CANCELLED -> external { key : CallKey! }
+        @description "A request was cancelled before its answer was sent: the key it came with. The model step already running is not stopped; its answer is dropped."
+        @tier "secondary"
+      FrontNext
+    }
+
+    listens {
+      *.KNOWLEDGE_CANCEL -> KNOWLEDGE_CANCEL
+      KNOWLEDGE_CANCEL -> input { key : CallKey! }
+        @description "Cancel the request that came with this key: if it waits it is removed, if it runs its answer is dropped."
+        @tier "secondary"
+      *.KNOWLEDGE_EXPLAIN -> KNOWLEDGE_EXPLAIN
+      KNOWLEDGE_EXPLAIN -> input { graphId : string!, conceptId : string!, simple : boolean?, key : CallKey! }
+        @description "Write (or rewrite) a concept's lesson; simple leaves out the learning-science tags and the visualizations."
+        @synonyms "explain concept, write lesson, generate lesson"
+        @tier "domain"
+      *.KNOWLEDGE_EXPLAIN_ANSWERED -> Done_KNOWLEDGE_EXPLAIN_RESULT
+      Done_KNOWLEDGE_EXPLAIN_RESULT { lessonId : string!, lesson : string! }
+      *.KNOWLEDGE_ASK_FAILED -> Fail_Front
+      Fail_Front { action : string!, error : string!, code : string! }
+      *.KNOWLEDGE_ASK_PROGRESS -> Prog_Front
+      Prog_Front { action : string!, phase : "start" | "delta" | "step"!, text : string!, at : number, model : string!, field : string }
+    }
+  }
+}

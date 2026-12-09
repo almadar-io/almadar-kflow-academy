@@ -1,0 +1,887 @@
+{
+  "atom": "knowledge/atoms/knowledge-lesson.lolo",
+  "trait": "ConceptDetailReader",
+  "note": "knowledge-lesson ConceptDetailReader takes each ask on a keyed row: the concept detail and the failure go out under the key the row was started with, and an ask that lands on a busy row is queued on that row.",
+  "cases": [
+    {
+      "id": "a-read-concept-answers-under-the-callers-key",
+      "steps": [
+        {
+          "event": "DetailDone",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "callKey": "k1",
+            "queue": [],
+            "detail": {
+              "concept": {
+                "id": "c1",
+                "name": "Ownership"
+              },
+              "pathTitle": "Rust",
+              "lessonId": "l1",
+              "lesson": "text",
+              "prerequisites": [],
+              "parents": [],
+              "previous": [],
+              "next": [],
+              "notes": [],
+              "questions": []
+            }
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_CONCEPT_DETAIL_RESULT",
+                "payload": {
+                  "key": "k1",
+                  "concept": {
+                    "id": "c1",
+                    "name": "Ownership"
+                  },
+                  "pathTitle": "Rust",
+                  "lessonId": "l1",
+                  "lesson": "text",
+                  "prerequisites": [],
+                  "parents": [],
+                  "previous": [],
+                  "next": [],
+                  "notes": [],
+                  "questions": []
+                }
+              },
+              {
+                "event": "DetailNext"
+              }
+            ],
+            "neverEmits": [
+              "KNOWLEDGE_CONCEPT_DETAIL_ANSWERED"
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-failed-read-reports-under-the-callers-key",
+      "steps": [
+        {
+          "event": "DetailFail",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "callKey": "k2",
+            "queue": []
+          },
+          "payload": {
+            "message": "Concept x not found in path g1"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_FAILED",
+                "payload": {
+                  "action": "conceptDetail",
+                  "code": "SERVICE_ERROR",
+                  "error": "Concept x not found in path g1",
+                  "key": "k2"
+                }
+              }
+            ],
+            "neverEmits": [
+              "KNOWLEDGE_ASK_FAILED"
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-second-ask-on-a-busy-row-is-queued",
+      "steps": [
+        {
+          "event": "KNOWLEDGE_CONCEPT_DETAIL",
+          "from": "viewing",
+          "entity": {
+            "id": "r",
+            "graphId": "g1",
+            "routeKey": "YQ",
+            "callKey": "k3",
+            "queue": []
+          },
+          "payload": {
+            "graphId": "g1",
+            "routeKey": "Yg",
+            "key": "k3"
+          },
+          "expect": {
+            "state": "viewing",
+            "entity": {
+              "queue": [
+                {
+                  "graphId": "g1",
+                  "routeKey": "Yg",
+                  "bundle": false
+                }
+              ]
+            },
+            "neverEmits": [
+              "KNOWLEDGE_FAILED"
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "control-an-empty-queue-ends-the-run",
+      "steps": [
+        {
+          "event": "DetailNext",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "callKey": "k4",
+            "queue": []
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "PATH_VIEW_ASK"
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-path-view-answer-with-the-rows-key-that-misses-the-concept-fails",
+      "steps": [
+        {
+          "event": "DetailViewed",
+          "from": "viewing",
+          "entity": {
+            "id": "r",
+            "callKey": "k5",
+            "conceptId": "c1",
+            "graphId": "g1",
+            "queue": []
+          },
+          "payload": {
+            "askKey": "r",
+            "requester": "detail",
+            "graphId": "g1",
+            "found": true,
+            "concepts": [
+              {
+                "id": "other",
+                "name": "Other"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DetailFail",
+                "payload": {
+                  "message": "Concept c1 not found in path g1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-path-view-answer-not-found-fails-with-its-error",
+      "steps": [
+        {
+          "event": "DetailViewed",
+          "from": "viewing",
+          "entity": {
+            "id": "r",
+            "callKey": "k6",
+            "conceptId": "c1",
+            "graphId": "g1",
+            "queue": []
+          },
+          "payload": {
+            "askKey": "r",
+            "requester": "detail",
+            "graphId": "g1",
+            "found": false,
+            "error": "no path",
+            "concepts": []
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DetailFail",
+                "payload": {
+                  "message": "no path"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "a-concept-detail-takes-its-lesson-neighbours-notes-and-questions",
+      "config": {},
+      "steps": [
+        {
+          "event": "DetailQuestionsLoaded",
+          "from": "viewing",
+          "entity": {
+            "id": "r",
+            "graphId": "g1",
+            "callKey": "k1",
+            "queue": [],
+            "answer": {
+              "requester": "detail",
+              "graphId": "g1",
+              "found": true,
+              "title": "Rust",
+              "concepts": [
+                {
+                  "id": "c1",
+                  "name": "Ownership",
+                  "layer": 1,
+                  "routeKey": "YzE"
+                },
+                {
+                  "id": "c2",
+                  "name": "Borrowing",
+                  "layer": 1,
+                  "routeKey": "YzI"
+                },
+                {
+                  "id": "c3",
+                  "name": "Lifetimes",
+                  "layer": 1,
+                  "routeKey": "YzM"
+                }
+              ],
+              "relations": [
+                {
+                  "id": "c1",
+                  "prerequisiteIds": [],
+                  "parentIds": [],
+                  "lessonId": "l1"
+                },
+                {
+                  "id": "c2",
+                  "prerequisiteIds": [
+                    "c1"
+                  ],
+                  "parentIds": [],
+                  "lessonId": "l2"
+                }
+              ]
+            },
+            "lessonRows": [
+              {
+                "id": "g1:l2",
+                "properties": {
+                  "content": " borrow text "
+                }
+              }
+            ],
+            "noteRows": [
+              {
+                "id": "n1",
+                "lessonId": "l2",
+                "text": "on borrow",
+                "selectedText": "",
+                "timestamp": "2026-01-01T00:00:00.000Z"
+              }
+            ],
+            "bundle": false,
+            "wanted": [
+              "c2"
+            ]
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "q1",
+                "lessonId": "l2",
+                "question": "why",
+                "answer": "because",
+                "selectedText": "",
+                "timestamp": "2026-01-01T00:00:00.000Z"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "detail": {
+                "concept": {
+                  "id": "c2",
+                  "name": "Borrowing",
+                  "layer": 1,
+                  "routeKey": "YzI"
+                },
+                "pathTitle": "Rust",
+                "lessonId": "l2",
+                "lesson": "borrow text",
+                "prerequisites": [
+                  {
+                    "id": "c1",
+                    "name": "Ownership",
+                    "routeKey": "YzE"
+                  }
+                ],
+                "parents": [],
+                "previous": [
+                  {
+                    "id": "c1",
+                    "name": "Ownership",
+                    "routeKey": "YzE"
+                  }
+                ],
+                "next": [
+                  {
+                    "id": "c3",
+                    "name": "Lifetimes",
+                    "routeKey": "YzM"
+                  }
+                ],
+                "notes": [
+                  {
+                    "id": "n1",
+                    "text": "on borrow",
+                    "selectedText": "",
+                    "timestamp": "2026-01-01T00:00:00.000Z"
+                  }
+                ],
+                "questions": [
+                  {
+                    "id": "q1",
+                    "question": "why",
+                    "answer": "because",
+                    "selectedText": "",
+                    "timestamp": "2026-01-01T00:00:00.000Z"
+                  }
+                ]
+              }
+            },
+            "emits": [
+              {
+                "event": "DetailDone"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-path-bundle-assembles-every-concept-with-only-its-own-lesson-notes-and-questions",
+      "config": {},
+      "steps": [
+        {
+          "event": "DetailQuestionsLoaded",
+          "from": "viewing",
+          "entity": {
+            "id": "r",
+            "graphId": "g1",
+            "callKey": "k1",
+            "queue": [],
+            "answer": {
+              "requester": "detail",
+              "graphId": "g1",
+              "found": true,
+              "title": "Rust",
+              "concepts": [
+                {
+                  "id": "c1",
+                  "name": "Ownership",
+                  "layer": 1,
+                  "routeKey": "YzE"
+                },
+                {
+                  "id": "c2",
+                  "name": "Borrowing",
+                  "layer": 1,
+                  "routeKey": "YzI"
+                },
+                {
+                  "id": "c3",
+                  "name": "Lifetimes",
+                  "layer": 1,
+                  "routeKey": "YzM"
+                }
+              ],
+              "relations": [
+                {
+                  "id": "c1",
+                  "prerequisiteIds": [],
+                  "parentIds": [],
+                  "lessonId": "l1"
+                },
+                {
+                  "id": "c2",
+                  "prerequisiteIds": [
+                    "c1"
+                  ],
+                  "parentIds": [],
+                  "lessonId": "l2"
+                }
+              ]
+            },
+            "lessonRows": [
+              {
+                "id": "g1:l1",
+                "properties": {
+                  "content": "own text"
+                }
+              },
+              {
+                "id": "g1:l2",
+                "properties": {
+                  "content": " borrow text "
+                }
+              }
+            ],
+            "noteRows": [
+              {
+                "id": "n1",
+                "lessonId": "l2",
+                "text": "on borrow",
+                "selectedText": "",
+                "timestamp": "2026-01-01T00:00:00.000Z"
+              },
+              {
+                "id": "n2",
+                "lessonId": "l1",
+                "text": "on own",
+                "selectedText": "",
+                "timestamp": "2026-01-01T00:00:00.000Z"
+              }
+            ],
+            "bundle": true,
+            "wanted": [
+              "c1",
+              "c2",
+              "c3"
+            ]
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "q1",
+                "lessonId": "l2",
+                "question": "why",
+                "answer": "because",
+                "selectedText": "",
+                "timestamp": "2026-01-01T00:00:00.000Z"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "details": [
+                {
+                  "concept": {
+                    "id": "c1",
+                    "name": "Ownership",
+                    "layer": 1,
+                    "routeKey": "YzE"
+                  },
+                  "pathTitle": "Rust",
+                  "lessonId": "l1",
+                  "lesson": "own text",
+                  "prerequisites": [],
+                  "parents": [],
+                  "previous": [],
+                  "next": [
+                    {
+                      "id": "c2",
+                      "name": "Borrowing",
+                      "routeKey": "YzI"
+                    }
+                  ],
+                  "notes": [
+                    {
+                      "id": "n2",
+                      "text": "on own",
+                      "selectedText": "",
+                      "timestamp": "2026-01-01T00:00:00.000Z"
+                    }
+                  ],
+                  "questions": []
+                },
+                {
+                  "concept": {
+                    "id": "c2",
+                    "name": "Borrowing",
+                    "layer": 1,
+                    "routeKey": "YzI"
+                  },
+                  "pathTitle": "Rust",
+                  "lessonId": "l2",
+                  "lesson": "borrow text",
+                  "prerequisites": [
+                    {
+                      "id": "c1",
+                      "name": "Ownership",
+                      "routeKey": "YzE"
+                    }
+                  ],
+                  "parents": [],
+                  "previous": [
+                    {
+                      "id": "c1",
+                      "name": "Ownership",
+                      "routeKey": "YzE"
+                    }
+                  ],
+                  "next": [
+                    {
+                      "id": "c3",
+                      "name": "Lifetimes",
+                      "routeKey": "YzM"
+                    }
+                  ],
+                  "notes": [
+                    {
+                      "id": "n1",
+                      "text": "on borrow",
+                      "selectedText": "",
+                      "timestamp": "2026-01-01T00:00:00.000Z"
+                    }
+                  ],
+                  "questions": [
+                    {
+                      "id": "q1",
+                      "question": "why",
+                      "answer": "because",
+                      "selectedText": "",
+                      "timestamp": "2026-01-01T00:00:00.000Z"
+                    }
+                  ]
+                },
+                {
+                  "concept": {
+                    "id": "c3",
+                    "name": "Lifetimes",
+                    "layer": 1,
+                    "routeKey": "YzM"
+                  },
+                  "pathTitle": "Rust",
+                  "lessonId": "",
+                  "lesson": "",
+                  "prerequisites": [],
+                  "parents": [],
+                  "previous": [
+                    {
+                      "id": "c2",
+                      "name": "Borrowing",
+                      "routeKey": "YzI"
+                    }
+                  ],
+                  "next": [],
+                  "notes": [],
+                  "questions": []
+                }
+              ]
+            },
+            "emits": [
+              {
+                "event": "DetailDone"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-finished-path-bundle-answers-under-the-callers-key",
+      "config": {},
+      "steps": [
+        {
+          "event": "DetailDone",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "graphId": "g1",
+            "callKey": "k9",
+            "queue": [],
+            "bundle": true,
+            "answer": {
+              "requester": "detail",
+              "graphId": "g1",
+              "found": true,
+              "title": "Rust",
+              "concepts": [
+                {
+                  "id": "c1",
+                  "name": "Ownership",
+                  "layer": 1,
+                  "routeKey": "YzE"
+                },
+                {
+                  "id": "c2",
+                  "name": "Borrowing",
+                  "layer": 1,
+                  "routeKey": "YzI"
+                },
+                {
+                  "id": "c3",
+                  "name": "Lifetimes",
+                  "layer": 1,
+                  "routeKey": "YzM"
+                }
+              ],
+              "relations": [
+                {
+                  "id": "c1",
+                  "prerequisiteIds": [],
+                  "parentIds": [],
+                  "lessonId": "l1"
+                },
+                {
+                  "id": "c2",
+                  "prerequisiteIds": [
+                    "c1"
+                  ],
+                  "parentIds": [],
+                  "lessonId": "l2"
+                }
+              ],
+              "goal": "learn",
+              "seedConcept": "Rust",
+              "layers": []
+            },
+            "details": [
+              {
+                "concept": {
+                  "id": "c1",
+                  "name": "Ownership",
+                  "layer": 1,
+                  "routeKey": "YzE"
+                },
+                "pathTitle": "Rust",
+                "lessonId": "l1",
+                "lesson": "own text",
+                "prerequisites": [],
+                "parents": [],
+                "previous": [],
+                "next": [
+                  {
+                    "id": "c2",
+                    "name": "Borrowing",
+                    "routeKey": "YzI"
+                  }
+                ],
+                "notes": [
+                  {
+                    "id": "n2",
+                    "text": "on own",
+                    "selectedText": "",
+                    "timestamp": "2026-01-01T00:00:00.000Z"
+                  }
+                ],
+                "questions": []
+              }
+            ]
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_PATH_BUNDLE_RESULT",
+                "payload": {
+                  "key": "k9",
+                  "graphId": "g1",
+                  "title": "Rust",
+                  "goal": "learn",
+                  "seedConcept": "Rust",
+                  "layers": [],
+                  "details": [
+                    {
+                      "concept": {
+                        "id": "c1",
+                        "name": "Ownership",
+                        "layer": 1,
+                        "routeKey": "YzE"
+                      },
+                      "pathTitle": "Rust",
+                      "lessonId": "l1",
+                      "lesson": "own text",
+                      "prerequisites": [],
+                      "parents": [],
+                      "previous": [],
+                      "next": [
+                        {
+                          "id": "c2",
+                          "name": "Borrowing",
+                          "routeKey": "YzI"
+                        }
+                      ],
+                      "notes": [
+                        {
+                          "id": "n2",
+                          "text": "on own",
+                          "selectedText": "",
+                          "timestamp": "2026-01-01T00:00:00.000Z"
+                        }
+                      ],
+                      "questions": []
+                    }
+                  ]
+                }
+              },
+              {
+                "event": "DetailNext"
+              }
+            ],
+            "neverEmits": [
+              "KNOWLEDGE_CONCEPT_DETAIL_RESULT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-finished-concept-read-answers-the-concept-not-the-path",
+      "config": {},
+      "steps": [
+        {
+          "event": "DetailDone",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "callKey": "k1",
+            "queue": [],
+            "bundle": false,
+            "detail": {
+              "concept": {
+                "id": "c1",
+                "name": "Ownership",
+                "layer": 1,
+                "routeKey": "YzE"
+              },
+              "pathTitle": "Rust",
+              "lessonId": "l1",
+              "lesson": "own text",
+              "prerequisites": [],
+              "parents": [],
+              "previous": [],
+              "next": [
+                {
+                  "id": "c2",
+                  "name": "Borrowing",
+                  "routeKey": "YzI"
+                }
+              ],
+              "notes": [
+                {
+                  "id": "n2",
+                  "text": "on own",
+                  "selectedText": "",
+                  "timestamp": "2026-01-01T00:00:00.000Z"
+                }
+              ],
+              "questions": []
+            }
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "KNOWLEDGE_PATH_BUNDLE_RESULT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-path-bundle-ask-on-a-busy-row-is-queued-as-a-path",
+      "config": {},
+      "steps": [
+        {
+          "event": "KNOWLEDGE_PATH_BUNDLE",
+          "from": "viewing",
+          "entity": {
+            "id": "r",
+            "graphId": "g1",
+            "callKey": "k3",
+            "queue": []
+          },
+          "payload": {
+            "graphId": "g2",
+            "key": "k3"
+          },
+          "expect": {
+            "state": "viewing",
+            "entity": {
+              "queue": [
+                {
+                  "graphId": "g2",
+                  "routeKey": "",
+                  "bundle": true
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-queued-path-bundle-starts-as-a-path-read",
+      "config": {},
+      "steps": [
+        {
+          "event": "DetailNext",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "callKey": "k3",
+            "bundle": false,
+            "queue": [
+              {
+                "graphId": "g2",
+                "routeKey": "",
+                "bundle": true
+              }
+            ]
+          },
+          "payload": {},
+          "expect": {
+            "state": "viewing",
+            "entity": {
+              "graphId": "g2",
+              "bundle": true,
+              "queue": []
+            },
+            "emits": [
+              {
+                "event": "PATH_VIEW_ASK",
+                "payload": {
+                  "askKey": "r",
+                  "requester": "detail",
+                  "graphId": "g2"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

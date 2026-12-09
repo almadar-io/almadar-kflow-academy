@@ -1,0 +1,15 @@
+{
+  "title": "Settings",
+  "aiModels": "AI models",
+  "aiModelsHint": "Choose which model does each job. Changes save as soon as you pick.",
+  "expandModel": "Expand model",
+  "expandModelHint": "Builds the next level of a learning path.",
+  "explainModel": "Explain model",
+  "explainModelHint": "Writes the lesson for a concept.",
+  "saved": "Preference saved",
+  "saveError": "Couldn't save your preference. Please try again.",
+  "loadError": "Couldn't load your preferences.",
+  "retry": "Try again",
+  "account": "Account",
+  "accountHint": "The name and email you signed in with."
+}
