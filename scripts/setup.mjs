@@ -33,4 +33,6 @@ const auth = fs.readFileSync(authFile, 'utf8')
   .replace(/keyX: ".*"/, `keyX: "${jwk.x}"`)
   .replace(/keyY: ".*"/, `keyY: "${jwk.y}"`);
 fs.writeFileSync(authFile, auth);
-console.log('Wrote .env and the public key in lolo/kflow/organisms/kflow-auth.lolo. Next: docker compose up --build');
+console.log('Wrote .env and the public key in lolo/kflow/organisms/kflow-auth.lolo.');
+console.log('Next, with your own model server: set LLM_HOST in .env, then docker compose up --build -d');
+console.log('Or with the bundled Ollama: docker compose --profile ollama up --build -d (then pull the models, see the README)');
