@@ -5,8 +5,6 @@ FROM ${BASE}
 COPY --chown=orb package.json /app/node_modules/@almadar/kflow/package.json
 COPY --chown=orb lolo /app/node_modules/@almadar/kflow/lolo
 COPY --chown=orb dist /app/dist
-RUN mkdir -p /app/dist/client/__ \
- && printf '{"issuer":"http://localhost:3001","app":"kflow","googleClientId":"none"}' > /app/dist/client/__/auth.json
 ENV PORT=3000
 WORKDIR /app
 EXPOSE 3000

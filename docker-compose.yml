@@ -16,6 +16,7 @@ services:
       AUTH_PROVIDER: oidc
       OIDC_ISSUER_URL: http://localhost:3001
       OIDC_AUDIENCE: kflow
+      GOOGLE_CLIENT_ID: none
       LLM_HOST: ${LLM_HOST:?set LLM_HOST in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run node scripts/setup.mjs}
     depends_on:

@@ -87,7 +87,7 @@ After editing `.env`, apply it with `docker compose up -d`.
 
 These are fixed in the program, and change only by editing it (see [Change it](#change-it)):
 
-- **Addresses.** KFlow is served at `http://localhost:3000` and its sign-in at `http://localhost:3001`. To serve them anywhere else, change `origin` in `lolo/kflow/organisms/kflow.lolo`; `issuer` and the app's `origins` in `lolo/kflow/organisms/kflow-auth.lolo`; the addresses in `docker-compose.yml`; and the issuer on the `Dockerfile`'s `auth.json` line. Then rebuild.
+- **Addresses.** KFlow is served at `http://localhost:3000` and its sign-in at `http://localhost:3001`. To serve them anywhere else, change `origin` in `lolo/kflow/organisms/kflow.lolo`; `issuer` and the app's `origins` in `lolo/kflow/organisms/kflow-auth.lolo`; and the addresses and `OIDC_ISSUER_URL` in `docker-compose.yml`. Then rebuild.
 - **The model server's port (11434) and the model names (`kflow`, `kflow-embed`)**, in `lolo/kflow/organisms/kflow.lolo`.
 
 ## What runs

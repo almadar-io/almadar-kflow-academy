@@ -1,7 +1,7 @@
 app kflow [
   signUp: true,
   version: "2.0.0",
-  env: ["CORS_ORIGIN", "PORT", "ORB_PUBLIC_ORIGIN", "VAPID_PUBLIC_KEY", "ORB_TICK_INVOKER", "ALMADAR_API_KEY_SALT", "NODE_ENV", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE", "LLM_HOST"],
+  env: ["CORS_ORIGIN", "PORT", "ORB_PUBLIC_ORIGIN", "VAPID_PUBLIC_KEY", "ORB_TICK_INVOKER", "ALMADAR_API_KEY_SALT", "NODE_ENV", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE", "GOOGLE_CLIENT_ID", "LLM_HOST"],
   exec: [env ORB_CHROME],
   fs: { cwd: "dist/client/**": [read], cwd: "data/chrome/**": [read, write, create, remove] },
   net: { "10.250.70.2:5432": [tcp], "10.250.70.4:3000": [tcp], "0.0.0.0:3000": [listen], "0.0.0.0", env PORT: [listen], env LLM_HOST, 11434: [tcp], "api.iconify.design:443": [tcp] },

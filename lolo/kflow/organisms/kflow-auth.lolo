@@ -1,7 +1,7 @@
 app kflow-auth [
   version: "1.0.0",
   store: Rows,
-  inbound: ["google", "password-sign-up", "password-sign-in", "link-send", "link-complete", "password-set", "refresh", "sign-out", "jwks", "oauth-register", "oauth-code", "oauth-token"],
+  inbound: ["google", "password-sign-up", "password-sign-in", "link-send", "link-complete", "password-set", "refresh", "sign-out", "jwks", "oauth-register", "oauth-code", "oauth-token", "persona-sign-in"],
   env: ["PORT", "NODE_ENV"],
   net: { "10.250.70.2:5432": [tcp], "0.0.0.0:3000": [listen], "0.0.0.0", env PORT: [listen] },
   kv: { postgresSessions: [read, write] },
