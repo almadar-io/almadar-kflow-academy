@@ -20,5 +20,10 @@
   "nav.courses": "الدورات",
   "nav.author": "نشر الدورة",
   "nav.bench": "جرّب مسار العمل",
-  "nav.source": "متصفح الشيفرة"
+  "nav.source": "متصفح الشيفرة",
+  "search.placeholder": "ابحث في مساراتك ومفاهيمك",
+  "search.results": "بحث",
+  "search.path": "مسار",
+  "search.concept": "مفهوم",
+  "search.failed": "تعذّر تحميل مساراتك للبحث"
 }

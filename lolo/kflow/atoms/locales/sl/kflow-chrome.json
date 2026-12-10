@@ -20,5 +20,10 @@
   "nav.courses": "Tečaji",
   "nav.author": "Objavi tečaj",
   "nav.bench": "Preizkusi potek dela",
-  "nav.source": "Brskalnik kode"
+  "nav.source": "Brskalnik kode",
+  "search.placeholder": "Išči po svojih poteh in pojmih",
+  "search.results": "Iskanje",
+  "search.path": "Pot",
+  "search.concept": "Pojem",
+  "search.failed": "Tvojih poti ni bilo mogoče naložiti za iskanje"
 }

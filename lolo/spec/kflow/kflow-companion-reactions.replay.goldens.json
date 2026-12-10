@@ -1,0 +1,67 @@
+{
+  "atom": "kflow/atoms/kflow-companion.lolo",
+  "trait": "KflowCompanionReactions",
+  "note": "After the companion changes the learner's paths, the app reacts as it does after the learner acts on a page.",
+  "cases": [
+    {
+      "id": "a-path-the-companion-created-refreshes-recent-and-asks-for-suggestions",
+      "config": {},
+      "steps": [
+        {
+          "event": "AGENT_GOAL_CREATED",
+          "from": "ready",
+          "entity": {
+            "id": "h"
+          },
+          "payload": {
+            "key": "tool-call:c1",
+            "graphId": "g9",
+            "goalTitle": "Rust"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "KFLOW_PATH_CREATED",
+                "payload": {
+                  "graphId": "g9",
+                  "title": "Rust"
+                }
+              },
+              {
+                "event": "SUGGESTIONS_TRIGGERED"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-change-by-the-companion-asks-for-suggestions",
+      "config": {},
+      "steps": [
+        {
+          "event": "AGENT_CHANGED",
+          "from": "ready",
+          "entity": {
+            "id": "h"
+          },
+          "payload": {
+            "key": "tool-call:c2"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SUGGESTIONS_TRIGGERED"
+              }
+            ],
+            "neverEmits": [
+              "KFLOW_PATH_CREATED"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

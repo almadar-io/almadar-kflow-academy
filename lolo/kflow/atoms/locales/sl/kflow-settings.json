@@ -11,5 +11,17 @@
   "loadError": "Nastavitev ni bilo mogoče naložiti.",
   "retry": "Poskusi znova",
   "account": "Račun",
-  "accountHint": "Ime in e-naslov, s katerima ste se prijavili."
+  "accountHint": "Ime in e-naslov, s katerima ste se prijavili.",
+  "relink": "Ponovno poveži moje poti",
+  "relinkHint": "Posodobi poti, ki ste jih ustvarili prej: doda povezave do predpogojev, ki so jih navedle ravni, združi pojme, ki so enaki v istem kontekstu, poveže isto idejo, poučevano v drugem kontekstu, in prenese vaš napredek na pojme. Najprej predogled; nič se ne spremeni, dokler ne uveljavite.",
+  "relinkPreview": "Predogled",
+  "relinkApply": "Uveljavi",
+  "relinkCancel": "Prekliči",
+  "relinkNothing": "Vaše poti so že posodobljene.",
+  "relinkDone": "Vaše poti so ponovno povezane.",
+  "relinkLinks": "Povezave do predpogojev za dodati",
+  "relinkMerges": "Enaki pojmi",
+  "relinkRelated": "Ista ideja, drug kontekst",
+  "relinkCross": "Predpogoji iz drugih poti",
+  "relinkProgress": "Napredek, prenesen na pojme"
 }

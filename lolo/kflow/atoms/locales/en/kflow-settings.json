@@ -11,5 +11,17 @@
   "loadError": "Couldn't load your preferences.",
   "retry": "Try again",
   "account": "Account",
-  "accountHint": "The name and email you signed in with."
+  "accountHint": "The name and email you signed in with.",
+  "relink": "Re-link my paths",
+  "relinkHint": "Brings paths you made earlier up to date: adds the prerequisite links their levels named, joins concepts that are the same in the same context, links the same idea taught in another context, and moves your progress onto the concepts. Preview first; nothing changes until you apply.",
+  "relinkPreview": "Preview",
+  "relinkApply": "Apply",
+  "relinkCancel": "Cancel",
+  "relinkNothing": "Your paths are already up to date.",
+  "relinkDone": "Your paths were re-linked.",
+  "relinkLinks": "Prerequisite links to add",
+  "relinkMerges": "Concepts that are the same",
+  "relinkRelated": "Same idea, other context",
+  "relinkCross": "Prerequisites from other paths",
+  "relinkProgress": "Progress moved onto concepts"
 }

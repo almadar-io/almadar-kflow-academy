@@ -1,6 +1,0 @@
-import{n as t}from"./main-Da0ne3Hd.js";import"./auth-Dtg2S15w.js";import"./react-CWo85Aiw.js";/**
- * @license lucide-react v0.570.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */const e=[["path",{d:"M2 5h20",key:"1fs1ex"}],["path",{d:"M6 12h12",key:"8npq4p"}],["path",{d:"M9 19h6",key:"456am0"}]],a=t("list-filter",e);export{e as __iconNode,a as default};

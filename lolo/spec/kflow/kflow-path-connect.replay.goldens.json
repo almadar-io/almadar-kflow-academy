@@ -1,0 +1,40 @@
+{
+  "atom": "kflow/atoms/kflow-path.lolo",
+  "trait": "PathBody",
+  "note": "Learn with others opens on the path itself, not only on its concepts.",
+  "cases": [
+    {
+      "id": "the-path-header-opens-learn-with-others-for-the-path",
+      "config": {},
+      "steps": [
+        {
+          "event": "CONNECT_PATH",
+          "from": "ready",
+          "entity": { "id": "b", "graphId": "g1", "title": "Compiler Design" },
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [{ "event": "PEER_CONNECT_OPEN", "payload": { "nodeKey": "path:g1", "label": "Compiler Design" } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-concept-card-still-opens-it-for-the-concept",
+      "config": {},
+      "steps": [
+        {
+          "event": "CONNECT_CONCEPT",
+          "from": "ready",
+          "entity": { "id": "b", "graphId": "g1", "title": "Compiler Design" },
+          "payload": { "id": "r1", "row": { "id": "r1", "name": "Lexing", "canonicalKey": "Lexing" } },
+          "expect": {
+            "state": "ready",
+            "emits": [{ "event": "PEER_CONNECT_OPEN", "payload": { "nodeKey": "concept:Lexing", "label": "Lexing" } }],
+            "neverEmits": []
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -55,13 +55,16 @@ orbital KflowOnboarding {
     config {
       contentTrait: @trait.StartBody
       sidebarTrait: @trait.StartRecent
-      headerTrait: @trait.StartThemeMenu
+      headerTrait: @trait.StartSearch
+      headerTraits: [@trait.StartThemeMenu]
     }
   }
 
   trait StartRecent = Chrome.traits.KflowRecent { config { pickerTrait: @trait.StartLanguage } }
   trait StartLanguage = Chrome.traits.KflowLanguagePicker {}
   trait StartThemeMenu = Chrome.traits.KflowThemeMenu {}
+  trait StartSearch = Chrome.traits.KflowQuickSearch {}
+  trait StartSearchFeed = Chrome.traits.KflowSearchFeed {}
 
   trait StartRoute = Chrome.traits.KflowChromeRoute {
   }
@@ -506,5 +509,5 @@ orbital KflowOnboarding {
     }
   }
 
-  page "/start" as KflowStartPage -> StartLayout, StartBody, StartRecent, StartRoute, StartLanguage, StartThemeMenu
+  page "/start" as KflowStartPage -> StartLayout, StartBody, StartRecent, StartRoute, StartLanguage, StartThemeMenu, StartSearch, StartSearchFeed
 }

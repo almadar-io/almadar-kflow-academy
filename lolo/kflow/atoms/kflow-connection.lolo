@@ -63,7 +63,8 @@ orbital KflowConnection {
     config {
       contentTrait: @trait.ConnectionDetailLayout
       sidebarTrait: @trait.ConnectionRecent
-      headerTrait: @trait.ConnectionThemeMenu
+      headerTrait: @trait.ConnectionSearch
+      headerTraits: [@trait.ConnectionThemeMenu]
     }
   }
 
@@ -77,6 +78,8 @@ orbital KflowConnection {
   trait ConnectionRecent = Chrome.traits.KflowRecent { config { pickerTrait: @trait.ConnectionLanguage } }
   trait ConnectionLanguage = Chrome.traits.KflowLanguagePicker {}
   trait ConnectionThemeMenu = Chrome.traits.KflowThemeMenu {}
+  trait ConnectionSearch = Chrome.traits.KflowQuickSearch {}
+  trait ConnectionSearchFeed = Chrome.traits.KflowSearchFeed {}
 
   trait ConnectionRoute = Chrome.traits.KflowChromeRoute {
   }
@@ -404,5 +407,5 @@ orbital KflowConnection {
     }
   }
 
-  page "/connections/:id" as KflowConnectionPage -> ConnectionLayout, ConnectionDetailLayout, ConnectionDiscussion, ConnectionRecent, ConnectionRoute, ThreadPoller, ConnectionLanguage, ConnectionThemeMenu
+  page "/connections/:id" as KflowConnectionPage -> ConnectionLayout, ConnectionDetailLayout, ConnectionDiscussion, ConnectionRecent, ConnectionRoute, ThreadPoller, ConnectionLanguage, ConnectionThemeMenu, ConnectionSearch, ConnectionSearchFeed
 }

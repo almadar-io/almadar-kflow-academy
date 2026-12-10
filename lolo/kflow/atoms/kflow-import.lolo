@@ -129,12 +129,14 @@ orbital KflowImportOrbital {
     paths : [ImportPathItem] = []
   }
 
-  trait ImportLayout = Chrome.traits.KflowAppLayout { config { contentTrait: @trait.ImportBody, sidebarTrait: @trait.ImportRecent, headerTrait: @trait.ImportThemeMenu } }
+  trait ImportLayout = Chrome.traits.KflowAppLayout { config { contentTrait: @trait.ImportBody, sidebarTrait: @trait.ImportRecent, headerTrait: @trait.ImportSearch, headerTraits: [@trait.ImportThemeMenu] } }
   trait ImportRecent = Chrome.traits.KflowRecent { config { pickerTrait: @trait.ImportLanguage } }
   trait ImportLanguage = Chrome.traits.KflowLanguagePicker {}
   trait ImportThemeMenu = Chrome.traits.KflowThemeMenu {}
+  trait ImportSearch = Chrome.traits.KflowQuickSearch {}
+  trait ImportSearchFeed = Chrome.traits.KflowSearchFeed {}
   trait ImportRoute = Chrome.traits.KflowChromeRoute {}
-  trait ImportAiLayout = Chrome.traits.KflowAppLayout { config { contentTrait: @trait.ImportAi, sidebarTrait: @trait.ImportRecent, headerTrait: @trait.ImportThemeMenu } }
+  trait ImportAiLayout = Chrome.traits.KflowAppLayout { config { contentTrait: @trait.ImportAi, sidebarTrait: @trait.ImportRecent, headerTrait: @trait.ImportSearch, headerTraits: [@trait.ImportThemeMenu] } }
 
   trait ImportBody -> ImportFlow [client] {
     initial: source
@@ -1213,6 +1215,6 @@ orbital KflowImportOrbital {
     }
   }
 
-  page "/import" as ImportPage -> ImportLayout, ImportBody, ImportRecent, ImportRoute, ImportLanguage, ImportThemeMenu
-  page "/import/ai" as ImportAiPage -> ImportAiLayout, ImportAi, ImportProposal, ImportProposalLoop, ImportProposalLlm, ImportProposalChatRequest, ImportProposalChatRequestDelay, ImportProposalChatRequestDeadline, ImportProposalChatHttp, ImportProposalChatHttpFrame, ImportRecent, ImportRoute, ImportLanguage, ImportThemeMenu
+  page "/import" as ImportPage -> ImportLayout, ImportBody, ImportRecent, ImportRoute, ImportLanguage, ImportThemeMenu, ImportSearch, ImportSearchFeed
+  page "/import/ai" as ImportAiPage -> ImportAiLayout, ImportAi, ImportProposal, ImportProposalLoop, ImportProposalLlm, ImportProposalChatRequest, ImportProposalChatRequestDelay, ImportProposalChatRequestDeadline, ImportProposalChatHttp, ImportProposalChatHttpFrame, ImportRecent, ImportRoute, ImportLanguage, ImportThemeMenu, ImportSearch, ImportSearchFeed
 }

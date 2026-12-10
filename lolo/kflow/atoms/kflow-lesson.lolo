@@ -387,13 +387,16 @@ orbital KflowLesson {
     config {
       contentTrait: @trait.LessonBody
       sidebarTrait: @trait.LessonRecent
-      headerTrait: @trait.LessonThemeMenu
+      headerTrait: @trait.LessonSearch
+      headerTraits: [@trait.LessonThemeMenu]
     }
   }
 
   trait LessonRecent = Chrome.traits.KflowRecent { config { pickerTrait: @trait.LessonLanguage } }
   trait LessonLanguage = Chrome.traits.KflowLanguagePicker {}
   trait LessonThemeMenu = Chrome.traits.KflowThemeMenu {}
+  trait LessonSearch = Chrome.traits.KflowQuickSearch {}
+  trait LessonSearchFeed = Chrome.traits.KflowSearchFeed {}
 
   trait LessonRoute = Chrome.traits.KflowChromeRoute {
   }
@@ -2079,5 +2082,5 @@ orbital KflowLesson {
     }
   }
 
-  page "/paths/:graphId/concepts/:routeKey" as KflowLessonPage -> LessonLayout, LessonBody, LessonParse, LessonRecent, LessonRoute, LessonAsk, LessonNote, LessonViz, LessonVizGen, LessonVizGenTools, LessonVizGenLlm, LessonVizGenChatRequest, LessonVizGenChatRequestDelay, LessonVizGenChatRequestDeadline, LessonVizGenChatHttp, LessonVizGenChatHttpFrame, NoteDeleteConfirm, QuestionDeleteConfirm, VizPredict, VizClassify, VizStepper, VizDiagram, VizEstimate, VizScenario, VizArrangement, VizTrace, LessonLanguage, LessonThemeMenu
+  page "/paths/:graphId/concepts/:routeKey" as KflowLessonPage -> LessonLayout, LessonBody, LessonParse, LessonRecent, LessonRoute, LessonAsk, LessonNote, LessonViz, LessonVizGen, LessonVizGenTools, LessonVizGenLlm, LessonVizGenChatRequest, LessonVizGenChatRequestDelay, LessonVizGenChatRequestDeadline, LessonVizGenChatHttp, LessonVizGenChatHttpFrame, NoteDeleteConfirm, QuestionDeleteConfirm, VizPredict, VizClassify, VizStepper, VizDiagram, VizEstimate, VizScenario, VizArrangement, VizTrace, LessonLanguage, LessonThemeMenu, LessonSearch, LessonSearchFeed
 }

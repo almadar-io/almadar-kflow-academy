@@ -1,0 +1,184 @@
+{
+  "atom": "knowledge/atoms/knowledge-edit.lolo",
+  "trait": "GraphEditor",
+  "note": "The learner, or the companion acting for them, edits only their own paths.",
+  "cases": [
+    {
+      "id": "a-path-of-the-learner-is-written-through-the-graph-writer",
+      "config": {},
+      "steps": [
+        {
+          "event": "EditPathLoaded",
+          "from": "checking",
+          "entity": {
+            "id": "u1|k",
+            "callKey": "k",
+            "graphId": "g1",
+            "ops": [
+              {
+                "kind": "updateNode",
+                "nodeId": "Lexing",
+                "name": "Lexical analysis"
+              }
+            ]
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "g1",
+                "ownerId": "u1"
+              }
+            ]
+          },
+          "expect": {
+            "state": "writing",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_WRITE",
+                "payload": {
+                  "askKey": "u1|k",
+                  "requester": "edit",
+                  "key": "g1",
+                  "graphId": "g1",
+                  "coverage": false,
+                  "ops": [
+                    {
+                      "kind": "updateNode",
+                      "nodeId": "Lexing",
+                      "name": "Lexical analysis"
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "KNOWLEDGE_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-path-that-is-not-the-learners-is-refused-and-nothing-is-written",
+      "config": {},
+      "steps": [
+        {
+          "event": "EditPathLoaded",
+          "from": "checking",
+          "entity": {
+            "id": "u1|k",
+            "callKey": "k",
+            "graphId": "g1",
+            "ops": [
+              {
+                "kind": "updateNode",
+                "nodeId": "Lexing",
+                "name": "Lexical analysis"
+              }
+            ]
+          },
+          "payload": {
+            "data": []
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_FAILED",
+                "payload": {
+                  "action": "edit",
+                  "code": "FORBIDDEN",
+                  "key": "k"
+                }
+              }
+            ],
+            "neverEmits": [
+              "KNOWLEDGE_WRITE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-edit-with-no-changes-is-refused",
+      "config": {},
+      "steps": [
+        {
+          "event": "KNOWLEDGE_EDIT_GRAPH",
+          "from": "idle",
+          "entity": {
+            "id": "u1|k"
+          },
+          "identity": {
+            "id": "u1",
+            "role": "learner"
+          },
+          "payload": {
+            "graphId": "g1",
+            "ops": [],
+            "key": "k"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_FAILED",
+                "payload": {
+                  "code": "VALIDATION_ERROR",
+                  "key": "k"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-write-reply-answers-the-edit",
+      "config": {},
+      "steps": [
+        {
+          "event": "EditWritten",
+          "from": "writing",
+          "entity": {
+            "id": "u1|k",
+            "callKey": "k",
+            "graphId": "g1",
+            "ops": [
+              {
+                "kind": "updateNode",
+                "nodeId": "Lexing",
+                "name": "Lexical analysis"
+              }
+            ]
+          },
+          "payload": {
+            "askKey": "u1|k",
+            "requester": "edit",
+            "key": "g1",
+            "written": [
+              "g1:Lexing"
+            ],
+            "failed": []
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_EDIT_GRAPH_RESULT",
+                "payload": {
+                  "key": "k",
+                  "graphId": "g1",
+                  "written": [
+                    "g1:Lexing"
+                  ],
+                  "failed": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

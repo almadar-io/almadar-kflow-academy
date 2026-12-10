@@ -1,0 +1,234 @@
+{
+  "atom": "kflow/atoms/kflow-peers.lolo",
+  "trait": "PeerFinder",
+  "note": "The peer panel records presence before it lists peers, and offers a chat with the originator for concepts and for paths.",
+  "cases": [
+    {
+      "id": "opening-the-panel-records-presence-before-asking-for-peers",
+      "config": {},
+      "steps": [
+        {
+          "event": "PEER_CONNECT_OPEN",
+          "from": "closed",
+          "entity": {
+            "id": "p"
+          },
+          "payload": {
+            "nodeKey": "concept:Code Generation",
+            "label": "Code Generation"
+          },
+          "expect": {
+            "state": "loading",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_TOUCH_NODE",
+                "payload": {
+                  "nodeKey": "concept:Code Generation",
+                  "key": "|PeerFinder|PEERS_TOUCHED"
+                }
+              }
+            ],
+            "neverEmits": [
+              "KNOWLEDGE_PEERS"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "once-present-the-panel-asks-for-the-peers",
+      "config": {},
+      "steps": [
+        {
+          "event": "PEERS_TOUCHED",
+          "from": "loading",
+          "entity": {
+            "id": "p",
+            "nodeKey": "concept:Code Generation",
+            "originKind": "concept",
+            "canonicalId": "Code Generation",
+            "label": "Code Generation"
+          },
+          "payload": {
+            "key": "|PeerFinder|PEERS_TOUCHED",
+            "touched": true
+          },
+          "expect": {
+            "state": "loading",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_PEERS",
+                "payload": {
+                  "nodeKey": "concept:Code Generation",
+                  "key": "|PeerFinder|PEERS_LOADED"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-refused-presence-closes-the-panel-with-an-error",
+      "config": {},
+      "steps": [
+        {
+          "event": "PEERS_FAILED",
+          "from": "loading",
+          "entity": {
+            "id": "p",
+            "nodeKey": "concept:Code Generation"
+          },
+          "payload": {
+            "key": "|PeerFinder|PEERS_TOUCHED",
+            "error": "no"
+          },
+          "expect": {
+            "state": "closed",
+            "neverEmits": [
+              "KNOWLEDGE_PEERS"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-path-offers-a-chat-with-the-originator",
+      "config": {},
+      "steps": [
+        {
+          "event": "PEERS_LOADED",
+          "from": "loading",
+          "entity": {
+            "id": "p",
+            "nodeKey": "path:g1",
+            "originKind": "path",
+            "canonicalId": "g1",
+            "label": "Compiler Design"
+          },
+          "payload": {
+            "key": "|PeerFinder|PEERS_LOADED",
+            "peers": []
+          },
+          "expect": {
+            "state": "open",
+            "rendered": [
+              {
+                "slot": "modal",
+                "props": {
+                  "children.2.direction": "horizontal",
+                  "children.2.children.1.action": "CHAT_ORIGINATOR"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        },
+        {
+          "event": "CHAT_ORIGINATOR",
+          "from": "open",
+          "entity": {
+            "id": "p",
+            "nodeKey": "path:g1",
+            "originKind": "path",
+            "canonicalId": "g1",
+            "label": "Compiler Design"
+          },
+          "payload": {},
+          "expect": {
+            "state": "personaLoading",
+            "emits": [
+              {
+                "event": "CONCEPT_PERSONA",
+                "payload": {
+                  "conceptLabel": "Compiler Design",
+                  "context": "Compiler Design"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-concept-still-offers-a-chat-with-the-originator",
+      "config": {},
+      "steps": [
+        {
+          "event": "PEERS_LOADED",
+          "from": "loading",
+          "entity": {
+            "id": "p",
+            "nodeKey": "concept:Abstract Syntax Tree",
+            "originKind": "concept",
+            "canonicalId": "Abstract Syntax Tree",
+            "label": "Abstract Syntax Tree"
+          },
+          "payload": {
+            "key": "|PeerFinder|PEERS_LOADED",
+            "peers": []
+          },
+          "expect": {
+            "state": "open",
+            "rendered": [
+              {
+                "slot": "modal",
+                "props": {
+                  "children.2.direction": "horizontal",
+                  "children.2.children.1.action": "CHAT_ORIGINATOR"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-kinds-limited-to-concepts-hide-it-on-a-path",
+      "config": {
+        "originatorKinds": [
+          "concept"
+        ]
+      },
+      "steps": [
+        {
+          "event": "PEERS_LOADED",
+          "from": "loading",
+          "entity": {
+            "id": "p",
+            "nodeKey": "path:g1",
+            "originKind": "path",
+            "canonicalId": "g1",
+            "label": "Compiler Design"
+          },
+          "payload": {
+            "key": "|PeerFinder|PEERS_LOADED",
+            "peers": []
+          },
+          "expect": {
+            "state": "open",
+            "rendered": [
+              {
+                "slot": "modal",
+                "props": {
+                  "children.2.direction": "vertical"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    }
+  ]
+}

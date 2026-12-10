@@ -1,510 +1,1019 @@
 {
-  "atom": "knowledge/atoms/knowledge-explain.lolo",
-  "trait": "Explainer",
-  "note": "knowledge-explain Explainer takes its asks on keyed rows (one per viewer and call key): the lesson, the failure and the progress go out under the caller's key, and a re-ask during a run is kept and run after it (latest wins).",
-  "cases": [
+ "atom": "knowledge/atoms/knowledge-explain.lolo",
+ "trait": "Explainer",
+ "note": "knowledge-explain Explainer takes its asks on keyed rows (one per viewer and call key): the lesson, the failure and the progress go out under the caller's key, and a re-ask during a run is kept and run after it (latest wins).",
+ "cases": [
+  {
+   "id": "the-lesson-answer-goes-out-under-the-callers-key",
+   "config": {},
+   "steps": [
     {
-      "id": "the-lesson-answer-goes-out-under-the-callers-key",
-      "config": {},
-      "steps": [
-        {
-          "event": "ExplainWritten",
-          "from": "storing",
-          "entity": {
-            "id": "u1|Lesson|EXPLAIN",
-            "lessonId": "lesson-c1",
-            "lesson": "Text",
-            "callKey": "Lesson|EXPLAIN"
-          },
-          "payload": {
-            "askKey": "u1|Lesson|EXPLAIN",
-            "requester": "explain",
-            "key": "lesson-c1",
-            "written": [
-              "lesson"
-            ],
-            "failed": []
-          },
-          "expect": {
-            "state": "idle",
-            "emits": [
-              {
-                "event": "KNOWLEDGE_EXPLAIN_RESULT",
-                "payload": {
-                  "lessonId": "lesson-c1",
-                  "lesson": "Text",
-                  "key": "Lesson|EXPLAIN"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-failure-goes-out-under-the-callers-key",
-      "config": {},
-      "steps": [
-        {
-          "event": "ExplainFail",
-          "from": "idle",
-          "entity": {
-            "id": "u1|Lesson|EXPLAIN",
-            "callKey": "Lesson|EXPLAIN"
-          },
-          "payload": {
-            "message": "Path g1 not found"
-          },
-          "expect": {
-            "state": "idle",
-            "emits": [
-              {
-                "event": "KNOWLEDGE_FAILED",
-                "payload": {
-                  "action": "explain",
-                  "code": "SERVICE_ERROR",
-                  "error": "Path g1 not found",
-                  "key": "Lesson|EXPLAIN"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "an-invalid-ask-is-refused-under-its-own-key",
-      "config": {},
-      "steps": [
-        {
-          "event": "KNOWLEDGE_EXPLAIN",
-          "from": "idle",
-          "entity": {
-            "id": "u1|Lesson|EXPLAIN"
-          },
-          "payload": {
-            "graphId": "",
-            "conceptId": "c1",
-            "key": "Lesson|EXPLAIN"
-          },
-          "expect": {
-            "state": "idle",
-            "emits": [
-              {
-                "event": "KNOWLEDGE_FAILED",
-                "payload": {
-                  "action": "explain",
-                  "code": "VALIDATION_ERROR",
-                  "key": "Lesson|EXPLAIN"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "the-gate-answer-reaches-the-row-that-asked",
-      "config": {},
-      "steps": [
-        {
-          "event": "ExplainSearched",
-          "from": "working",
-          "entity": {
-            "id": "u1|Lesson|EXPLAIN",
-            "callKey": "Lesson|EXPLAIN"
-          },
-          "payload": {
-            "askKey": "u1|Lesson|EXPLAIN",
-            "requester": "explain",
-            "op": "search",
-            "ok": false
-          },
-          "expect": {
-            "state": "working",
-            "emits": [
-              {
-                "event": "ExplainPromptGo"
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-re-ask-during-a-run-is-kept-to-run-after-it-latest-wins",
-      "config": {},
-      "steps": [
-        {
-          "event": "KNOWLEDGE_EXPLAIN",
-          "from": "generating",
-          "entity": {
-            "id": "u1|Lesson|EXPLAIN",
-            "callKey": "Lesson|EXPLAIN",
-            "again": false
-          },
-          "payload": {
-            "graphId": "g1",
-            "conceptId": "c2",
-            "simple": true,
-            "key": "Lesson|EXPLAIN"
-          },
-          "expect": {
-            "state": "generating",
-            "emitCounts": {
-              "KNOWLEDGE_FAILED": 0
-            }
-          }
-        },
-        {
-          "event": "ExplainAgain",
-          "from": "idle",
-          "entity": {
-            "id": "u1|Lesson|EXPLAIN",
-            "callKey": "Lesson|EXPLAIN",
-            "again": true,
-            "againReq": {
-              "graphId": "g1",
-              "conceptId": "c2",
-              "simple": true
-            }
-          },
-          "payload": {},
-          "expect": {
-            "state": "idle",
-            "emits": [
-              {
-                "event": "KNOWLEDGE_EXPLAIN",
-                "payload": {
-                  "graphId": "g1",
-                  "conceptId": "c2",
-                  "simple": true,
-                  "key": "Lesson|EXPLAIN"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-with-no-re-ask-the-run-ends-quietly",
-      "config": {},
-      "steps": [
-        {
-          "event": "ExplainAgain",
-          "from": "idle",
-          "entity": {
-            "id": "u1|Lesson|EXPLAIN",
-            "callKey": "Lesson|EXPLAIN",
-            "again": false
-          },
-          "payload": {},
-          "expect": {
-            "state": "idle",
-            "emitCounts": {
-              "KNOWLEDGE_EXPLAIN": 0
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "an-llm-delta-with-the-rows-key-streams-progress-under-the-callers-key",
-      "config": {},
-      "steps": [
-        {
-          "event": "ExplainDelta",
-          "from": "generating",
-          "entity": {
-            "id": "u1|Lesson|EXPLAIN",
-            "callKey": "Lesson|EXPLAIN",
-            "modelId": "deepseek-v4-flash"
-          },
-          "payload": {
-            "key": "u1|Lesson|EXPLAIN",
-            "delta": "Hel",
-            "text": "Hel"
-          },
-          "expect": {
-            "state": "generating",
-            "emits": [
-              {
-                "event": "KNOWLEDGE_PROGRESS",
-                "payload": {
-                  "phase": "delta",
-                  "text": "Hel",
-                  "key": "Lesson|EXPLAIN"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "an-llm-result-with-the-rows-key-moves-the-row-to-storing",
-      "config": {},
-      "steps": [
-        {
-          "event": "ExplainReply",
-          "from": "generating",
-          "entity": {
-            "id": "u1|Lesson|EXPLAIN",
-            "callKey": "Lesson|EXPLAIN"
-          },
-          "payload": {
-            "key": "u1|Lesson|EXPLAIN",
-            "content": "Lesson text",
-            "usage": {
-              "promptTokens": 1,
-              "completionTokens": 1,
-              "totalTokens": 2
-            }
-          },
-          "expect": {
-            "state": "storing",
-            "emits": [
-              {
-                "event": "ExplainStoreLesson",
-                "payload": {
-                  "content": "Lesson text"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "an-llm-failure-with-the-rows-key-fails-the-row",
-      "config": {},
-      "steps": [
-        {
-          "event": "ExplainLlmFailed",
-          "from": "generating",
-          "entity": {
-            "id": "u1|Lesson|EXPLAIN",
-            "callKey": "Lesson|EXPLAIN"
-          },
-          "payload": {
-            "key": "u1|Lesson|EXPLAIN",
-            "message": "boom"
-          },
-          "expect": {
-            "state": "idle",
-            "emits": [
-              {
-                "event": "ExplainFail",
-                "payload": {
-                  "message": "boom"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-write-answer-with-the-rows-askkey-keeps-the-lesson",
-      "config": {},
-      "steps": [
-        {
-          "event": "ExplainWritten",
-          "from": "storing",
-          "entity": {
-            "id": "u1|Lesson|EXPLAIN",
-            "lessonId": "lesson-c1",
-            "lesson": "Text",
-            "callKey": "Lesson|EXPLAIN"
-          },
-          "payload": {
-            "askKey": "u1|Lesson|EXPLAIN",
-            "requester": "explain",
-            "key": "lesson-c1",
-            "written": [
-              "lesson"
-            ],
-            "failed": []
-          },
-          "expect": {
-            "state": "idle",
-            "emits": [
-              {
-                "event": "KNOWLEDGE_EXPLAIN_RESULT",
-                "payload": {
-                  "key": "Lesson|EXPLAIN"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "the-writer-notes-on-related-concepts-stay-outside-the-connect-block",
-      "config": {
-        "conceptHead": "C",
-        "contextHead": "",
-        "goalHead": "",
-        "beginnerSection": "",
-        "advancedSection": "",
-        "prerequisitesHead": "P:",
-        "priorsHead": "R:",
-        "tasksBase": "T",
-        "tasksExtra": "",
-        "runnableCode": "",
-        "visualizations": "",
-        "rules": "",
-        "priorsConnectNote": "NOTE",
-        "scienceTags": "<connect>\n{{connectBody}}\n</connect>\n{{skipNote}}"
-      },
-      "steps": [
-        {
-          "event": "ExplainPromptGo",
-          "from": "working",
-          "entity": {
-            "id": "e1",
-            "modelId": "m",
-            "simple": false,
-            "difficulty": "",
-            "seedRow": null,
-            "goalRow": null,
-            "conceptRow": {
-              "name": "Let It Crash"
-            },
-            "callKey": "k",
-            "prereqNames": [
-              "Processes"
-            ],
-            "priors": [
-              {
-                "name": "Supervisor",
-                "text": "restarts failed children"
-              }
-            ]
-          },
-          "payload": {},
-          "expect": {
-            "state": "generating",
-            "entity": {
-              "userPrompt": "C\n\nP:1. Processes\n\nR:- **Supervisor** (from one of the learner's other learning paths): restarts failed children\n\nT\n\n\n<connect>\n- **Processes**: [one-sentence reminder of what this concept means]\n   - **Supervisor**: [one-sentence reminder of what this concept means]\n</connect>\nNOTE\n- **Supervisor**: restarts failed children"
-            }
-          }
-        }
+     "event": "ExplainWritten",
+     "from": "storing",
+     "entity": {
+      "id": "u1|Lesson|EXPLAIN",
+      "lessonId": "lesson-c1",
+      "lesson": "Text",
+      "callKey": "Lesson|EXPLAIN"
+     },
+     "payload": {
+      "askKey": "u1|Lesson|EXPLAIN",
+      "requester": "explain",
+      "key": "lesson-c1",
+      "written": [
+       "lesson"
       ],
-      "defaults": [
-        "ExplainLlm",
-        "ExplainChatRequest",
-        "ExplainChatHttp",
-        "ExplainChatRequestDeadline"
-      ]
-    },
-    {
-      "id": "control-with-no-related-concepts-there-is-no-writer-note",
-      "config": {
-        "conceptHead": "C",
-        "contextHead": "",
-        "goalHead": "",
-        "beginnerSection": "",
-        "advancedSection": "",
-        "prerequisitesHead": "P:",
-        "priorsHead": "R:",
-        "tasksBase": "T",
-        "tasksExtra": "",
-        "runnableCode": "",
-        "visualizations": "",
-        "rules": "",
-        "priorsConnectNote": "NOTE",
-        "scienceTags": "<connect>\n{{connectBody}}\n</connect>\n{{skipNote}}"
-      },
-      "steps": [
-        {
-          "event": "ExplainPromptGo",
-          "from": "working",
-          "entity": {
-            "id": "e1",
-            "modelId": "m",
-            "simple": false,
-            "difficulty": "",
-            "seedRow": null,
-            "goalRow": null,
-            "conceptRow": {
-              "name": "Let It Crash"
-            },
-            "callKey": "k",
-            "prereqNames": [
-              "Processes"
-            ],
-            "priors": []
-          },
-          "payload": {},
-          "expect": {
-            "state": "generating",
-            "entity": {
-              "userPrompt": "C\n\nP:1. Processes\n\nT\n\n\n<connect>\n- **Processes**: [one-sentence reminder of what this concept means]\n</connect>\n"
-            }
-          }
+      "failed": []
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_EXPLAIN_RESULT",
+        "payload": {
+         "lessonId": "lesson-c1",
+         "lesson": "Text",
+         "key": "Lesson|EXPLAIN"
         }
-      ],
-      "defaults": [
-        "ExplainLlm",
-        "ExplainChatRequest",
-        "ExplainChatHttp",
-        "ExplainChatRequestDeadline"
+       }
       ]
-    },
-    {
-      "id": "edge-a-foundational-concept-may-skip-the-connect-block",
-      "config": {
-        "conceptHead": "C",
-        "contextHead": "",
-        "goalHead": "",
-        "beginnerSection": "",
-        "advancedSection": "",
-        "prerequisitesHead": "P:",
-        "priorsHead": "R:",
-        "tasksBase": "T",
-        "tasksExtra": "",
-        "runnableCode": "",
-        "visualizations": "",
-        "rules": "",
-        "priorsConnectNote": "NOTE",
-        "scienceTags": "<connect>\n{{connectBody}}\n</connect>\n{{skipNote}}"
-      },
-      "steps": [
-        {
-          "event": "ExplainPromptGo",
-          "from": "working",
-          "entity": {
-            "id": "e1",
-            "modelId": "m",
-            "simple": false,
-            "difficulty": "",
-            "seedRow": null,
-            "goalRow": null,
-            "conceptRow": {
-              "name": "Let It Crash"
-            },
-            "callKey": "k",
-            "prereqNames": [],
-            "priors": []
-          },
-          "payload": {},
-          "expect": {
-            "state": "generating",
-            "entity": {
-              "userPrompt": "C\n\nT\n\n\n<connect>\n- No prior concepts (this is foundational)\n</connect>\n(You may skip <connect> tag if no parent concepts)"
-            }
-          }
-        }
-      ],
-      "defaults": [
-        "ExplainLlm",
-        "ExplainChatRequest",
-        "ExplainChatHttp",
-        "ExplainChatRequestDeadline"
-      ]
+     }
     }
-  ]
+   ]
+  },
+  {
+   "id": "a-failure-goes-out-under-the-callers-key",
+   "config": {},
+   "steps": [
+    {
+     "event": "ExplainFail",
+     "from": "idle",
+     "entity": {
+      "id": "u1|Lesson|EXPLAIN",
+      "callKey": "Lesson|EXPLAIN"
+     },
+     "payload": {
+      "message": "Path g1 not found"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_FAILED",
+        "payload": {
+         "action": "explain",
+         "code": "SERVICE_ERROR",
+         "error": "Path g1 not found",
+         "key": "Lesson|EXPLAIN"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-invalid-ask-is-refused-under-its-own-key",
+   "config": {},
+   "steps": [
+    {
+     "event": "KNOWLEDGE_EXPLAIN",
+     "from": "idle",
+     "entity": {
+      "id": "u1|Lesson|EXPLAIN"
+     },
+     "payload": {
+      "graphId": "",
+      "conceptId": "c1",
+      "key": "Lesson|EXPLAIN"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_FAILED",
+        "payload": {
+         "action": "explain",
+         "code": "VALIDATION_ERROR",
+         "key": "Lesson|EXPLAIN"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-gate-answer-reaches-the-row-that-asked",
+   "config": {},
+   "steps": [
+    {
+     "event": "ExplainSearched",
+     "from": "working",
+     "entity": {
+      "id": "u1|Lesson|EXPLAIN",
+      "callKey": "Lesson|EXPLAIN"
+     },
+     "payload": {
+      "askKey": "u1|Lesson|EXPLAIN",
+      "requester": "explain",
+      "op": "search",
+      "ok": false
+     },
+     "expect": {
+      "state": "working",
+      "emits": [
+       {
+        "event": "ExplainContextGo",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-re-ask-during-a-run-is-kept-to-run-after-it-latest-wins",
+   "config": {},
+   "steps": [
+    {
+     "event": "KNOWLEDGE_EXPLAIN",
+     "from": "generating",
+     "entity": {
+      "id": "u1|Lesson|EXPLAIN",
+      "callKey": "Lesson|EXPLAIN",
+      "again": false
+     },
+     "payload": {
+      "graphId": "g1",
+      "conceptId": "c2",
+      "simple": true,
+      "key": "Lesson|EXPLAIN"
+     },
+     "expect": {
+      "state": "generating",
+      "emitCounts": {
+       "KNOWLEDGE_FAILED": 0
+      }
+     }
+    },
+    {
+     "event": "ExplainAgain",
+     "from": "idle",
+     "entity": {
+      "id": "u1|Lesson|EXPLAIN",
+      "callKey": "Lesson|EXPLAIN",
+      "again": true,
+      "againReq": {
+       "graphId": "g1",
+       "conceptId": "c2",
+       "simple": true
+      }
+     },
+     "payload": {},
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_EXPLAIN",
+        "payload": {
+         "graphId": "g1",
+         "conceptId": "c2",
+         "simple": true,
+         "key": "Lesson|EXPLAIN"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-with-no-re-ask-the-run-ends-quietly",
+   "config": {},
+   "steps": [
+    {
+     "event": "ExplainAgain",
+     "from": "idle",
+     "entity": {
+      "id": "u1|Lesson|EXPLAIN",
+      "callKey": "Lesson|EXPLAIN",
+      "again": false
+     },
+     "payload": {},
+     "expect": {
+      "state": "idle",
+      "emitCounts": {
+       "KNOWLEDGE_EXPLAIN": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-llm-delta-with-the-rows-key-streams-progress-under-the-callers-key",
+   "config": {},
+   "steps": [
+    {
+     "event": "ExplainDelta",
+     "from": "generating",
+     "entity": {
+      "id": "u1|Lesson|EXPLAIN",
+      "callKey": "Lesson|EXPLAIN",
+      "modelId": "deepseek-v4-flash"
+     },
+     "payload": {
+      "key": "u1|Lesson|EXPLAIN",
+      "delta": "Hel",
+      "text": "Hel"
+     },
+     "expect": {
+      "state": "generating",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_PROGRESS",
+        "payload": {
+         "phase": "delta",
+         "text": "Hel",
+         "key": "Lesson|EXPLAIN"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-llm-result-with-the-rows-key-moves-the-row-to-storing",
+   "config": {},
+   "steps": [
+    {
+     "event": "ExplainReply",
+     "from": "generating",
+     "entity": {
+      "id": "u1|Lesson|EXPLAIN",
+      "callKey": "Lesson|EXPLAIN"
+     },
+     "payload": {
+      "key": "u1|Lesson|EXPLAIN",
+      "content": "Lesson text",
+      "usage": {
+       "promptTokens": 1,
+       "completionTokens": 1,
+       "totalTokens": 2
+      }
+     },
+     "expect": {
+      "state": "storing",
+      "emits": [
+       {
+        "event": "ExplainStoreLesson",
+        "payload": {
+         "content": "Lesson text"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-llm-failure-with-the-rows-key-fails-the-row",
+   "config": {},
+   "steps": [
+    {
+     "event": "ExplainLlmFailed",
+     "from": "generating",
+     "entity": {
+      "id": "u1|Lesson|EXPLAIN",
+      "callKey": "Lesson|EXPLAIN"
+     },
+     "payload": {
+      "key": "u1|Lesson|EXPLAIN",
+      "message": "boom"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ExplainFail",
+        "payload": {
+         "message": "boom"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-write-answer-with-the-rows-askkey-keeps-the-lesson",
+   "config": {},
+   "steps": [
+    {
+     "event": "ExplainWritten",
+     "from": "storing",
+     "entity": {
+      "id": "u1|Lesson|EXPLAIN",
+      "lessonId": "lesson-c1",
+      "lesson": "Text",
+      "callKey": "Lesson|EXPLAIN"
+     },
+     "payload": {
+      "askKey": "u1|Lesson|EXPLAIN",
+      "requester": "explain",
+      "key": "lesson-c1",
+      "written": [
+       "lesson"
+      ],
+      "failed": []
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_EXPLAIN_RESULT",
+        "payload": {
+         "key": "Lesson|EXPLAIN"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-writer-notes-on-related-concepts-stay-outside-the-connect-block",
+   "config": {
+    "conceptHead": "C",
+    "contextHead": "",
+    "goalHead": "",
+    "beginnerSection": "",
+    "advancedSection": "",
+    "prerequisitesHead": "P:",
+    "priorsHead": "R:",
+    "tasksBase": "T",
+    "tasksExtra": "",
+    "runnableCode": "",
+    "visualizations": "",
+    "rules": "",
+    "priorsConnectNote": "NOTE",
+    "scienceTags": "<connect>\n{{connectBody}}\n</connect>\n{{skipNote}}"
+   },
+   "steps": [
+    {
+     "event": "ExplainPromptGo",
+     "from": "working",
+     "entity": {
+      "id": "e1",
+      "modelId": "m",
+      "simple": false,
+      "difficulty": "",
+      "seedRow": null,
+      "goalRow": null,
+      "conceptRow": {
+       "name": "Let It Crash"
+      },
+      "callKey": "k",
+      "prereqNames": [
+       "Processes"
+      ],
+      "priors": [
+       {
+        "name": "Supervisor",
+        "text": "restarts failed children"
+       }
+      ]
+     },
+     "payload": {},
+     "expect": {
+      "state": "generating",
+      "entity": {
+       "userPrompt": "C\n\nP:1. Processes\n\nR:- **Supervisor** (from one of the learner's other learning paths): restarts failed children\n\nT\n\n\n<connect>\n- **Processes**: [one-sentence reminder of what this concept means]\n   - **Supervisor**: [one-sentence reminder of what this concept means]\n</connect>\nNOTE\n- **Supervisor**: restarts failed children"
+      }
+     }
+    }
+   ],
+   "defaults": [
+    "ExplainLlm",
+    "ExplainChatRequest",
+    "ExplainChatHttp",
+    "ExplainChatRequestDeadline"
+   ]
+  },
+  {
+   "id": "control-with-no-related-concepts-there-is-no-writer-note",
+   "config": {
+    "conceptHead": "C",
+    "contextHead": "",
+    "goalHead": "",
+    "beginnerSection": "",
+    "advancedSection": "",
+    "prerequisitesHead": "P:",
+    "priorsHead": "R:",
+    "tasksBase": "T",
+    "tasksExtra": "",
+    "runnableCode": "",
+    "visualizations": "",
+    "rules": "",
+    "priorsConnectNote": "NOTE",
+    "scienceTags": "<connect>\n{{connectBody}}\n</connect>\n{{skipNote}}"
+   },
+   "steps": [
+    {
+     "event": "ExplainPromptGo",
+     "from": "working",
+     "entity": {
+      "id": "e1",
+      "modelId": "m",
+      "simple": false,
+      "difficulty": "",
+      "seedRow": null,
+      "goalRow": null,
+      "conceptRow": {
+       "name": "Let It Crash"
+      },
+      "callKey": "k",
+      "prereqNames": [
+       "Processes"
+      ],
+      "priors": []
+     },
+     "payload": {},
+     "expect": {
+      "state": "generating",
+      "entity": {
+       "userPrompt": "C\n\nP:1. Processes\n\nT\n\n\n<connect>\n- **Processes**: [one-sentence reminder of what this concept means]\n</connect>\n"
+      }
+     }
+    }
+   ],
+   "defaults": [
+    "ExplainLlm",
+    "ExplainChatRequest",
+    "ExplainChatHttp",
+    "ExplainChatRequestDeadline"
+   ]
+  },
+  {
+   "id": "edge-a-foundational-concept-may-skip-the-connect-block",
+   "config": {
+    "conceptHead": "C",
+    "contextHead": "",
+    "goalHead": "",
+    "beginnerSection": "",
+    "advancedSection": "",
+    "prerequisitesHead": "P:",
+    "priorsHead": "R:",
+    "tasksBase": "T",
+    "tasksExtra": "",
+    "runnableCode": "",
+    "visualizations": "",
+    "rules": "",
+    "priorsConnectNote": "NOTE",
+    "scienceTags": "<connect>\n{{connectBody}}\n</connect>\n{{skipNote}}"
+   },
+   "steps": [
+    {
+     "event": "ExplainPromptGo",
+     "from": "working",
+     "entity": {
+      "id": "e1",
+      "modelId": "m",
+      "simple": false,
+      "difficulty": "",
+      "seedRow": null,
+      "goalRow": null,
+      "conceptRow": {
+       "name": "Let It Crash"
+      },
+      "callKey": "k",
+      "prereqNames": [],
+      "priors": []
+     },
+     "payload": {},
+     "expect": {
+      "state": "generating",
+      "entity": {
+       "userPrompt": "C\n\nT\n\n\n<connect>\n- No prior concepts (this is foundational)\n</connect>\n(You may skip <connect> tag if no parent concepts)"
+      }
+     }
+    }
+   ],
+   "defaults": [
+    "ExplainLlm",
+    "ExplainChatRequest",
+    "ExplainChatHttp",
+    "ExplainChatRequestDeadline"
+   ]
+  },
+  {
+   "id": "the-graph-walk-goes-into-the-request",
+   "note": "P-072",
+   "steps": [
+    {
+     "event": "ExplainContextAnswered",
+     "from": "working",
+     "entity": {
+      "id": "u1|Lesson|EXPLAIN"
+     },
+     "payload": {
+      "askKey": "u1|Lesson|EXPLAIN",
+      "requester": "explain",
+      "ok": true,
+      "message": "",
+      "concepts": [],
+      "sharedPaths": [],
+      "text": "## ctx"
+     },
+     "expect": {
+      "state": "working",
+      "entity": {
+       "walkContext": "## ctx"
+      },
+      "emits": [
+       {
+        "event": "ExplainPromptGo",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-a-failed-graph-walk-adds-nothing-and-still-asks",
+   "steps": [
+    {
+     "event": "ExplainContextAnswered",
+     "from": "working",
+     "entity": {
+      "id": "u1|Lesson|EXPLAIN",
+      "walkContext": "old"
+     },
+     "payload": {
+      "askKey": "u1|Lesson|EXPLAIN",
+      "requester": "explain",
+      "ok": false,
+      "message": "boom",
+      "concepts": [],
+      "sharedPaths": [],
+      "text": ""
+     },
+     "expect": {
+      "state": "working",
+      "entity": {
+       "walkContext": ""
+      },
+      "emits": [
+       {
+        "event": "ExplainPromptGo",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-lesson-written-in-another-path-is-reused-with-a-bridge-and-no-model-call",
+   "note": "P-072: one lesson per concept; the bridge names this path neighbours.",
+   "steps": [
+    {
+     "event": "ExplainHomeLesson",
+     "from": "working",
+     "entity": {
+      "id": "u1|Lesson|EXPLAIN",
+      "graphId": "g1",
+      "conceptId": "ASTs",
+      "modelId": "m",
+      "pathRow": {
+       "id": "g1",
+       "name": "Transpilers",
+       "title": "Transpilers"
+      },
+      "conceptRow": {
+       "id": "g1:ASTs",
+       "graphId": "g1",
+       "nodeId": "ASTs",
+       "nodeType": "Concept",
+       "name": "ASTs",
+       "properties": {
+        "canonicalName": "AST"
+       }
+      },
+      "conceptKey": "AST",
+      "rows": [
+       {
+        "id": "g1:Parsing",
+        "graphId": "g1",
+        "nodeId": "Parsing",
+        "nodeType": "Concept",
+        "name": "Parsing",
+        "properties": {}
+       },
+       {
+        "id": "g1:ASTs",
+        "graphId": "g1",
+        "nodeId": "ASTs",
+        "nodeType": "Concept",
+        "name": "ASTs",
+        "properties": {
+         "canonicalName": "AST"
+        }
+       },
+       {
+        "id": "g1:Codegen",
+        "graphId": "g1",
+        "nodeId": "Codegen",
+        "nodeType": "Concept",
+        "name": "Codegen",
+        "properties": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "e1",
+        "graphId": "g1",
+        "source": "ASTs",
+        "target": "Parsing",
+        "edgeType": "hasParent"
+       },
+       {
+        "id": "e2",
+        "graphId": "g1",
+        "source": "Codegen",
+        "target": "ASTs",
+        "edgeType": "hasParent"
+       }
+      ],
+      "holderIds": [
+       "g2"
+      ],
+      "homeKeys": [
+       "g2:AST"
+      ],
+      "reuse": true,
+      "lookupKeys": [
+       "AST"
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "g2:lesson-AST-1",
+        "graphId": "g2",
+        "nodeId": "lesson-AST-1",
+        "nodeType": "Lesson",
+        "name": "",
+        "properties": {
+         "content": "Body.",
+         "prerequisites": [
+          "Parsing"
+         ]
+        }
+       }
+      ],
+      "totalCount": 1
+     },
+     "expect": {
+      "state": "storing",
+      "neverEmits": [
+       "EXPLAIN_LLM_GENERATE"
+      ],
+      "entity": {
+       "lessonId": "lesson-AST-1",
+       "homeGraphId": "g2",
+       "lesson": "> In the path **Transpilers**, ASTs builds on Parsing and leads to Codegen.\n\nBody."
+      },
+      "emits": [
+       {
+        "event": "KNOWLEDGE_WRITE",
+        "payload": {
+         "graphId": "g1",
+         "key": "lesson-AST-1"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-when-no-other-path-holds-the-concept-the-lesson-is-written",
+   "steps": [
+    {
+     "event": "ExplainReuseGo",
+     "from": "working",
+     "entity": {
+      "id": "u1|Lesson|EXPLAIN",
+      "graphId": "g1",
+      "conceptId": "ASTs",
+      "modelId": "m",
+      "pathRow": {
+       "id": "g1",
+       "name": "Transpilers",
+       "title": "Transpilers"
+      },
+      "conceptRow": {
+       "id": "g1:ASTs",
+       "graphId": "g1",
+       "nodeId": "ASTs",
+       "nodeType": "Concept",
+       "name": "ASTs",
+       "properties": {
+        "canonicalName": "AST"
+       }
+      },
+      "conceptKey": "AST",
+      "rows": [
+       {
+        "id": "g1:Parsing",
+        "graphId": "g1",
+        "nodeId": "Parsing",
+        "nodeType": "Concept",
+        "name": "Parsing",
+        "properties": {}
+       },
+       {
+        "id": "g1:ASTs",
+        "graphId": "g1",
+        "nodeId": "ASTs",
+        "nodeType": "Concept",
+        "name": "ASTs",
+        "properties": {
+         "canonicalName": "AST"
+        }
+       },
+       {
+        "id": "g1:Codegen",
+        "graphId": "g1",
+        "nodeId": "Codegen",
+        "nodeType": "Concept",
+        "name": "Codegen",
+        "properties": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "e1",
+        "graphId": "g1",
+        "source": "ASTs",
+        "target": "Parsing",
+        "edgeType": "hasParent"
+       },
+       {
+        "id": "e2",
+        "graphId": "g1",
+        "source": "Codegen",
+        "target": "ASTs",
+        "edgeType": "hasParent"
+       }
+      ],
+      "holderIds": [],
+      "homeKeys": [
+       "g2:AST"
+      ]
+     },
+     "payload": {},
+     "expect": {
+      "state": "working",
+      "emits": [
+       {
+        "event": "ExplainSearchGo",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-a-holder-without-a-lesson-for-the-concept-is-not-reused",
+   "steps": [
+    {
+     "event": "ExplainHomeEdges",
+     "from": "working",
+     "entity": {
+      "id": "u1|Lesson|EXPLAIN",
+      "graphId": "g1",
+      "conceptId": "ASTs",
+      "modelId": "m",
+      "pathRow": {
+       "id": "g1",
+       "name": "Transpilers",
+       "title": "Transpilers"
+      },
+      "conceptRow": {
+       "id": "g1:ASTs",
+       "graphId": "g1",
+       "nodeId": "ASTs",
+       "nodeType": "Concept",
+       "name": "ASTs",
+       "properties": {
+        "canonicalName": "AST"
+       }
+      },
+      "conceptKey": "AST",
+      "rows": [
+       {
+        "id": "g1:Parsing",
+        "graphId": "g1",
+        "nodeId": "Parsing",
+        "nodeType": "Concept",
+        "name": "Parsing",
+        "properties": {}
+       },
+       {
+        "id": "g1:ASTs",
+        "graphId": "g1",
+        "nodeId": "ASTs",
+        "nodeType": "Concept",
+        "name": "ASTs",
+        "properties": {
+         "canonicalName": "AST"
+        }
+       },
+       {
+        "id": "g1:Codegen",
+        "graphId": "g1",
+        "nodeId": "Codegen",
+        "nodeType": "Concept",
+        "name": "Codegen",
+        "properties": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "e1",
+        "graphId": "g1",
+        "source": "ASTs",
+        "target": "Parsing",
+        "edgeType": "hasParent"
+       },
+       {
+        "id": "e2",
+        "graphId": "g1",
+        "source": "Codegen",
+        "target": "ASTs",
+        "edgeType": "hasParent"
+       }
+      ],
+      "holderIds": [
+       "g2"
+      ],
+      "homeKeys": [
+       "g2:AST"
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "x",
+        "graphId": "g2",
+        "source": "Other",
+        "target": "lesson-x",
+        "edgeType": "hasLesson"
+       }
+      ],
+      "totalCount": 1
+     },
+     "expect": {
+      "state": "working",
+      "emits": [
+       {
+        "event": "ExplainSearchGo",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-same-idea-lesson-from-another-context-is-given-to-the-model-not-copied",
+   "note": "P-072 round 2",
+   "steps": [
+    {
+     "event": "ExplainHomeLesson",
+     "from": "working",
+     "entity": {
+      "id": "u1|Lesson|EXPLAIN",
+      "graphId": "g1",
+      "conceptId": "ASTs",
+      "modelId": "m",
+      "pathRow": {
+       "id": "g1",
+       "name": "Transpilers",
+       "title": "Transpilers"
+      },
+      "conceptRow": {
+       "id": "g1:ASTs",
+       "graphId": "g1",
+       "nodeId": "ASTs",
+       "nodeType": "Concept",
+       "name": "ASTs",
+       "properties": {
+        "canonicalName": "AST"
+       }
+      },
+      "conceptKey": "AST",
+      "rows": [
+       {
+        "id": "g1:Parsing",
+        "graphId": "g1",
+        "nodeId": "Parsing",
+        "nodeType": "Concept",
+        "name": "Parsing",
+        "properties": {}
+       },
+       {
+        "id": "g1:ASTs",
+        "graphId": "g1",
+        "nodeId": "ASTs",
+        "nodeType": "Concept",
+        "name": "ASTs",
+        "properties": {
+         "canonicalName": "AST"
+        }
+       },
+       {
+        "id": "g1:Codegen",
+        "graphId": "g1",
+        "nodeId": "Codegen",
+        "nodeType": "Concept",
+        "name": "Codegen",
+        "properties": {}
+       }
+      ],
+      "edges": [
+       {
+        "id": "e1",
+        "graphId": "g1",
+        "source": "ASTs",
+        "target": "Parsing",
+        "edgeType": "hasParent"
+       },
+       {
+        "id": "e2",
+        "graphId": "g1",
+        "source": "Codegen",
+        "target": "ASTs",
+        "edgeType": "hasParent"
+       }
+      ],
+      "holderIds": [
+       "g2"
+      ],
+      "homeKeys": [
+       "g2:AST"
+      ],
+      "reuse": false,
+      "lookupKeys": [
+       "AST"
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "g2:lesson-AST-1",
+        "graphId": "g2",
+        "nodeId": "lesson-AST-1",
+        "nodeType": "Lesson",
+        "name": "",
+        "properties": {
+         "content": "Body.",
+         "prerequisites": [
+          "Parsing"
+         ]
+        }
+       }
+      ],
+      "totalCount": 1
+     },
+     "expect": {
+      "state": "working",
+      "entity": {
+       "priorLesson": "## The learner already studied this idea in another context\nThe lesson below was written for one of the learner's other paths, about the same idea in that path's context. Do not repeat it: build on it, say how this path's context differs, and teach what is new here.\n\nBody."
+      },
+      "neverEmits": [
+       "KNOWLEDGE_WRITE"
+      ],
+      "emits": [
+       {
+        "event": "ExplainSearchGo",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  }
+ ]
 }

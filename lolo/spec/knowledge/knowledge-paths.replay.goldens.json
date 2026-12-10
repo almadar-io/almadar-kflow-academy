@@ -1,2210 +1,2295 @@
 {
-  "atom": "knowledge/atoms/knowledge-paths.lolo",
-  "trait": "PathLister",
-  "note": "knowledge-paths PathLister keeps each path summary on its KnowledgePath row: a summarized row lists from its own fields and reads no graph nodes or progress; a stale or never summarized row is summarized again from its nodes and progress and kept. The kernel store is empty here, so a recomputed summary counts 0 concepts.",
-  "cases": [
+ "atom": "knowledge/atoms/knowledge-paths.lolo",
+ "trait": "PathLister",
+ "note": "knowledge-paths PathLister keeps each path summary on its KnowledgePath row: a summarized row lists from its own fields and reads no graph nodes or progress; a stale or never summarized row is summarized again from its nodes and progress and kept. The kernel store is empty here, so a recomputed summary counts 0 concepts.",
+ "cases": [
+  {
+   "id": "a-summarized-path-lists-from-its-row-and-reads-no-nodes",
+   "steps": [
     {
-      "id": "a-summarized-path-lists-from-its-row-and-reads-no-nodes",
-      "steps": [
-        {
-          "event": "ListPathsLoaded",
-          "from": "loading",
-          "entity": {
-            "id": "r",
-            "mode": "list",
-            "search": "",
-            "sort": "recent",
-            "clusterId": "",
-            "page": 1,
-            "limit": 9,
-            "callKey": "r"
-          },
-          "payload": {
-            "data": [
-              {
-                "id": "p1",
-                "ownerId": "u1",
-                "seedConceptId": "c1",
-                "name": "Rust",
-                "createdAt": "2026-01-01T00:00:00.000Z",
-                "updatedAt": "2026-02-01T00:00:00.000Z",
-                "title": "Rust ownership",
-                "description": "Learn borrowing",
-                "conceptCount": 7,
-                "levelCount": 3,
-                "learnedCount": 2,
-                "seedConcept": "Ownership",
-                "conceptKeys": [
-                  "ownership",
-                  "borrowing"
-                ],
-                "summaryStale": false,
-                "summarizedAt": "2026-02-02T00:00:00.000Z"
-              }
-            ],
-            "totalCount": 1
-          },
-          "expect": {
-            "state": "loading",
-            "exactEmits": [
-              {
-                "event": "ListHaveRows"
-              },
-              {
-                "event": "ListSummariesKept"
-              },
-              {
-                "event": "ListSummarized"
-              },
-              {
-                "event": "ListCacheLoaded"
-              },
-              {
-                "event": "ListCluster"
-              },
-              {
-                "event": "ListCacheKeep"
-              },
-              {
-                "event": "ListCacheKept"
-              },
-              {
-                "event": "ListClustered"
-              },
-              {
-                "event": "ListFiltered"
-              },
-              {
-                "event": "ListFinish"
-              },
-              {
-                "event": "ListIconsLoaded"
-              },
-              {
-                "event": "ListReply"
-              },
-              {
-                "event": "ListRemembered"
-              },
-              {
-                "event": "KNOWLEDGE_LIST_PATHS_RESULT",
-                "payload": {
-                  "key": "r",
-                  "total": 1,
-                  "page": 1,
-                  "totalPages": 1,
-                  "clusters": [],
-                  "items": [
-                    {
-                      "id": "p1",
-                      "title": "Rust ownership",
-                      "description": "Learn borrowing",
-                      "conceptCount": 7,
-                      "levelCount": 3,
-                      "learnedCount": 2,
-                      "seedConcept": "Ownership",
-                      "clusterId": "",
-                      "createdAt": 1767225600000,
-                      "updatedAt": 1769904000000,
-                      "icon": "",
-                      "iconTone": ""
-                    }
-                  ]
-                }
-              },
-              {
-                "event": "PATH_ICONS_WANTED",
-                "payload": {
-                  "labels": [
-                    "Rust ownership"
-                  ]
-                }
-              },
-              {
-                "event": "ListAgain"
-              },
-              {
-                "event": "CONCEPT_ICON",
-                "payload": {
-                  "label": "Rust ownership"
-                }
-              }
-            ]
-          },
-          "answers": [
-            {
-              "operator": "kv/put",
-              "ok": {
-                "storedKey": "anonymous"
-              }
-            }
-          ]
-        }
+     "event": "ListPathsLoaded",
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "mode": "list",
+      "search": "",
+      "sort": "recent",
+      "clusterId": "",
+      "page": 1,
+      "limit": 9,
+      "callKey": "r"
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "ownerId": "u1",
+        "seedConceptId": "c1",
+        "name": "Rust",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-02-01T00:00:00.000Z",
+        "title": "Rust ownership",
+        "description": "Learn borrowing",
+        "conceptCount": 7,
+        "levelCount": 3,
+        "learnedCount": 2,
+        "seedConcept": "Ownership",
+        "conceptKeys": [
+         "ownership",
+         "borrowing"
+        ],
+        "summaryStale": false,
+        "summarizedAt": "2026-02-02T00:00:00.000Z"
+       }
       ],
-      "config": {},
-      "defaults": [
-        "PathIconer"
+      "totalCount": 1
+     },
+     "expect": {
+      "state": "loading",
+      "exactEmits": [
+       {
+        "event": "ListHaveRows"
+       },
+       {
+        "event": "ListSummariesKept"
+       },
+       {
+        "event": "ListSummarized"
+       },
+       {
+        "event": "ListCacheLoaded"
+       },
+       {
+        "event": "ListCluster"
+       },
+       {
+        "event": "ListCacheKeep"
+       },
+       {
+        "event": "ListCacheKept"
+       },
+       {
+        "event": "ListClustered"
+       },
+       {
+        "event": "ListFiltered"
+       },
+       {
+        "event": "ListFinish"
+       },
+       {
+        "event": "ListIconsLoaded"
+       },
+       {
+        "event": "ListReply"
+       },
+       {
+        "event": "ListRemembered"
+       },
+       {
+        "event": "KNOWLEDGE_LIST_PATHS_RESULT",
+        "payload": {
+         "key": "r",
+         "total": 1,
+         "page": 1,
+         "totalPages": 1,
+         "clusters": [],
+         "items": [
+          {
+           "id": "p1",
+           "title": "Rust ownership",
+           "description": "Learn borrowing",
+           "conceptCount": 7,
+           "levelCount": 3,
+           "learnedCount": 2,
+           "seedConcept": "Ownership",
+           "clusterId": "",
+           "createdAt": 1767225600000,
+           "updatedAt": 1769904000000,
+           "icon": "",
+           "iconTone": ""
+          }
+         ]
+        }
+       },
+       {
+        "event": "PATH_ICONS_WANTED",
+        "payload": {
+         "labels": [
+          "Rust ownership"
+         ]
+        }
+       },
+       {
+        "event": "ListAgain"
+       },
+       {
+        "event": "CONCEPT_ICON",
+        "payload": {
+         "label": "Rust ownership"
+        }
+       }
       ]
-    },
-    {
-      "id": "control-a-stale-path-is-summarized-again",
-      "steps": [
-        {
-          "event": "ListPathsLoaded",
-          "from": "loading",
-          "entity": {
-            "id": "r",
-            "mode": "list",
-            "search": "",
-            "sort": "recent",
-            "clusterId": "",
-            "page": 1,
-            "limit": 9,
-            "callKey": "r"
-          },
-          "payload": {
-            "data": [
-              {
-                "id": "p1",
-                "ownerId": "u1",
-                "seedConceptId": "c1",
-                "name": "Rust",
-                "createdAt": "2026-01-01T00:00:00.000Z",
-                "updatedAt": "2026-02-01T00:00:00.000Z",
-                "title": "Rust ownership",
-                "description": "Learn borrowing",
-                "conceptCount": 7,
-                "levelCount": 3,
-                "learnedCount": 2,
-                "seedConcept": "Ownership",
-                "conceptKeys": [
-                  "ownership",
-                  "borrowing"
-                ],
-                "summaryStale": true,
-                "summarizedAt": "2026-02-02T00:00:00.000Z"
-              }
-            ],
-            "totalCount": 1
-          },
-          "expect": {
-            "state": "loading",
-            "emitCounts": {
-              "ListNodesLoaded": 1,
-              "ListProgressLoaded": 1,
-              "ListSummariesKept": 1,
-              "KNOWLEDGE_LIST_PATHS_RESULT": 1
-            },
-            "emits": []
-          }
-        }
-      ],
-      "config": {}
-    },
-    {
-      "id": "control-a-never-summarized-path-is-summarized",
-      "steps": [
-        {
-          "event": "ListPathsLoaded",
-          "from": "loading",
-          "entity": {
-            "id": "r",
-            "mode": "list",
-            "search": "",
-            "sort": "recent",
-            "clusterId": "",
-            "page": 1,
-            "limit": 9,
-            "callKey": "r"
-          },
-          "payload": {
-            "data": [
-              {
-                "id": "p1",
-                "ownerId": "u1",
-                "seedConceptId": "c1",
-                "name": "Rust",
-                "createdAt": "2026-01-01T00:00:00.000Z",
-                "updatedAt": "2026-02-01T00:00:00.000Z",
-                "title": "Rust ownership",
-                "description": "Learn borrowing",
-                "conceptCount": 7,
-                "levelCount": 3,
-                "learnedCount": 2,
-                "seedConcept": "Ownership",
-                "conceptKeys": [
-                  "ownership",
-                  "borrowing"
-                ],
-                "summaryStale": false
-              }
-            ],
-            "totalCount": 1
-          },
-          "expect": {
-            "state": "loading",
-            "emitCounts": {
-              "ListNodesLoaded": 1,
-              "ListProgressLoaded": 1,
-              "ListSummariesKept": 1,
-              "KNOWLEDGE_LIST_PATHS_RESULT": 1
-            },
-            "emits": []
-          }
-        }
-      ],
-      "config": {}
-    },
-    {
-      "id": "the-map-sends-a-kept-vector-only-for-an-unchanged-path-text",
-      "steps": [
-        {
-          "event": "ListVectorsLoaded",
-          "from": "loading",
-          "entity": {
-            "id": "r",
-            "mode": "map",
-            "summaries": [
-              {
-                "id": "p1",
-                "title": "Rust",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "Rust"
-              },
-              {
-                "id": "p2",
-                "title": "Go",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "Go"
-              }
-            ],
-            "callKey": "r"
-          },
-          "payload": {
-            "data": [
-              {
-                "id": "p1",
-                "ownerId": "u1",
-                "text": "Rust",
-                "vector": [
-                  1,
-                  0
-                ],
-                "createdAt": "2026-02-02T00:00:00.000Z"
-              },
-              {
-                "id": "p2",
-                "ownerId": "u1",
-                "text": "Go (old title)",
-                "vector": [
-                  0,
-                  1
-                ],
-                "createdAt": "2026-02-02T00:00:00.000Z"
-              }
-            ],
-            "totalCount": 2
-          },
-          "expect": {
-            "state": "asking",
-            "exactEmits": [
-              {
-                "event": "INDEX_ASK",
-                "payload": {
-                  "requester": "paths",
-                  "op": "pairs",
-                  "texts": [
-                    {
-                      "id": "p1",
-                      "text": "Rust",
-                      "vector": [
-                        1,
-                        0
-                      ]
-                    },
-                    {
-                      "id": "p2",
-                      "text": "Go"
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      ],
-      "config": {}
-    },
-    {
-      "id": "a-map-answer-with-no-new-vectors-keeps-nothing",
-      "steps": [
-        {
-          "event": "ListAnswered",
-          "from": "asking",
-          "entity": {
-            "id": "r",
-            "mode": "map",
-            "summaries": [
-              {
-                "id": "p1",
-                "title": "Rust",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "Rust"
-              },
-              {
-                "id": "p2",
-                "title": "Go",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "Go"
-              }
-            ],
-            "pathTexts": [
-              {
-                "id": "p1",
-                "text": "Rust",
-                "vector": [
-                  1,
-                  0
-                ]
-              },
-              {
-                "id": "p2",
-                "text": "Go",
-                "vector": [
-                  1,
-                  0
-                ]
-              }
-            ],
-            "callKey": "r"
-          },
-          "payload": {
-            "requester": "paths",
-            "op": "pairs",
-            "ok": true,
-            "message": "",
-            "ids": [],
-            "hits": [],
-            "resolutions": [],
-            "pairs": [
-              {
-                "a": "p1",
-                "b": "p2",
-                "score": 1
-              }
-            ],
-            "vectors": [],
-            "askKey": "r"
-          },
-          "expect": {
-            "state": "asking",
-            "emitCounts": {
-              "ListVectorsKeep": 0,
-              "KNOWLEDGE_PATH_MAP_RESULT": 1
-            },
-            "emits": []
-          }
-        }
-      ],
-      "config": {}
-    },
-    {
-      "id": "control-a-map-answer-with-new-vectors-keeps-them",
-      "steps": [
-        {
-          "event": "ListAnswered",
-          "from": "asking",
-          "entity": {
-            "id": "r",
-            "mode": "map",
-            "summaries": [
-              {
-                "id": "p1",
-                "title": "Rust",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "Rust"
-              },
-              {
-                "id": "p2",
-                "title": "Go",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "Go"
-              }
-            ],
-            "pathTexts": [
-              {
-                "id": "p1",
-                "text": "Rust",
-                "vector": [
-                  1,
-                  0
-                ]
-              },
-              {
-                "id": "p2",
-                "text": "Go"
-              }
-            ],
-            "callKey": "r"
-          },
-          "payload": {
-            "requester": "paths",
-            "op": "pairs",
-            "ok": true,
-            "message": "",
-            "ids": [],
-            "hits": [],
-            "resolutions": [],
-            "pairs": [
-              {
-                "a": "p1",
-                "b": "p2",
-                "score": 1
-              }
-            ],
-            "vectors": [
-              {
-                "id": "p2",
-                "vector": [
-                  1,
-                  0
-                ]
-              }
-            ],
-            "askKey": "r"
-          },
-          "expect": {
-            "state": "asking",
-            "emitCounts": {
-              "ListVectorsKeep": 1,
-              "KNOWLEDGE_PATH_MAP_RESULT": 1
-            },
-            "emits": []
-          }
-        }
-      ],
-      "config": {}
-    },
-    {
-      "id": "a-map-cache-row-at-the-same-version-skips-the-clustering",
-      "steps": [
-        {
-          "event": "ListCacheLoaded",
-          "from": "loading",
-          "entity": {
-            "id": "r",
-            "mode": "list",
-            "search": "",
-            "sort": "recent",
-            "clusterId": "",
-            "page": 1,
-            "limit": 9,
-            "summaries": [
-              {
-                "id": "p1",
-                "title": "Rust",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [
-                  "ownership"
-                ],
-                "titleKey": "rust"
-              }
-            ],
-            "mapVersion": "v1",
-            "callKey": "r"
-          },
-          "payload": {
-            "data": [
-              {
-                "id": "u1",
-                "ownerId": "u1",
-                "version": "v1",
-                "links": [],
-                "clusterIds": [
-                  "cluster-0"
-                ],
-                "clusterViews": [
-                  {
-                    "id": "cluster-0",
-                    "name": "Ownership",
-                    "size": 1
-                  }
-                ],
-                "createdAt": "2026-02-02T00:00:00.000Z"
-              }
-            ],
-            "totalCount": 1
-          },
-          "expect": {
-            "state": "loading",
-            "emitCounts": {
-              "ListCluster": 0,
-              "ListCacheKeep": 0,
-              "KNOWLEDGE_LIST_PATHS_RESULT": 1
-            },
-            "emits": [
-              {
-                "event": "KNOWLEDGE_LIST_PATHS_RESULT",
-                "payload": {
-                  "clusters": [
-                    {
-                      "id": "cluster-0",
-                      "name": "Ownership",
-                      "size": 1
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      ],
-      "config": {}
-    },
-    {
-      "id": "control-a-map-cache-row-at-another-version-clusters-again-and-keeps-it",
-      "steps": [
-        {
-          "event": "ListCacheLoaded",
-          "from": "loading",
-          "entity": {
-            "id": "r",
-            "mode": "list",
-            "search": "",
-            "sort": "recent",
-            "clusterId": "",
-            "page": 1,
-            "limit": 9,
-            "summaries": [
-              {
-                "id": "p1",
-                "title": "Rust",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [
-                  "ownership"
-                ],
-                "titleKey": "rust"
-              }
-            ],
-            "mapVersion": "v1",
-            "callKey": "r"
-          },
-          "payload": {
-            "data": [
-              {
-                "id": "u1",
-                "ownerId": "u1",
-                "version": "v0",
-                "links": [],
-                "clusterIds": [
-                  "cluster-0"
-                ],
-                "clusterViews": [
-                  {
-                    "id": "cluster-0",
-                    "name": "Ownership",
-                    "size": 1
-                  }
-                ],
-                "createdAt": "2026-02-02T00:00:00.000Z"
-              }
-            ],
-            "totalCount": 1
-          },
-          "expect": {
-            "state": "loading",
-            "emitCounts": {
-              "ListCluster": 1,
-              "ListCacheKeep": 1,
-              "KNOWLEDGE_LIST_PATHS_RESULT": 1
-            },
-            "emits": []
-          }
-        }
-      ],
-      "config": {}
-    },
-    {
-      "id": "the-map-keeps-each-paths-most-alike-neighbours-above-the-floor-and-never-a-linked-pair",
-      "steps": [
-        {
-          "event": "ListAnswered",
-          "from": "asking",
-          "entity": {
-            "id": "r",
-            "mode": "map",
-            "search": "",
-            "sort": "recent",
-            "clusterId": "",
-            "page": 1,
-            "limit": 9,
-            "summaries": [
-              {
-                "id": "p1",
-                "title": "p1",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p1"
-              },
-              {
-                "id": "p2",
-                "title": "p2",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p2"
-              },
-              {
-                "id": "p3",
-                "title": "p3",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p3"
-              },
-              {
-                "id": "p4",
-                "title": "p4",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p4"
-              },
-              {
-                "id": "p5",
-                "title": "p5",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p5"
-              }
-            ],
-            "clusterIds": [
-              "",
-              "",
-              "",
-              "",
-              ""
-            ],
-            "clusterViews": [],
-            "links": [
-              {
-                "si": 1,
-                "ti": 2,
-                "source": "p2",
-                "target": "p3",
-                "weight": 0.5,
-                "shared": [
-                  "x"
-                ]
-              }
-            ],
-            "callKey": "r"
-          },
-          "payload": {
-            "requester": "paths",
-            "op": "pairs",
-            "ok": true,
-            "ids": [],
-            "hits": [],
-            "resolutions": [],
-            "pairs": [
-              {
-                "a": "p1",
-                "b": "p2",
-                "score": 0.9
-              },
-              {
-                "a": "p1",
-                "b": "p3",
-                "score": 0.8
-              },
-              {
-                "a": "p1",
-                "b": "p4",
-                "score": 0.7
-              },
-              {
-                "a": "p1",
-                "b": "p5",
-                "score": 0.1
-              },
-              {
-                "a": "p2",
-                "b": "p3",
-                "score": 0.6
-              },
-              {
-                "a": "p2",
-                "b": "p4",
-                "score": 0.3
-              }
-            ],
-            "vectors": [],
-            "askKey": "r"
-          },
-          "expect": {
-            "state": "asking",
-            "emitCounts": {
-              "KNOWLEDGE_PATH_MAP_RESULT": 1
-            },
-            "emits": [
-              {
-                "event": "KNOWLEDGE_PATH_MAP_RESULT",
-                "payload": {
-                  "similarity": [
-                    {
-                      "source": "p1",
-                      "target": "p2",
-                      "weight": 0.9
-                    },
-                    {
-                      "source": "p1",
-                      "target": "p3",
-                      "weight": 0.8
-                    },
-                    {
-                      "source": "p2",
-                      "target": "p4",
-                      "weight": 0.3
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      ],
-      "config": {
-        "similarityNeighbors": 2
+     },
+     "answers": [
+      {
+       "operator": "kv/put",
+       "ok": {
+        "storedKey": "anonymous"
+       }
       }
-    },
-    {
-      "id": "control-with-the-default-neighbours-every-unlinked-pair-above-the-floor-stays",
-      "steps": [
-        {
-          "event": "ListAnswered",
-          "from": "asking",
-          "entity": {
-            "id": "r",
-            "mode": "map",
-            "search": "",
-            "sort": "recent",
-            "clusterId": "",
-            "page": 1,
-            "limit": 9,
-            "summaries": [
-              {
-                "id": "p1",
-                "title": "p1",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p1"
-              },
-              {
-                "id": "p2",
-                "title": "p2",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p2"
-              },
-              {
-                "id": "p3",
-                "title": "p3",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p3"
-              },
-              {
-                "id": "p4",
-                "title": "p4",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p4"
-              },
-              {
-                "id": "p5",
-                "title": "p5",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p5"
-              }
-            ],
-            "clusterIds": [
-              "",
-              "",
-              "",
-              "",
-              ""
-            ],
-            "clusterViews": [],
-            "links": [
-              {
-                "si": 1,
-                "ti": 2,
-                "source": "p2",
-                "target": "p3",
-                "weight": 0.5,
-                "shared": [
-                  "x"
-                ]
-              }
-            ],
-            "callKey": "r"
-          },
-          "payload": {
-            "requester": "paths",
-            "op": "pairs",
-            "ok": true,
-            "ids": [],
-            "hits": [],
-            "resolutions": [],
-            "pairs": [
-              {
-                "a": "p1",
-                "b": "p2",
-                "score": 0.9
-              },
-              {
-                "a": "p1",
-                "b": "p3",
-                "score": 0.8
-              },
-              {
-                "a": "p1",
-                "b": "p4",
-                "score": 0.7
-              },
-              {
-                "a": "p1",
-                "b": "p5",
-                "score": 0.1
-              },
-              {
-                "a": "p2",
-                "b": "p3",
-                "score": 0.6
-              },
-              {
-                "a": "p2",
-                "b": "p4",
-                "score": 0.3
-              }
-            ],
-            "vectors": [],
-            "askKey": "r"
-          },
-          "expect": {
-            "state": "asking",
-            "emitCounts": {
-              "KNOWLEDGE_PATH_MAP_RESULT": 1
-            },
-            "emits": [
-              {
-                "event": "KNOWLEDGE_PATH_MAP_RESULT",
-                "payload": {
-                  "similarity": [
-                    {
-                      "source": "p1",
-                      "target": "p2",
-                      "weight": 0.9
-                    },
-                    {
-                      "source": "p1",
-                      "target": "p3",
-                      "weight": 0.8
-                    },
-                    {
-                      "source": "p1",
-                      "target": "p4",
-                      "weight": 0.7
-                    },
-                    {
-                      "source": "p2",
-                      "target": "p4",
-                      "weight": 0.3
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      ],
-      "config": {}
-    },
-    {
-      "id": "a-re-ask-during-a-run-is-kept-to-run-after-it-latest-wins",
-      "config": {},
-      "steps": [
-        {
-          "event": "KNOWLEDGE_LIST_PATHS",
-          "from": "loading",
-          "entity": {
-            "id": "anonymous|Dash|Grid|LIST_LOADED",
-            "mode": "list",
-            "search": "",
-            "sort": "recent",
-            "clusterId": "",
-            "page": 1,
-            "limit": 9,
-            "again": false,
-            "againMode": "",
-            "callKey": "Dash|Grid|LIST_LOADED"
-          },
-          "payload": {
-            "search": "rust",
-            "limit": 9,
-            "key": "Dash|Grid|LIST_LOADED"
-          },
-          "expect": {
-            "state": "loading",
-            "emitCounts": {
-              "KNOWLEDGE_FAILED": 0
-            }
-          }
-        },
-        {
-          "event": "ListAgain",
-          "from": "idle",
-          "entity": {
-            "id": "anonymous|Dash|Grid|LIST_LOADED",
-            "mode": "list",
-            "search": "",
-            "sort": "recent",
-            "clusterId": "",
-            "page": 1,
-            "limit": 9,
-            "again": true,
-            "againMode": "list",
-            "againReq": {
-              "search": "rust",
-              "sort": null,
-              "clusterId": null,
-              "page": null,
-              "limit": 9
-            },
-            "callKey": "Dash|Grid|LIST_LOADED"
-          },
-          "payload": {},
-          "expect": {
-            "state": "idle",
-            "emits": [
-              {
-                "event": "KNOWLEDGE_LIST_PATHS",
-                "payload": {
-                  "search": "rust",
-                  "limit": 9,
-                  "key": "Dash|Grid|LIST_LOADED"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-with-no-re-ask-the-run-ends-quietly",
-      "config": {},
-      "steps": [
-        {
-          "event": "ListAgain",
-          "from": "idle",
-          "entity": {
-            "id": "Dash|Grid|LIST_LOADED",
-            "mode": "list",
-            "search": "",
-            "sort": "recent",
-            "clusterId": "",
-            "page": 1,
-            "limit": 9,
-            "again": false,
-            "againMode": "",
-            "callKey": "Dash|Grid|LIST_LOADED"
-          },
-          "payload": {},
-          "expect": {
-            "state": "idle",
-            "emitCounts": {
-              "KNOWLEDGE_LIST_PATHS": 0,
-              "KNOWLEDGE_PATH_MAP": 0
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-failed-run-answers-under-the-asks-key",
-      "config": {},
-      "steps": [
-        {
-          "event": "ListFail",
-          "from": "idle",
-          "entity": {
-            "id": "Dash|Grid|LIST_LOADED",
-            "mode": "list",
-            "search": "",
-            "sort": "recent",
-            "clusterId": "",
-            "page": 1,
-            "limit": 9,
-            "again": false,
-            "againMode": "",
-            "callKey": "Dash|Grid|LIST_LOADED"
-          },
-          "payload": {
-            "message": "store down"
-          },
-          "expect": {
-            "state": "idle",
-            "emits": [
-              {
-                "event": "KNOWLEDGE_FAILED",
-                "payload": {
-                  "action": "listPaths",
-                  "code": "SERVICE_ERROR",
-                  "error": "store down",
-                  "key": "Dash|Grid|LIST_LOADED"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-kept-similarity-at-the-same-version-answers-the-map-without-reading-embeddings",
-      "steps": [
-        {
-          "event": "ListClustered",
-          "from": "loading",
-          "entity": {
-            "id": "r",
-            "mode": "map",
-            "search": "",
-            "sort": "recent",
-            "clusterId": "",
-            "page": 1,
-            "limit": 9,
-            "summaries": [
-              {
-                "id": "p1",
-                "title": "p1",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p1"
-              },
-              {
-                "id": "p2",
-                "title": "p2",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p2"
-              },
-              {
-                "id": "p3",
-                "title": "p3",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p3"
-              },
-              {
-                "id": "p4",
-                "title": "p4",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p4"
-              },
-              {
-                "id": "p5",
-                "title": "p5",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p5"
-              }
-            ],
-            "clusterIds": [
-              "",
-              "",
-              "",
-              "",
-              ""
-            ],
-            "clusterViews": [],
-            "links": [
-              {
-                "si": 1,
-                "ti": 2,
-                "source": "p2",
-                "target": "p3",
-                "weight": 0.5,
-                "shared": [
-                  "x"
-                ]
-              }
-            ],
-            "callKey": "r",
-            "similarityVersion": "v1",
-            "keptSimilarityVersion": "v1",
-            "keptSimilarity": [
-              {
-                "source": "p1",
-                "target": "p2",
-                "weight": 0.9
-              }
-            ]
-          },
-          "payload": {},
-          "expect": {
-            "state": "done",
-            "emitCounts": {
-              "KNOWLEDGE_PATH_MAP_RESULT": 1,
-              "INDEX_ASK": 0
-            },
-            "emits": [
-              {
-                "event": "KNOWLEDGE_PATH_MAP_RESULT",
-                "payload": {
-                  "similarity": [
-                    {
-                      "source": "p1",
-                      "target": "p2",
-                      "weight": 0.9
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-a-kept-similarity-at-another-version-reads-the-embeddings-again",
-      "steps": [
-        {
-          "event": "ListClustered",
-          "from": "loading",
-          "entity": {
-            "id": "r",
-            "mode": "map",
-            "search": "",
-            "sort": "recent",
-            "clusterId": "",
-            "page": 1,
-            "limit": 9,
-            "summaries": [
-              {
-                "id": "p1",
-                "title": "p1",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p1"
-              },
-              {
-                "id": "p2",
-                "title": "p2",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p2"
-              },
-              {
-                "id": "p3",
-                "title": "p3",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p3"
-              },
-              {
-                "id": "p4",
-                "title": "p4",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p4"
-              },
-              {
-                "id": "p5",
-                "title": "p5",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p5"
-              }
-            ],
-            "clusterIds": [
-              "",
-              "",
-              "",
-              "",
-              ""
-            ],
-            "clusterViews": [],
-            "links": [
-              {
-                "si": 1,
-                "ti": 2,
-                "source": "p2",
-                "target": "p3",
-                "weight": 0.5,
-                "shared": [
-                  "x"
-                ]
-              }
-            ],
-            "callKey": "r",
-            "similarityVersion": "v1",
-            "keptSimilarityVersion": "v0",
-            "keptSimilarity": [
-              {
-                "source": "p1",
-                "target": "p2",
-                "weight": 0.9
-              }
-            ]
-          },
-          "payload": {},
-          "expect": {
-            "state": "loading",
-            "emitCounts": {
-              "KNOWLEDGE_PATH_MAP_RESULT": 0,
-              "INDEX_ASK": 1
-            },
-            "emits": []
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-an-empty-similarity-version-never-reads-a-kept-similarity",
-      "steps": [
-        {
-          "event": "ListClustered",
-          "from": "loading",
-          "entity": {
-            "id": "r",
-            "mode": "map",
-            "search": "",
-            "sort": "recent",
-            "clusterId": "",
-            "page": 1,
-            "limit": 9,
-            "summaries": [
-              {
-                "id": "p1",
-                "title": "p1",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p1"
-              },
-              {
-                "id": "p2",
-                "title": "p2",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p2"
-              },
-              {
-                "id": "p3",
-                "title": "p3",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p3"
-              },
-              {
-                "id": "p4",
-                "title": "p4",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p4"
-              },
-              {
-                "id": "p5",
-                "title": "p5",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "",
-                "createdAt": 0,
-                "updatedAt": 0,
-                "keys": [],
-                "titleKey": "p5"
-              }
-            ],
-            "clusterIds": [
-              "",
-              "",
-              "",
-              "",
-              ""
-            ],
-            "clusterViews": [],
-            "links": [
-              {
-                "si": 1,
-                "ti": 2,
-                "source": "p2",
-                "target": "p3",
-                "weight": 0.5,
-                "shared": [
-                  "x"
-                ]
-              }
-            ],
-            "callKey": "r",
-            "similarityVersion": "",
-            "keptSimilarityVersion": "",
-            "keptSimilarity": [
-              {
-                "source": "p1",
-                "target": "p2",
-                "weight": 0.9
-              }
-            ]
-          },
-          "payload": {},
-          "expect": {
-            "state": "loading",
-            "emitCounts": {
-              "KNOWLEDGE_PATH_MAP_RESULT": 0,
-              "INDEX_ASK": 1
-            },
-            "emits": []
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-search-finds-the-paths-holding-every-word-of-it",
-      "steps": [
-        {
-          "event": "ListFiltered",
-          "from": "loading",
-          "entity": {
-            "id": "r",
-            "mode": "list",
-            "search": "rust ownership",
-            "ordered": [
-              "p1",
-              "p2",
-              "p3"
-            ],
-            "summaries": [
-              {
-                "id": "p1",
-                "title": "Rust",
-                "description": "Systems language",
-                "conceptCount": 3,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "Rust",
-                "createdAt": 1,
-                "updatedAt": 1,
-                "keys": [
-                  "Ownership",
-                  "Borrowing"
-                ],
-                "titleKey": "rust"
-              },
-              {
-                "id": "p2",
-                "title": "Kotlin",
-                "description": "JVM language",
-                "conceptCount": 3,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "Kotlin",
-                "createdAt": 1,
-                "updatedAt": 1,
-                "keys": [
-                  "Coroutines"
-                ],
-                "titleKey": "kotlin"
-              },
-              {
-                "id": "p3",
-                "title": "Lean",
-                "description": "Proof assistant",
-                "conceptCount": 3,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "Lean",
-                "createdAt": 1,
-                "updatedAt": 1,
-                "keys": [
-                  "Ownership of proofs"
-                ],
-                "titleKey": "lean"
-              }
-            ],
-            "textHits": []
-          },
-          "payload": {},
-          "expect": {
-            "state": "asking",
-            "entity": {
-              "textHits": [
-                "p1"
-              ]
-            },
-            "emits": [
-              {
-                "event": "INDEX_ASK"
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-a-search-word-no-path-holds-finds-none",
-      "steps": [
-        {
-          "event": "ListFiltered",
-          "from": "loading",
-          "entity": {
-            "id": "r",
-            "mode": "list",
-            "search": "rust haskell",
-            "ordered": [
-              "p1",
-              "p2",
-              "p3"
-            ],
-            "summaries": [
-              {
-                "id": "p1",
-                "title": "Rust",
-                "description": "Systems language",
-                "conceptCount": 3,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "Rust",
-                "createdAt": 1,
-                "updatedAt": 1,
-                "keys": [
-                  "Ownership",
-                  "Borrowing"
-                ],
-                "titleKey": "rust"
-              },
-              {
-                "id": "p2",
-                "title": "Kotlin",
-                "description": "JVM language",
-                "conceptCount": 3,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "Kotlin",
-                "createdAt": 1,
-                "updatedAt": 1,
-                "keys": [
-                  "Coroutines"
-                ],
-                "titleKey": "kotlin"
-              },
-              {
-                "id": "p3",
-                "title": "Lean",
-                "description": "Proof assistant",
-                "conceptCount": 3,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "Lean",
-                "createdAt": 1,
-                "updatedAt": 1,
-                "keys": [
-                  "Ownership of proofs"
-                ],
-                "titleKey": "lean"
-              }
-            ],
-            "textHits": []
-          },
-          "payload": {},
-          "expect": {
-            "state": "asking",
-            "entity": {
-              "textHits": []
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "an-empty-meaning-answer-lists-the-text-matches",
-      "steps": [
-        {
-          "event": "ListAnswered",
-          "from": "asking",
-          "entity": {
-            "id": "r",
-            "mode": "list",
-            "search": "rust ownership",
-            "ordered": [
-              "p1",
-              "p2",
-              "p3"
-            ],
-            "summaries": [
-              {
-                "id": "p1",
-                "title": "Rust",
-                "description": "Systems language",
-                "conceptCount": 3,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "Rust",
-                "createdAt": 1,
-                "updatedAt": 1,
-                "keys": [
-                  "Ownership",
-                  "Borrowing"
-                ],
-                "titleKey": "rust"
-              },
-              {
-                "id": "p2",
-                "title": "Kotlin",
-                "description": "JVM language",
-                "conceptCount": 3,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "Kotlin",
-                "createdAt": 1,
-                "updatedAt": 1,
-                "keys": [
-                  "Coroutines"
-                ],
-                "titleKey": "kotlin"
-              },
-              {
-                "id": "p3",
-                "title": "Lean",
-                "description": "Proof assistant",
-                "conceptCount": 3,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "Lean",
-                "createdAt": 1,
-                "updatedAt": 1,
-                "keys": [
-                  "Ownership of proofs"
-                ],
-                "titleKey": "lean"
-              }
-            ],
-            "textHits": [
-              "p1"
-            ],
-            "callKey": "r"
-          },
-          "payload": {
-            "requester": "paths",
-            "op": "search",
-            "ok": true,
-            "message": "",
-            "ids": [],
-            "hits": [],
-            "resolutions": [],
-            "pairs": [],
-            "vectors": [],
-            "askKey": "r"
-          },
-          "expect": {
-            "state": "done",
-            "entity": {
-              "ordered": [
-                "p1"
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "meaning-hits-come-first-then-the-text-matches-they-missed",
-      "steps": [
-        {
-          "event": "ListAnswered",
-          "from": "asking",
-          "entity": {
-            "id": "r",
-            "mode": "list",
-            "search": "rust ownership",
-            "ordered": [
-              "p1",
-              "p2",
-              "p3"
-            ],
-            "summaries": [
-              {
-                "id": "p1",
-                "title": "Rust",
-                "description": "Systems language",
-                "conceptCount": 3,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "Rust",
-                "createdAt": 1,
-                "updatedAt": 1,
-                "keys": [
-                  "Ownership",
-                  "Borrowing"
-                ],
-                "titleKey": "rust"
-              },
-              {
-                "id": "p2",
-                "title": "Kotlin",
-                "description": "JVM language",
-                "conceptCount": 3,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "Kotlin",
-                "createdAt": 1,
-                "updatedAt": 1,
-                "keys": [
-                  "Coroutines"
-                ],
-                "titleKey": "kotlin"
-              },
-              {
-                "id": "p3",
-                "title": "Lean",
-                "description": "Proof assistant",
-                "conceptCount": 3,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "Lean",
-                "createdAt": 1,
-                "updatedAt": 1,
-                "keys": [
-                  "Ownership of proofs"
-                ],
-                "titleKey": "lean"
-              }
-            ],
-            "textHits": [
-              "p1",
-              "p3"
-            ],
-            "callKey": "r"
-          },
-          "payload": {
-            "requester": "paths",
-            "op": "search",
-            "ok": true,
-            "message": "",
-            "ids": [],
-            "hits": [
-              {
-                "id": "p3:n1",
-                "graphId": "p3",
-                "nodeId": "n1",
-                "nodeType": "Concept",
-                "name": "Ownership of proofs",
-                "score": 0.9
-              }
-            ],
-            "resolutions": [],
-            "pairs": [],
-            "vectors": [],
-            "askKey": "r"
-          },
-          "expect": {
-            "state": "done",
-            "entity": {
-              "ordered": [
-                "p3",
-                "p1"
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-failed-meaning-search-still-lists-the-text-matches",
-      "steps": [
-        {
-          "event": "ListAnswered",
-          "from": "asking",
-          "entity": {
-            "id": "r",
-            "mode": "list",
-            "search": "rust ownership",
-            "ordered": [
-              "p1",
-              "p2",
-              "p3"
-            ],
-            "summaries": [
-              {
-                "id": "p1",
-                "title": "Rust",
-                "description": "Systems language",
-                "conceptCount": 3,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "Rust",
-                "createdAt": 1,
-                "updatedAt": 1,
-                "keys": [
-                  "Ownership",
-                  "Borrowing"
-                ],
-                "titleKey": "rust"
-              },
-              {
-                "id": "p2",
-                "title": "Kotlin",
-                "description": "JVM language",
-                "conceptCount": 3,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "Kotlin",
-                "createdAt": 1,
-                "updatedAt": 1,
-                "keys": [
-                  "Coroutines"
-                ],
-                "titleKey": "kotlin"
-              },
-              {
-                "id": "p3",
-                "title": "Lean",
-                "description": "Proof assistant",
-                "conceptCount": 3,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "Lean",
-                "createdAt": 1,
-                "updatedAt": 1,
-                "keys": [
-                  "Ownership of proofs"
-                ],
-                "titleKey": "lean"
-              }
-            ],
-            "textHits": [
-              "p1"
-            ],
-            "callKey": "r"
-          },
-          "payload": {
-            "requester": "paths",
-            "op": "search",
-            "ok": false,
-            "message": "index down",
-            "ids": [],
-            "hits": [],
-            "resolutions": [],
-            "pairs": [],
-            "vectors": [],
-            "askKey": "r"
-          },
-          "expect": {
-            "state": "done",
-            "entity": {
-              "ordered": [
-                "p1"
-              ]
-            },
-            "neverEmits": [
-              "ListFail"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-page-answer-carries-the-kept-icon-of-each-path",
-      "steps": [
-        {
-          "event": "ListReply",
-          "from": "done",
-          "entity": {
-            "id": "r",
-            "callKey": "r",
-            "mode": "list",
-            "page": 1,
-            "limit": 9,
-            "ordered": [
-              "p1",
-              "p2"
-            ],
-            "summaries": [
-              {
-                "id": "p1",
-                "title": "Rust",
-                "description": "",
-                "conceptCount": 3,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "Rust",
-                "createdAt": 1,
-                "updatedAt": 1,
-                "keys": [],
-                "titleKey": "rust"
-              },
-              {
-                "id": "p2",
-                "title": "Lean",
-                "description": "",
-                "conceptCount": 3,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "Lean",
-                "createdAt": 1,
-                "updatedAt": 1,
-                "keys": [],
-                "titleKey": "lean"
-              }
-            ],
-            "clusterIds": [
-              "",
-              ""
-            ],
-            "icons": [
-              {
-                "id": "i:rust",
-                "label": "Rust",
-                "icon": "devicon:rust",
-                "tone": "themed",
-                "svg": "<svg/>"
-              }
-            ]
-          },
-          "payload": {},
-          "expect": {
-            "state": "idle",
-            "emits": [
-              {
-                "event": "KNOWLEDGE_LIST_PATHS_RESULT"
-              },
-              {
-                "event": "PATH_ICONS_WANTED",
-                "payload": {
-                  "labels": [
-                    "Lean"
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-a-page-whose-icons-are-all-kept-wants-none",
-      "steps": [
-        {
-          "event": "ListReply",
-          "from": "done",
-          "entity": {
-            "id": "r",
-            "callKey": "r",
-            "mode": "list",
-            "page": 1,
-            "limit": 9,
-            "ordered": [
-              "p1"
-            ],
-            "summaries": [
-              {
-                "id": "p1",
-                "title": "Rust",
-                "description": "",
-                "conceptCount": 3,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "Rust",
-                "createdAt": 1,
-                "updatedAt": 1,
-                "keys": [],
-                "titleKey": "rust"
-              }
-            ],
-            "clusterIds": [
-              ""
-            ],
-            "icons": [
-              {
-                "id": "i:rust",
-                "label": "Rust",
-                "icon": "devicon:rust",
-                "tone": "themed",
-                "svg": "<svg/>"
-              }
-            ]
-          },
-          "payload": {},
-          "expect": {
-            "state": "idle",
-            "neverEmits": [
-              "PATH_ICONS_WANTED"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-path-updated-after-its-summary-is-summarized-again",
-      "steps": [
-        {
-          "event": "ListPathsLoaded",
-          "from": "loading",
-          "entity": {
-            "id": "r",
-            "callKey": "r",
-            "mode": "list",
-            "page": 1,
-            "limit": 9
-          },
-          "payload": {
-            "data": [
-              {
-                "id": "p1",
-                "ownerId": "anonymous",
-                "seedConceptId": "",
-                "name": "p1",
-                "createdAt": "2026-01-01T00:00:00.000Z",
-                "updatedAt": "2026-11-18T10:00:00.000Z",
-                "summarizedAt": "2026-11-17T10:00:00.000Z",
-                "summaryStale": false,
-                "title": "p1",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "p1"
-              },
-              {
-                "id": "p2",
-                "ownerId": "anonymous",
-                "seedConceptId": "",
-                "name": "p2",
-                "createdAt": "2026-01-01T00:00:00.000Z",
-                "updatedAt": "2026-11-16T10:00:00.000Z",
-                "summarizedAt": "2026-11-17T10:00:00.000Z",
-                "summaryStale": false,
-                "title": "p2",
-                "description": "",
-                "conceptCount": 1,
-                "levelCount": 1,
-                "learnedCount": 0,
-                "seedConcept": "p2"
-              }
-            ],
-            "totalCount": 2
-          },
-          "expect": {
-            "state": "loading",
-            "entity": {
-              "staleIds": [
-                "p1"
-              ]
-            }
-          }
-        }
-      ],
-      "defaults": [
-        "PathIconer"
-      ]
+     ]
     }
-  ]
+   ],
+   "config": {},
+   "defaults": [
+    "PathIconer"
+   ]
+  },
+  {
+   "id": "control-a-stale-path-is-summarized-again",
+   "steps": [
+    {
+     "event": "ListPathsLoaded",
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "mode": "list",
+      "search": "",
+      "sort": "recent",
+      "clusterId": "",
+      "page": 1,
+      "limit": 9,
+      "callKey": "r"
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "ownerId": "u1",
+        "seedConceptId": "c1",
+        "name": "Rust",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-02-01T00:00:00.000Z",
+        "title": "Rust ownership",
+        "description": "Learn borrowing",
+        "conceptCount": 7,
+        "levelCount": 3,
+        "learnedCount": 2,
+        "seedConcept": "Ownership",
+        "conceptKeys": [
+         "ownership",
+         "borrowing"
+        ],
+        "summaryStale": true,
+        "summarizedAt": "2026-02-02T00:00:00.000Z"
+       }
+      ],
+      "totalCount": 1
+     },
+     "expect": {
+      "state": "loading",
+      "emitCounts": {
+       "ListNodesLoaded": 1,
+       "ListProgressLoaded": 1,
+       "ListSummariesKept": 1,
+       "KNOWLEDGE_LIST_PATHS_RESULT": 1
+      },
+      "emits": []
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-a-never-summarized-path-is-summarized",
+   "steps": [
+    {
+     "event": "ListPathsLoaded",
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "mode": "list",
+      "search": "",
+      "sort": "recent",
+      "clusterId": "",
+      "page": 1,
+      "limit": 9,
+      "callKey": "r"
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "ownerId": "u1",
+        "seedConceptId": "c1",
+        "name": "Rust",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-02-01T00:00:00.000Z",
+        "title": "Rust ownership",
+        "description": "Learn borrowing",
+        "conceptCount": 7,
+        "levelCount": 3,
+        "learnedCount": 2,
+        "seedConcept": "Ownership",
+        "conceptKeys": [
+         "ownership",
+         "borrowing"
+        ],
+        "summaryStale": false
+       }
+      ],
+      "totalCount": 1
+     },
+     "expect": {
+      "state": "loading",
+      "emitCounts": {
+       "ListNodesLoaded": 1,
+       "ListProgressLoaded": 1,
+       "ListSummariesKept": 1,
+       "KNOWLEDGE_LIST_PATHS_RESULT": 1
+      },
+      "emits": []
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "the-map-sends-a-kept-vector-only-for-an-unchanged-path-text",
+   "steps": [
+    {
+     "event": "ListVectorsLoaded",
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "mode": "map",
+      "summaries": [
+       {
+        "id": "p1",
+        "title": "Rust",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "Rust"
+       },
+       {
+        "id": "p2",
+        "title": "Go",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "Go"
+       }
+      ],
+      "callKey": "r"
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "ownerId": "u1",
+        "text": "Rust",
+        "vector": [
+         1,
+         0
+        ],
+        "createdAt": "2026-02-02T00:00:00.000Z"
+       },
+       {
+        "id": "p2",
+        "ownerId": "u1",
+        "text": "Go (old title)",
+        "vector": [
+         0,
+         1
+        ],
+        "createdAt": "2026-02-02T00:00:00.000Z"
+       }
+      ],
+      "totalCount": 2
+     },
+     "expect": {
+      "state": "asking",
+      "exactEmits": [
+       {
+        "event": "INDEX_ASK",
+        "payload": {
+         "requester": "paths",
+         "op": "pairs",
+         "texts": [
+          {
+           "id": "p1",
+           "text": "Rust",
+           "vector": [
+            1,
+            0
+           ]
+          },
+          {
+           "id": "p2",
+           "text": "Go"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-map-answer-with-no-new-vectors-keeps-nothing",
+   "steps": [
+    {
+     "event": "ListAnswered",
+     "from": "asking",
+     "entity": {
+      "id": "r",
+      "mode": "map",
+      "summaries": [
+       {
+        "id": "p1",
+        "title": "Rust",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "Rust"
+       },
+       {
+        "id": "p2",
+        "title": "Go",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "Go"
+       }
+      ],
+      "pathTexts": [
+       {
+        "id": "p1",
+        "text": "Rust",
+        "vector": [
+         1,
+         0
+        ]
+       },
+       {
+        "id": "p2",
+        "text": "Go",
+        "vector": [
+         1,
+         0
+        ]
+       }
+      ],
+      "callKey": "r"
+     },
+     "payload": {
+      "requester": "paths",
+      "op": "pairs",
+      "ok": true,
+      "message": "",
+      "ids": [],
+      "hits": [],
+      "resolutions": [],
+      "pairs": [
+       {
+        "a": "p1",
+        "b": "p2",
+        "score": 1
+       }
+      ],
+      "vectors": [],
+      "askKey": "r"
+     },
+     "expect": {
+      "state": "asking",
+      "emitCounts": {
+       "ListVectorsKeep": 0,
+       "KNOWLEDGE_PATH_MAP_RESULT": 1
+      },
+      "emits": []
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-a-map-answer-with-new-vectors-keeps-them",
+   "steps": [
+    {
+     "event": "ListAnswered",
+     "from": "asking",
+     "entity": {
+      "id": "r",
+      "mode": "map",
+      "summaries": [
+       {
+        "id": "p1",
+        "title": "Rust",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "Rust"
+       },
+       {
+        "id": "p2",
+        "title": "Go",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "Go"
+       }
+      ],
+      "pathTexts": [
+       {
+        "id": "p1",
+        "text": "Rust",
+        "vector": [
+         1,
+         0
+        ]
+       },
+       {
+        "id": "p2",
+        "text": "Go"
+       }
+      ],
+      "callKey": "r"
+     },
+     "payload": {
+      "requester": "paths",
+      "op": "pairs",
+      "ok": true,
+      "message": "",
+      "ids": [],
+      "hits": [],
+      "resolutions": [],
+      "pairs": [
+       {
+        "a": "p1",
+        "b": "p2",
+        "score": 1
+       }
+      ],
+      "vectors": [
+       {
+        "id": "p2",
+        "vector": [
+         1,
+         0
+        ]
+       }
+      ],
+      "askKey": "r"
+     },
+     "expect": {
+      "state": "asking",
+      "emitCounts": {
+       "ListVectorsKeep": 1,
+       "KNOWLEDGE_PATH_MAP_RESULT": 1
+      },
+      "emits": []
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-map-cache-row-at-the-same-version-skips-the-clustering",
+   "steps": [
+    {
+     "event": "ListCacheLoaded",
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "mode": "list",
+      "search": "",
+      "sort": "recent",
+      "clusterId": "",
+      "page": 1,
+      "limit": 9,
+      "summaries": [
+       {
+        "id": "p1",
+        "title": "Rust",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [
+         "ownership"
+        ],
+        "titleKey": "rust"
+       }
+      ],
+      "mapVersion": "v1",
+      "callKey": "r"
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "u1",
+        "ownerId": "u1",
+        "version": "v1",
+        "links": [],
+        "clusterIds": [
+         "cluster-0"
+        ],
+        "clusterViews": [
+         {
+          "id": "cluster-0",
+          "name": "Ownership",
+          "size": 1
+         }
+        ],
+        "createdAt": "2026-02-02T00:00:00.000Z"
+       }
+      ],
+      "totalCount": 1
+     },
+     "expect": {
+      "state": "loading",
+      "emitCounts": {
+       "ListCluster": 0,
+       "ListCacheKeep": 0,
+       "KNOWLEDGE_LIST_PATHS_RESULT": 1
+      },
+      "emits": [
+       {
+        "event": "KNOWLEDGE_LIST_PATHS_RESULT",
+        "payload": {
+         "clusters": [
+          {
+           "id": "cluster-0",
+           "name": "Ownership",
+           "size": 1
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-a-map-cache-row-at-another-version-clusters-again-and-keeps-it",
+   "steps": [
+    {
+     "event": "ListCacheLoaded",
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "mode": "list",
+      "search": "",
+      "sort": "recent",
+      "clusterId": "",
+      "page": 1,
+      "limit": 9,
+      "summaries": [
+       {
+        "id": "p1",
+        "title": "Rust",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [
+         "ownership"
+        ],
+        "titleKey": "rust"
+       }
+      ],
+      "mapVersion": "v1",
+      "callKey": "r"
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "u1",
+        "ownerId": "u1",
+        "version": "v0",
+        "links": [],
+        "clusterIds": [
+         "cluster-0"
+        ],
+        "clusterViews": [
+         {
+          "id": "cluster-0",
+          "name": "Ownership",
+          "size": 1
+         }
+        ],
+        "createdAt": "2026-02-02T00:00:00.000Z"
+       }
+      ],
+      "totalCount": 1
+     },
+     "expect": {
+      "state": "loading",
+      "emitCounts": {
+       "ListCluster": 1,
+       "ListCacheKeep": 1,
+       "KNOWLEDGE_LIST_PATHS_RESULT": 1
+      },
+      "emits": []
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "the-map-keeps-each-paths-most-alike-neighbours-above-the-floor-and-never-a-linked-pair",
+   "steps": [
+    {
+     "event": "ListAnswered",
+     "from": "asking",
+     "entity": {
+      "id": "r",
+      "mode": "map",
+      "search": "",
+      "sort": "recent",
+      "clusterId": "",
+      "page": 1,
+      "limit": 9,
+      "summaries": [
+       {
+        "id": "p1",
+        "title": "p1",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p1"
+       },
+       {
+        "id": "p2",
+        "title": "p2",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p2"
+       },
+       {
+        "id": "p3",
+        "title": "p3",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p3"
+       },
+       {
+        "id": "p4",
+        "title": "p4",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p4"
+       },
+       {
+        "id": "p5",
+        "title": "p5",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p5"
+       }
+      ],
+      "clusterIds": [
+       "",
+       "",
+       "",
+       "",
+       ""
+      ],
+      "clusterViews": [],
+      "links": [
+       {
+        "si": 1,
+        "ti": 2,
+        "source": "p2",
+        "target": "p3",
+        "weight": 0.5,
+        "shared": [
+         "x"
+        ]
+       }
+      ],
+      "callKey": "r"
+     },
+     "payload": {
+      "requester": "paths",
+      "op": "pairs",
+      "ok": true,
+      "ids": [],
+      "hits": [],
+      "resolutions": [],
+      "pairs": [
+       {
+        "a": "p1",
+        "b": "p2",
+        "score": 0.9
+       },
+       {
+        "a": "p1",
+        "b": "p3",
+        "score": 0.8
+       },
+       {
+        "a": "p1",
+        "b": "p4",
+        "score": 0.7
+       },
+       {
+        "a": "p1",
+        "b": "p5",
+        "score": 0.1
+       },
+       {
+        "a": "p2",
+        "b": "p3",
+        "score": 0.6
+       },
+       {
+        "a": "p2",
+        "b": "p4",
+        "score": 0.3
+       }
+      ],
+      "vectors": [],
+      "askKey": "r"
+     },
+     "expect": {
+      "state": "asking",
+      "emitCounts": {
+       "KNOWLEDGE_PATH_MAP_RESULT": 1
+      },
+      "emits": [
+       {
+        "event": "KNOWLEDGE_PATH_MAP_RESULT",
+        "payload": {
+         "similarity": [
+          {
+           "source": "p1",
+           "target": "p2",
+           "weight": 0.9
+          },
+          {
+           "source": "p1",
+           "target": "p3",
+           "weight": 0.8
+          },
+          {
+           "source": "p2",
+           "target": "p4",
+           "weight": 0.3
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "similarityNeighbors": 2
+   }
+  },
+  {
+   "id": "control-with-the-default-neighbours-every-unlinked-pair-above-the-floor-stays",
+   "steps": [
+    {
+     "event": "ListAnswered",
+     "from": "asking",
+     "entity": {
+      "id": "r",
+      "mode": "map",
+      "search": "",
+      "sort": "recent",
+      "clusterId": "",
+      "page": 1,
+      "limit": 9,
+      "summaries": [
+       {
+        "id": "p1",
+        "title": "p1",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p1"
+       },
+       {
+        "id": "p2",
+        "title": "p2",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p2"
+       },
+       {
+        "id": "p3",
+        "title": "p3",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p3"
+       },
+       {
+        "id": "p4",
+        "title": "p4",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p4"
+       },
+       {
+        "id": "p5",
+        "title": "p5",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p5"
+       }
+      ],
+      "clusterIds": [
+       "",
+       "",
+       "",
+       "",
+       ""
+      ],
+      "clusterViews": [],
+      "links": [
+       {
+        "si": 1,
+        "ti": 2,
+        "source": "p2",
+        "target": "p3",
+        "weight": 0.5,
+        "shared": [
+         "x"
+        ]
+       }
+      ],
+      "callKey": "r"
+     },
+     "payload": {
+      "requester": "paths",
+      "op": "pairs",
+      "ok": true,
+      "ids": [],
+      "hits": [],
+      "resolutions": [],
+      "pairs": [
+       {
+        "a": "p1",
+        "b": "p2",
+        "score": 0.9
+       },
+       {
+        "a": "p1",
+        "b": "p3",
+        "score": 0.8
+       },
+       {
+        "a": "p1",
+        "b": "p4",
+        "score": 0.7
+       },
+       {
+        "a": "p1",
+        "b": "p5",
+        "score": 0.1
+       },
+       {
+        "a": "p2",
+        "b": "p3",
+        "score": 0.6
+       },
+       {
+        "a": "p2",
+        "b": "p4",
+        "score": 0.3
+       }
+      ],
+      "vectors": [],
+      "askKey": "r"
+     },
+     "expect": {
+      "state": "asking",
+      "emitCounts": {
+       "KNOWLEDGE_PATH_MAP_RESULT": 1
+      },
+      "emits": [
+       {
+        "event": "KNOWLEDGE_PATH_MAP_RESULT",
+        "payload": {
+         "similarity": [
+          {
+           "source": "p1",
+           "target": "p2",
+           "weight": 0.9
+          },
+          {
+           "source": "p1",
+           "target": "p3",
+           "weight": 0.8
+          },
+          {
+           "source": "p1",
+           "target": "p4",
+           "weight": 0.7
+          },
+          {
+           "source": "p2",
+           "target": "p4",
+           "weight": 0.3
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-re-ask-during-a-run-is-kept-to-run-after-it-latest-wins",
+   "config": {},
+   "steps": [
+    {
+     "event": "KNOWLEDGE_LIST_PATHS",
+     "from": "loading",
+     "entity": {
+      "id": "anonymous|Dash|Grid|LIST_LOADED",
+      "mode": "list",
+      "search": "",
+      "sort": "recent",
+      "clusterId": "",
+      "page": 1,
+      "limit": 9,
+      "again": false,
+      "againMode": "",
+      "callKey": "Dash|Grid|LIST_LOADED"
+     },
+     "payload": {
+      "search": "rust",
+      "limit": 9,
+      "key": "Dash|Grid|LIST_LOADED"
+     },
+     "expect": {
+      "state": "loading",
+      "emitCounts": {
+       "KNOWLEDGE_FAILED": 0
+      }
+     }
+    },
+    {
+     "event": "ListAgain",
+     "from": "idle",
+     "entity": {
+      "id": "anonymous|Dash|Grid|LIST_LOADED",
+      "mode": "list",
+      "search": "",
+      "sort": "recent",
+      "clusterId": "",
+      "page": 1,
+      "limit": 9,
+      "again": true,
+      "againMode": "list",
+      "againReq": {
+       "search": "rust",
+       "sort": null,
+       "clusterId": null,
+       "page": null,
+       "limit": 9
+      },
+      "callKey": "Dash|Grid|LIST_LOADED"
+     },
+     "payload": {},
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_LIST_PATHS",
+        "payload": {
+         "search": "rust",
+         "limit": 9,
+         "key": "Dash|Grid|LIST_LOADED"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-with-no-re-ask-the-run-ends-quietly",
+   "config": {},
+   "steps": [
+    {
+     "event": "ListAgain",
+     "from": "idle",
+     "entity": {
+      "id": "Dash|Grid|LIST_LOADED",
+      "mode": "list",
+      "search": "",
+      "sort": "recent",
+      "clusterId": "",
+      "page": 1,
+      "limit": 9,
+      "again": false,
+      "againMode": "",
+      "callKey": "Dash|Grid|LIST_LOADED"
+     },
+     "payload": {},
+     "expect": {
+      "state": "idle",
+      "emitCounts": {
+       "KNOWLEDGE_LIST_PATHS": 0,
+       "KNOWLEDGE_PATH_MAP": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-run-answers-under-the-asks-key",
+   "config": {},
+   "steps": [
+    {
+     "event": "ListFail",
+     "from": "idle",
+     "entity": {
+      "id": "Dash|Grid|LIST_LOADED",
+      "mode": "list",
+      "search": "",
+      "sort": "recent",
+      "clusterId": "",
+      "page": 1,
+      "limit": 9,
+      "again": false,
+      "againMode": "",
+      "callKey": "Dash|Grid|LIST_LOADED"
+     },
+     "payload": {
+      "message": "store down"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_FAILED",
+        "payload": {
+         "action": "listPaths",
+         "code": "SERVICE_ERROR",
+         "error": "store down",
+         "key": "Dash|Grid|LIST_LOADED"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-kept-similarity-at-the-same-version-answers-the-map-without-reading-embeddings",
+   "steps": [
+    {
+     "event": "ListClustered",
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "mode": "map",
+      "search": "",
+      "sort": "recent",
+      "clusterId": "",
+      "page": 1,
+      "limit": 9,
+      "summaries": [
+       {
+        "id": "p1",
+        "title": "p1",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p1"
+       },
+       {
+        "id": "p2",
+        "title": "p2",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p2"
+       },
+       {
+        "id": "p3",
+        "title": "p3",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p3"
+       },
+       {
+        "id": "p4",
+        "title": "p4",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p4"
+       },
+       {
+        "id": "p5",
+        "title": "p5",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p5"
+       }
+      ],
+      "clusterIds": [
+       "",
+       "",
+       "",
+       "",
+       ""
+      ],
+      "clusterViews": [],
+      "links": [
+       {
+        "si": 1,
+        "ti": 2,
+        "source": "p2",
+        "target": "p3",
+        "weight": 0.5,
+        "shared": [
+         "x"
+        ]
+       }
+      ],
+      "callKey": "r",
+      "similarityVersion": "v1",
+      "keptSimilarityVersion": "v1",
+      "keptSimilarity": [
+       {
+        "source": "p1",
+        "target": "p2",
+        "weight": 0.9
+       }
+      ]
+     },
+     "payload": {},
+     "expect": {
+      "state": "done",
+      "emitCounts": {
+       "KNOWLEDGE_PATH_MAP_RESULT": 1,
+       "INDEX_ASK": 0
+      },
+      "emits": [
+       {
+        "event": "KNOWLEDGE_PATH_MAP_RESULT",
+        "payload": {
+         "similarity": [
+          {
+           "source": "p1",
+           "target": "p2",
+           "weight": 0.9
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-kept-similarity-at-another-version-reads-the-embeddings-again",
+   "steps": [
+    {
+     "event": "ListClustered",
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "mode": "map",
+      "search": "",
+      "sort": "recent",
+      "clusterId": "",
+      "page": 1,
+      "limit": 9,
+      "summaries": [
+       {
+        "id": "p1",
+        "title": "p1",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p1"
+       },
+       {
+        "id": "p2",
+        "title": "p2",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p2"
+       },
+       {
+        "id": "p3",
+        "title": "p3",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p3"
+       },
+       {
+        "id": "p4",
+        "title": "p4",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p4"
+       },
+       {
+        "id": "p5",
+        "title": "p5",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p5"
+       }
+      ],
+      "clusterIds": [
+       "",
+       "",
+       "",
+       "",
+       ""
+      ],
+      "clusterViews": [],
+      "links": [
+       {
+        "si": 1,
+        "ti": 2,
+        "source": "p2",
+        "target": "p3",
+        "weight": 0.5,
+        "shared": [
+         "x"
+        ]
+       }
+      ],
+      "callKey": "r",
+      "similarityVersion": "v1",
+      "keptSimilarityVersion": "v0",
+      "keptSimilarity": [
+       {
+        "source": "p1",
+        "target": "p2",
+        "weight": 0.9
+       }
+      ]
+     },
+     "payload": {},
+     "expect": {
+      "state": "loading",
+      "emitCounts": {
+       "KNOWLEDGE_PATH_MAP_RESULT": 0,
+       "INDEX_ASK": 1
+      },
+      "emits": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-empty-similarity-version-never-reads-a-kept-similarity",
+   "steps": [
+    {
+     "event": "ListClustered",
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "mode": "map",
+      "search": "",
+      "sort": "recent",
+      "clusterId": "",
+      "page": 1,
+      "limit": 9,
+      "summaries": [
+       {
+        "id": "p1",
+        "title": "p1",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p1"
+       },
+       {
+        "id": "p2",
+        "title": "p2",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p2"
+       },
+       {
+        "id": "p3",
+        "title": "p3",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p3"
+       },
+       {
+        "id": "p4",
+        "title": "p4",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p4"
+       },
+       {
+        "id": "p5",
+        "title": "p5",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [],
+        "titleKey": "p5"
+       }
+      ],
+      "clusterIds": [
+       "",
+       "",
+       "",
+       "",
+       ""
+      ],
+      "clusterViews": [],
+      "links": [
+       {
+        "si": 1,
+        "ti": 2,
+        "source": "p2",
+        "target": "p3",
+        "weight": 0.5,
+        "shared": [
+         "x"
+        ]
+       }
+      ],
+      "callKey": "r",
+      "similarityVersion": "",
+      "keptSimilarityVersion": "",
+      "keptSimilarity": [
+       {
+        "source": "p1",
+        "target": "p2",
+        "weight": 0.9
+       }
+      ]
+     },
+     "payload": {},
+     "expect": {
+      "state": "loading",
+      "emitCounts": {
+       "KNOWLEDGE_PATH_MAP_RESULT": 0,
+       "INDEX_ASK": 1
+      },
+      "emits": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-search-finds-the-paths-holding-every-word-of-it",
+   "steps": [
+    {
+     "event": "ListFiltered",
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "mode": "list",
+      "search": "rust ownership",
+      "ordered": [
+       "p1",
+       "p2",
+       "p3"
+      ],
+      "summaries": [
+       {
+        "id": "p1",
+        "title": "Rust",
+        "description": "Systems language",
+        "conceptCount": 3,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "Rust",
+        "createdAt": 1,
+        "updatedAt": 1,
+        "keys": [
+         "Ownership",
+         "Borrowing"
+        ],
+        "titleKey": "rust"
+       },
+       {
+        "id": "p2",
+        "title": "Kotlin",
+        "description": "JVM language",
+        "conceptCount": 3,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "Kotlin",
+        "createdAt": 1,
+        "updatedAt": 1,
+        "keys": [
+         "Coroutines"
+        ],
+        "titleKey": "kotlin"
+       },
+       {
+        "id": "p3",
+        "title": "Lean",
+        "description": "Proof assistant",
+        "conceptCount": 3,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "Lean",
+        "createdAt": 1,
+        "updatedAt": 1,
+        "keys": [
+         "Ownership of proofs"
+        ],
+        "titleKey": "lean"
+       }
+      ],
+      "textHits": []
+     },
+     "payload": {},
+     "expect": {
+      "state": "asking",
+      "entity": {
+       "textHits": [
+        "p1"
+       ]
+      },
+      "emits": [
+       {
+        "event": "INDEX_ASK"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-search-word-no-path-holds-finds-none",
+   "steps": [
+    {
+     "event": "ListFiltered",
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "mode": "list",
+      "search": "rust haskell",
+      "ordered": [
+       "p1",
+       "p2",
+       "p3"
+      ],
+      "summaries": [
+       {
+        "id": "p1",
+        "title": "Rust",
+        "description": "Systems language",
+        "conceptCount": 3,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "Rust",
+        "createdAt": 1,
+        "updatedAt": 1,
+        "keys": [
+         "Ownership",
+         "Borrowing"
+        ],
+        "titleKey": "rust"
+       },
+       {
+        "id": "p2",
+        "title": "Kotlin",
+        "description": "JVM language",
+        "conceptCount": 3,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "Kotlin",
+        "createdAt": 1,
+        "updatedAt": 1,
+        "keys": [
+         "Coroutines"
+        ],
+        "titleKey": "kotlin"
+       },
+       {
+        "id": "p3",
+        "title": "Lean",
+        "description": "Proof assistant",
+        "conceptCount": 3,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "Lean",
+        "createdAt": 1,
+        "updatedAt": 1,
+        "keys": [
+         "Ownership of proofs"
+        ],
+        "titleKey": "lean"
+       }
+      ],
+      "textHits": []
+     },
+     "payload": {},
+     "expect": {
+      "state": "asking",
+      "entity": {
+       "textHits": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-empty-meaning-answer-lists-the-text-matches",
+   "steps": [
+    {
+     "event": "ListAnswered",
+     "from": "asking",
+     "entity": {
+      "id": "r",
+      "mode": "list",
+      "search": "rust ownership",
+      "ordered": [
+       "p1",
+       "p2",
+       "p3"
+      ],
+      "summaries": [
+       {
+        "id": "p1",
+        "title": "Rust",
+        "description": "Systems language",
+        "conceptCount": 3,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "Rust",
+        "createdAt": 1,
+        "updatedAt": 1,
+        "keys": [
+         "Ownership",
+         "Borrowing"
+        ],
+        "titleKey": "rust"
+       },
+       {
+        "id": "p2",
+        "title": "Kotlin",
+        "description": "JVM language",
+        "conceptCount": 3,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "Kotlin",
+        "createdAt": 1,
+        "updatedAt": 1,
+        "keys": [
+         "Coroutines"
+        ],
+        "titleKey": "kotlin"
+       },
+       {
+        "id": "p3",
+        "title": "Lean",
+        "description": "Proof assistant",
+        "conceptCount": 3,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "Lean",
+        "createdAt": 1,
+        "updatedAt": 1,
+        "keys": [
+         "Ownership of proofs"
+        ],
+        "titleKey": "lean"
+       }
+      ],
+      "textHits": [
+       "p1"
+      ],
+      "callKey": "r"
+     },
+     "payload": {
+      "requester": "paths",
+      "op": "search",
+      "ok": true,
+      "message": "",
+      "ids": [],
+      "hits": [],
+      "resolutions": [],
+      "pairs": [],
+      "vectors": [],
+      "askKey": "r"
+     },
+     "expect": {
+      "state": "done",
+      "entity": {
+       "ordered": [
+        "p1"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "meaning-hits-come-first-then-the-text-matches-they-missed",
+   "steps": [
+    {
+     "event": "ListAnswered",
+     "from": "asking",
+     "entity": {
+      "id": "r",
+      "mode": "list",
+      "search": "rust ownership",
+      "ordered": [
+       "p1",
+       "p2",
+       "p3"
+      ],
+      "summaries": [
+       {
+        "id": "p1",
+        "title": "Rust",
+        "description": "Systems language",
+        "conceptCount": 3,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "Rust",
+        "createdAt": 1,
+        "updatedAt": 1,
+        "keys": [
+         "Ownership",
+         "Borrowing"
+        ],
+        "titleKey": "rust"
+       },
+       {
+        "id": "p2",
+        "title": "Kotlin",
+        "description": "JVM language",
+        "conceptCount": 3,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "Kotlin",
+        "createdAt": 1,
+        "updatedAt": 1,
+        "keys": [
+         "Coroutines"
+        ],
+        "titleKey": "kotlin"
+       },
+       {
+        "id": "p3",
+        "title": "Lean",
+        "description": "Proof assistant",
+        "conceptCount": 3,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "Lean",
+        "createdAt": 1,
+        "updatedAt": 1,
+        "keys": [
+         "Ownership of proofs"
+        ],
+        "titleKey": "lean"
+       }
+      ],
+      "textHits": [
+       "p1",
+       "p3"
+      ],
+      "callKey": "r"
+     },
+     "payload": {
+      "requester": "paths",
+      "op": "search",
+      "ok": true,
+      "message": "",
+      "ids": [],
+      "hits": [
+       {
+        "id": "p3:n1",
+        "graphId": "p3",
+        "nodeId": "n1",
+        "nodeType": "Concept",
+        "name": "Ownership of proofs",
+        "score": 0.9
+       }
+      ],
+      "resolutions": [],
+      "pairs": [],
+      "vectors": [],
+      "askKey": "r"
+     },
+     "expect": {
+      "state": "done",
+      "entity": {
+       "ordered": [
+        "p3",
+        "p1"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-meaning-search-still-lists-the-text-matches",
+   "steps": [
+    {
+     "event": "ListAnswered",
+     "from": "asking",
+     "entity": {
+      "id": "r",
+      "mode": "list",
+      "search": "rust ownership",
+      "ordered": [
+       "p1",
+       "p2",
+       "p3"
+      ],
+      "summaries": [
+       {
+        "id": "p1",
+        "title": "Rust",
+        "description": "Systems language",
+        "conceptCount": 3,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "Rust",
+        "createdAt": 1,
+        "updatedAt": 1,
+        "keys": [
+         "Ownership",
+         "Borrowing"
+        ],
+        "titleKey": "rust"
+       },
+       {
+        "id": "p2",
+        "title": "Kotlin",
+        "description": "JVM language",
+        "conceptCount": 3,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "Kotlin",
+        "createdAt": 1,
+        "updatedAt": 1,
+        "keys": [
+         "Coroutines"
+        ],
+        "titleKey": "kotlin"
+       },
+       {
+        "id": "p3",
+        "title": "Lean",
+        "description": "Proof assistant",
+        "conceptCount": 3,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "Lean",
+        "createdAt": 1,
+        "updatedAt": 1,
+        "keys": [
+         "Ownership of proofs"
+        ],
+        "titleKey": "lean"
+       }
+      ],
+      "textHits": [
+       "p1"
+      ],
+      "callKey": "r"
+     },
+     "payload": {
+      "requester": "paths",
+      "op": "search",
+      "ok": false,
+      "message": "index down",
+      "ids": [],
+      "hits": [],
+      "resolutions": [],
+      "pairs": [],
+      "vectors": [],
+      "askKey": "r"
+     },
+     "expect": {
+      "state": "done",
+      "entity": {
+       "ordered": [
+        "p1"
+       ]
+      },
+      "neverEmits": [
+       "ListFail"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-page-answer-carries-the-kept-icon-of-each-path",
+   "steps": [
+    {
+     "event": "ListReply",
+     "from": "done",
+     "entity": {
+      "id": "r",
+      "callKey": "r",
+      "mode": "list",
+      "page": 1,
+      "limit": 9,
+      "ordered": [
+       "p1",
+       "p2"
+      ],
+      "summaries": [
+       {
+        "id": "p1",
+        "title": "Rust",
+        "description": "",
+        "conceptCount": 3,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "Rust",
+        "createdAt": 1,
+        "updatedAt": 1,
+        "keys": [],
+        "titleKey": "rust"
+       },
+       {
+        "id": "p2",
+        "title": "Lean",
+        "description": "",
+        "conceptCount": 3,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "Lean",
+        "createdAt": 1,
+        "updatedAt": 1,
+        "keys": [],
+        "titleKey": "lean"
+       }
+      ],
+      "clusterIds": [
+       "",
+       ""
+      ],
+      "icons": [
+       {
+        "id": "i:rust",
+        "label": "Rust",
+        "icon": "devicon:rust",
+        "tone": "themed",
+        "svg": "<svg/>"
+       }
+      ]
+     },
+     "payload": {},
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_LIST_PATHS_RESULT"
+       },
+       {
+        "event": "PATH_ICONS_WANTED",
+        "payload": {
+         "labels": [
+          "Lean"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-page-whose-icons-are-all-kept-wants-none",
+   "steps": [
+    {
+     "event": "ListReply",
+     "from": "done",
+     "entity": {
+      "id": "r",
+      "callKey": "r",
+      "mode": "list",
+      "page": 1,
+      "limit": 9,
+      "ordered": [
+       "p1"
+      ],
+      "summaries": [
+       {
+        "id": "p1",
+        "title": "Rust",
+        "description": "",
+        "conceptCount": 3,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "Rust",
+        "createdAt": 1,
+        "updatedAt": 1,
+        "keys": [],
+        "titleKey": "rust"
+       }
+      ],
+      "clusterIds": [
+       ""
+      ],
+      "icons": [
+       {
+        "id": "i:rust",
+        "label": "Rust",
+        "icon": "devicon:rust",
+        "tone": "themed",
+        "svg": "<svg/>"
+       }
+      ]
+     },
+     "payload": {},
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "PATH_ICONS_WANTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-path-updated-after-its-summary-is-summarized-again",
+   "steps": [
+    {
+     "event": "ListPathsLoaded",
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "callKey": "r",
+      "mode": "list",
+      "page": 1,
+      "limit": 9
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "ownerId": "anonymous",
+        "seedConceptId": "",
+        "name": "p1",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-11-18T10:00:00.000Z",
+        "summarizedAt": "2026-11-17T10:00:00.000Z",
+        "summaryStale": false,
+        "title": "p1",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "p1"
+       },
+       {
+        "id": "p2",
+        "ownerId": "anonymous",
+        "seedConceptId": "",
+        "name": "p2",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-11-16T10:00:00.000Z",
+        "summarizedAt": "2026-11-17T10:00:00.000Z",
+        "summaryStale": false,
+        "title": "p2",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "p2"
+       }
+      ],
+      "totalCount": 2
+     },
+     "expect": {
+      "state": "loading",
+      "entity": {
+       "staleIds": [
+        "p1"
+       ]
+      }
+     }
+    }
+   ],
+   "defaults": [
+    "PathIconer"
+   ]
+  },
+  {
+   "id": "a-cross-path-prerequisite-ties-two-paths-that-share-no-concept",
+   "note": "P-072: path B needs Lexing, which path A holds.",
+   "steps": [
+    {
+     "event": "ListCluster",
+     "payload": {},
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "summaries": [
+       {
+        "id": "A",
+        "title": "A",
+        "description": "",
+        "conceptCount": 2,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [
+         "Lexing",
+         "Parsing"
+        ],
+        "prereqKeys": [],
+        "titleKey": "A"
+       },
+       {
+        "id": "B",
+        "title": "B",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [
+         "Gen Server"
+        ],
+        "prereqKeys": [
+         "Lexing"
+        ],
+        "titleKey": "B"
+       },
+       {
+        "id": "C",
+        "title": "C",
+        "description": "",
+        "conceptCount": 1,
+        "levelCount": 1,
+        "learnedCount": 0,
+        "seedConcept": "",
+        "createdAt": 0,
+        "updatedAt": 0,
+        "keys": [
+         "Tokens"
+        ],
+        "prereqKeys": [],
+        "titleKey": "C"
+       }
+      ]
+     },
+     "expect": {
+      "state": "loading",
+      "entity": {
+       "links": [
+        {
+         "si": 0,
+         "ti": 1,
+         "source": "A",
+         "target": "B",
+         "weight": 0.3333333333333333,
+         "shared": [
+          "Lexing"
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "config": {}
+  }
+ ]
 }

@@ -1,0 +1,93 @@
+{
+ "atom": "kflow/atoms/kflow-settings.lolo",
+ "trait": "SettingsRelink",
+ "note": "P-072: the learner previews a relink before it writes.",
+ "cases": [
+  {
+   "id": "preview-asks-for-a-relink-that-writes-nothing",
+   "steps": [
+    {
+     "event": "RELINK_PREVIEW",
+     "from": "idle",
+     "entity": {
+      "id": "v"
+     },
+     "payload": {},
+     "expect": {
+      "state": "previewing",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_RELINK",
+        "payload": {
+         "preview": true,
+         "key": "|SettingsRelink|PREVIEW"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "apply-asks-for-the-relink-that-writes",
+   "steps": [
+    {
+     "event": "RELINK_APPLY",
+     "from": "previewed",
+     "entity": {
+      "id": "v"
+     },
+     "payload": {},
+     "expect": {
+      "state": "applying",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_RELINK",
+        "payload": {
+         "preview": false,
+         "key": "|SettingsRelink|APPLY"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-a-preview-with-changes-waits-for-apply",
+   "steps": [
+    {
+     "event": "RELINK_DONE",
+     "from": "previewing",
+     "entity": {
+      "id": "v"
+     },
+     "payload": {
+      "links": [
+       "g: A -> B"
+      ],
+      "merges": [],
+      "related": [],
+      "cross": [],
+      "progress": [],
+      "note": ""
+     },
+     "expect": {
+      "state": "previewed",
+      "neverEmits": [
+       "KNOWLEDGE_RELINK"
+      ],
+      "entity": {
+       "links": [
+        "g: A -> B"
+       ]
+      }
+     }
+    }
+   ],
+   "config": {}
+  }
+ ]
+}

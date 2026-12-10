@@ -1,6 +1,0 @@
-import{n as o}from"./main-Da0ne3Hd.js";import"./auth-Dtg2S15w.js";import"./react-CWo85Aiw.js";/**
- * @license lucide-react v0.570.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */const r=[["path",{d:"m17 18-6-6 6-6",key:"1yerx2"}],["path",{d:"M7 6v12",key:"1p53r6"}]],i=o("chevron-first",r);export{r as __iconNode,i as default};

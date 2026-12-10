@@ -27,12 +27,16 @@ config {
 }
 
 type SiteLanguage = { code : string!, label : string!, href : string! }
+type KflowSearchRow = { id : string!, label : string, detail : string }
+type KflowSearchPathHit = { id : string!, title : string! }
+type KflowSearchConceptHit = { graphId : string!, routeKey : string!, name : string!, pathTitle : string! }
 type KflowNavEntry = { key : "home" | "create" | "import" | "companion" | "settings" | "course" | "mentor" | "courses" | "author" | "bench" | "source"!, href : string!, icon : string! }
 
 orbital KflowChrome {
   uses AppShell from "std/behaviors/std-app-layout"
   uses Picker from "std/behaviors/std-language-picker"
   uses ThemePicker from "std/behaviors/std-theme-picker"
+  uses QuickSearchBox from "std/behaviors/std-quick-search"
 
   expects entity Learner [identity] {
     id : string!
@@ -54,6 +58,10 @@ orbital KflowChrome {
   }
 
   entity KflowChromeView [runtime] {
+    id : string!
+  }
+
+  entity KflowSearchFeedView [runtime] {
     id : string!
   }
 
@@ -87,7 +95,8 @@ orbital KflowChrome {
       stickyHeader: false
       showSearch: false
       showThemeToggle: false
-      headerTrait: @trait.KflowThemeMenu
+      headerTrait: @trait.KflowQuickSearch
+      headerTraits: [@trait.KflowThemeMenu]
       contentClassName: "w-full"
       notifications: []
       topBarActions: []
@@ -206,6 +215,71 @@ orbital KflowChrome {
     }
   }
 
+  trait KflowQuickSearch = QuickSearchBox.traits.QuickSearch {
+    config {
+      resultsPath: (str/concat @config.pathPrefix "/search")
+      placeholder: (i18n/t "search.placeholder")
+      resultsLabel: (i18n/t "search.results")
+      kindLabels: { paths: (i18n/t "search.path"), concepts: (i18n/t "search.concept") }
+    }
+  }
+
+  trait KflowSearchFeed -> KflowSearchFeedView [client] {
+    @description "Answers the top-bar search's QUICK_SEARCH_LOAD with the learner's paths (tagged Path) and concepts (tagged Concept, with the path each belongs to), read once through knowledge-search."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      QUICK_SEARCH_LOAD -> idle
+        (emit KNOWLEDGE_SEARCH { query: "", limit: @config.maxRows, key: (as (str/concat @config.prefix "|KflowSearchFeed|FEED") CallKey) })
+      SEARCH_FEED_LOADED -> idle
+        (emit QUICK_SEARCH_ROWS { sourceKey: "paths", kindLabel: "Path", kindTone: "neutral", hrefPrefix: (str/concat @config.prefix "/paths/"), rows: (array/map ?paths (fn p { id: @p.id, label: @p.title, detail: "" })) })
+        (emit QUICK_SEARCH_ROWS { sourceKey: "concepts", kindLabel: "Concept", kindTone: "primary", hrefPrefix: (str/concat @config.prefix "/paths/"), rows: (array/map ?concepts (fn c { id: (str/concat @c.graphId "/concepts/" @c.routeKey), label: @c.name, detail: @c.pathTitle })) })
+      SEARCH_FEED_FAILED -> idle
+        (notify warning (i18n/t "search.failed"))
+    }
+
+    emits {
+      KNOWLEDGE_SEARCH -> external { query : string, limit : number, key : CallKey }
+        @description "Ask knowledge-search for every path and concept the learner has, for the top-bar search to narrow."
+        @tier "domain"
+      QUICK_SEARCH_ROWS -> external { sourceKey : string!, kindLabel : string!, hrefPrefix : string!, kindTone : string, rows : [KflowSearchRow] }
+        @description "The learner's paths, then their concepts, for the top-bar search."
+        @tier "domain"
+    }
+
+    listens {
+      *.QUICK_SEARCH_LOAD -> QUICK_SEARCH_LOAD
+      *.KNOWLEDGE_SEARCH_RESULT -> SEARCH_FEED_LOADED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+      *.KNOWLEDGE_FAILED -> SEARCH_FEED_FAILED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+      QUICK_SEARCH_LOAD { }
+        @description "The top-bar search asked for the records it can suggest."
+        @tier "domain"
+      SEARCH_FEED_LOADED {
+        paths : [KflowSearchPathHit]!
+        concepts : [KflowSearchConceptHit]!
+      }
+        @description "The learner's paths and concepts arrived."
+        @tier "internal"
+      SEARCH_FEED_FAILED {
+        error : string
+      }
+        @description "The search could not read the learner's paths."
+        @tier "internal"
+    }
+
+    config {
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @description "The language prefix every suggested path and concept opens inside; also scopes this trait's knowledge request."
+        @tier "presentation"
+      maxRows : number = 200
+        @label "Most suggestions read"
+        @description "Most paths and most concepts read for the top-bar search."
+        @tier "policy"
+    }
+  }
+
   trait KflowLanguagePicker = Picker.traits.LanguagePickerRender -> KflowChromeView {
     config {
       languages: @config.languages
@@ -221,5 +295,5 @@ orbital KflowChrome {
     }
   }
 
-  page "/chrome" as KflowChromePage -> KflowAppLayout, KflowChromePreview, KflowRecent, KflowChromeRoute, KflowLanguagePicker, KflowThemeMenu
+  page "/chrome" as KflowChromePage -> KflowAppLayout, KflowChromePreview, KflowRecent, KflowChromeRoute, KflowLanguagePicker, KflowThemeMenu, KflowQuickSearch, KflowSearchFeed
 }

@@ -655,6 +655,1335 @@
     }
    ],
    "config": {}
+  },
+  {
+   "id": "a-level-links-each-concept-to-parents-in-the-same-level-and-reports-the-rest",
+   "note": "G-BEHAVIORS-272: a parent named earlier in the same level is linked; a parent that matches nothing, or names a later concept (a cycle), is reported and not linked.",
+   "steps": [
+    {
+     "event": "ExpandLinkGo",
+     "payload": {},
+     "from": "reading",
+     "entity": {
+      "id": "r",
+      "graphId": "g1",
+      "nextLayer": 1,
+      "levelName": "L1",
+      "layerGoal": "g",
+      "conceptRows": [
+       {
+        "id": "n-seed",
+        "nodeId": "Seed",
+        "name": "Seed"
+       }
+      ],
+      "newItems": [],
+      "canon": {},
+      "parsed": [
+       {
+        "ok": true,
+        "name": "A",
+        "description": "",
+        "parents": [
+         "Seed"
+        ]
+       },
+       {
+        "ok": true,
+        "name": "B",
+        "description": "",
+        "parents": [
+         "A",
+         "Seed"
+        ]
+       },
+       {
+        "ok": true,
+        "name": "C",
+        "description": "",
+        "parents": [
+         "B",
+         "Nowhere",
+         "D"
+        ]
+       },
+       {
+        "ok": true,
+        "name": "D",
+        "description": "",
+        "parents": [
+         "C"
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "ExpandLinkChecked",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "links": [
+        {
+         "name": "A",
+         "parents": [
+          "Seed"
+         ],
+         "missing": [],
+         "cross": []
+        },
+        {
+         "name": "B",
+         "parents": [
+          "A",
+          "Seed"
+         ],
+         "missing": [],
+         "cross": []
+        },
+        {
+         "name": "C",
+         "parents": [
+          "B"
+         ],
+         "missing": [
+          "Nowhere",
+          "D"
+         ],
+         "cross": []
+        },
+        {
+         "name": "D",
+         "parents": [
+          "C"
+         ],
+         "missing": [],
+         "cross": []
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-a-level-whose-parents-all-exist-links-them-and-reports-nothing",
+   "steps": [
+    {
+     "event": "ExpandLinkGo",
+     "payload": {},
+     "from": "reading",
+     "entity": {
+      "id": "r",
+      "graphId": "g1",
+      "nextLayer": 1,
+      "levelName": "L1",
+      "layerGoal": "g",
+      "conceptRows": [
+       {
+        "id": "n-seed",
+        "nodeId": "Seed",
+        "name": "Seed"
+       }
+      ],
+      "newItems": [],
+      "canon": {},
+      "parsed": [
+       {
+        "ok": true,
+        "name": "A",
+        "description": "",
+        "parents": [
+         "Seed"
+        ]
+       },
+       {
+        "ok": true,
+        "name": "B",
+        "description": "",
+        "parents": []
+       }
+      ]
+     },
+     "expect": {
+      "state": "reading",
+      "entity": {
+       "links": [
+        {
+         "name": "A",
+         "parents": [
+          "Seed"
+         ],
+         "missing": [],
+         "cross": []
+        },
+        {
+         "name": "B",
+         "parents": [],
+         "missing": [],
+         "cross": []
+        }
+       ]
+      },
+      "emits": [
+       {
+        "event": "ExpandLinkChecked",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "config": {},
+   "id": "unmatched-parents-ask-the-model-once-to-fix-them",
+   "note": "P-072: a parent that matches nothing is asked about once, never dropped silently.",
+   "steps": [
+    {
+     "event": "ExpandLinkChecked",
+     "payload": {},
+     "from": "reading",
+     "entity": {
+      "id": "r",
+      "graphId": "g1",
+      "nextLayer": 1,
+      "levelName": "L1",
+      "layerGoal": "g",
+      "modelId": "m",
+      "conceptRows": [
+       {
+        "id": "n-seed",
+        "nodeId": "Seed",
+        "name": "Seed"
+       }
+      ],
+      "newItems": [],
+      "canon": {},
+      "parsed": [
+       {
+        "ok": true,
+        "name": "A",
+        "description": "",
+        "parents": [
+         "Seed"
+        ]
+       },
+       {
+        "ok": true,
+        "name": "B",
+        "description": "",
+        "parents": [
+         "A",
+         "Seed"
+        ]
+       },
+       {
+        "ok": true,
+        "name": "C",
+        "description": "",
+        "parents": [
+         "B",
+         "Nowhere",
+         "D"
+        ]
+       },
+       {
+        "ok": true,
+        "name": "D",
+        "description": "",
+        "parents": [
+         "C"
+        ]
+       }
+      ],
+      "links": [
+       {
+        "name": "A",
+        "parents": [
+         "Seed"
+        ],
+        "missing": [],
+        "cross": []
+       },
+       {
+        "name": "B",
+        "parents": [
+         "A",
+         "Seed"
+        ],
+        "missing": [],
+        "cross": []
+       },
+       {
+        "name": "C",
+        "parents": [
+         "B"
+        ],
+        "missing": [
+         "Nowhere",
+         "D"
+        ],
+        "cross": []
+       },
+       {
+        "name": "D",
+        "parents": [
+         "C"
+        ],
+        "missing": [],
+        "cross": []
+       }
+      ],
+      "fixTried": false
+     },
+     "expect": {
+      "state": "fixing",
+      "emits": [
+       {
+        "event": "EXPAND_LLM_GENERATE",
+        "payload": {
+         "key": "r",
+         "stream": false
+        }
+       }
+      ],
+      "entity": {
+       "fixTried": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "config": {},
+   "id": "control-after-the-one-fix-unmatched-parents-are-written-and-reported",
+   "steps": [
+    {
+     "event": "ExpandLinkChecked",
+     "payload": {},
+     "from": "reading",
+     "entity": {
+      "id": "r",
+      "graphId": "g1",
+      "nextLayer": 1,
+      "levelName": "L1",
+      "layerGoal": "g",
+      "modelId": "m",
+      "conceptRows": [
+       {
+        "id": "n-seed",
+        "nodeId": "Seed",
+        "name": "Seed"
+       }
+      ],
+      "newItems": [],
+      "canon": {},
+      "parsed": [
+       {
+        "ok": true,
+        "name": "A",
+        "description": "",
+        "parents": [
+         "Seed"
+        ]
+       },
+       {
+        "ok": true,
+        "name": "B",
+        "description": "",
+        "parents": [
+         "A",
+         "Seed"
+        ]
+       },
+       {
+        "ok": true,
+        "name": "C",
+        "description": "",
+        "parents": [
+         "B",
+         "Nowhere",
+         "D"
+        ]
+       },
+       {
+        "ok": true,
+        "name": "D",
+        "description": "",
+        "parents": [
+         "C"
+        ]
+       }
+      ],
+      "links": [
+       {
+        "name": "A",
+        "parents": [
+         "Seed"
+        ],
+        "missing": [],
+        "cross": []
+       },
+       {
+        "name": "B",
+        "parents": [
+         "A",
+         "Seed"
+        ],
+        "missing": [],
+        "cross": []
+       },
+       {
+        "name": "C",
+        "parents": [
+         "B"
+        ],
+        "missing": [
+         "Nowhere",
+         "D"
+        ],
+        "cross": []
+       },
+       {
+        "name": "D",
+        "parents": [
+         "C"
+        ],
+        "missing": [],
+        "cross": []
+       }
+      ],
+      "fixTried": true
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "ExpandWriteGo",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "EXPAND_LLM_GENERATE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "config": {},
+   "id": "control-a-level-with-every-parent-matched-asks-no-fix",
+   "steps": [
+    {
+     "event": "ExpandLinkChecked",
+     "payload": {},
+     "from": "reading",
+     "entity": {
+      "id": "r",
+      "graphId": "g1",
+      "nextLayer": 1,
+      "levelName": "L1",
+      "layerGoal": "g",
+      "modelId": "m",
+      "conceptRows": [
+       {
+        "id": "n-seed",
+        "nodeId": "Seed",
+        "name": "Seed"
+       }
+      ],
+      "newItems": [],
+      "canon": {},
+      "parsed": [
+       {
+        "ok": true,
+        "name": "A",
+        "description": "",
+        "parents": [
+         "Seed"
+        ]
+       },
+       {
+        "ok": true,
+        "name": "B",
+        "description": "",
+        "parents": [
+         "A",
+         "Seed"
+        ]
+       }
+      ],
+      "links": [
+       {
+        "name": "A",
+        "parents": [
+         "Seed"
+        ],
+        "missing": [],
+        "cross": []
+       },
+       {
+        "name": "B",
+        "parents": [
+         "A",
+         "Seed"
+        ],
+        "missing": [],
+        "cross": []
+       }
+      ],
+      "fixTried": false
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "ExpandWriteGo",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "EXPAND_LLM_GENERATE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "config": {},
+   "id": "the-fix-reply-replaces-the-parents-of-the-concepts-it-names",
+   "steps": [
+    {
+     "event": "ExpandReply",
+     "payload": {
+      "key": "r",
+      "content": "Sure.\n<concept>C</concept><parents>B, A</parents>\n<concept>Ghost</concept><parents>A</parents>",
+      "usage": {
+       "promptTokens": 1,
+       "completionTokens": 1,
+       "totalTokens": 2
+      }
+     },
+     "from": "fixing",
+     "entity": {
+      "id": "r",
+      "graphId": "g1",
+      "nextLayer": 1,
+      "levelName": "L1",
+      "layerGoal": "g",
+      "modelId": "m",
+      "conceptRows": [
+       {
+        "id": "n-seed",
+        "nodeId": "Seed",
+        "name": "Seed"
+       }
+      ],
+      "newItems": [],
+      "canon": {},
+      "parsed": [
+       {
+        "ok": true,
+        "name": "A",
+        "description": "",
+        "parents": [
+         "Seed"
+        ]
+       },
+       {
+        "ok": true,
+        "name": "B",
+        "description": "",
+        "parents": [
+         "A",
+         "Seed"
+        ]
+       },
+       {
+        "ok": true,
+        "name": "C",
+        "description": "",
+        "parents": [
+         "B",
+         "Nowhere",
+         "D"
+        ]
+       },
+       {
+        "ok": true,
+        "name": "D",
+        "description": "",
+        "parents": [
+         "C"
+        ]
+       }
+      ],
+      "links": [
+       {
+        "name": "A",
+        "parents": [
+         "Seed"
+        ],
+        "missing": [],
+        "cross": []
+       },
+       {
+        "name": "B",
+        "parents": [
+         "A",
+         "Seed"
+        ],
+        "missing": [],
+        "cross": []
+       },
+       {
+        "name": "C",
+        "parents": [
+         "B"
+        ],
+        "missing": [
+         "Nowhere",
+         "D"
+        ],
+        "cross": []
+       },
+       {
+        "name": "D",
+        "parents": [
+         "C"
+        ],
+        "missing": [],
+        "cross": []
+       }
+      ],
+      "fixTried": true
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "ExpandLinkGo",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "parsed": [
+        {
+         "ok": true,
+         "name": "A",
+         "description": "",
+         "parents": [
+          "Seed"
+         ]
+        },
+        {
+         "ok": true,
+         "name": "B",
+         "description": "",
+         "parents": [
+          "A",
+          "Seed"
+         ]
+        },
+        {
+         "ok": true,
+         "name": "C",
+         "description": "",
+         "parents": [
+          "B",
+          "A"
+         ]
+        },
+        {
+         "ok": true,
+         "name": "D",
+         "description": "",
+         "parents": [
+          "C"
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "config": {},
+   "id": "a-failed-fix-call-still-writes-the-level",
+   "steps": [
+    {
+     "event": "ExpandLlmFailed",
+     "payload": {
+      "key": "r",
+      "message": "down"
+     },
+     "from": "fixing",
+     "entity": {
+      "id": "r",
+      "graphId": "g1",
+      "nextLayer": 1,
+      "levelName": "L1",
+      "layerGoal": "g",
+      "modelId": "m",
+      "conceptRows": [
+       {
+        "id": "n-seed",
+        "nodeId": "Seed",
+        "name": "Seed"
+       }
+      ],
+      "newItems": [],
+      "canon": {},
+      "parsed": [
+       {
+        "ok": true,
+        "name": "A",
+        "description": "",
+        "parents": [
+         "Seed"
+        ]
+       },
+       {
+        "ok": true,
+        "name": "B",
+        "description": "",
+        "parents": [
+         "A",
+         "Seed"
+        ]
+       },
+       {
+        "ok": true,
+        "name": "C",
+        "description": "",
+        "parents": [
+         "B",
+         "Nowhere",
+         "D"
+        ]
+       },
+       {
+        "ok": true,
+        "name": "D",
+        "description": "",
+        "parents": [
+         "C"
+        ]
+       }
+      ],
+      "links": [
+       {
+        "name": "A",
+        "parents": [
+         "Seed"
+        ],
+        "missing": [],
+        "cross": []
+       },
+       {
+        "name": "B",
+        "parents": [
+         "A",
+         "Seed"
+        ],
+        "missing": [],
+        "cross": []
+       },
+       {
+        "name": "C",
+        "parents": [
+         "B"
+        ],
+        "missing": [
+         "Nowhere",
+         "D"
+        ],
+        "cross": []
+       },
+       {
+        "name": "D",
+        "parents": [
+         "C"
+        ],
+        "missing": [],
+        "cross": []
+       }
+      ],
+      "fixTried": true
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "ExpandLinkGo",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "KNOWLEDGE_FAILED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "config": {},
+   "id": "meaning-matches-collect-the-matched-paths-before-the-check",
+   "steps": [
+    {
+     "event": "ExpandMatchesLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "m1",
+        "name": "Abstract Syntax Tree",
+        "properties": {
+         "description": "d2",
+         "canonicalName": ""
+        },
+        "graphId": "g2"
+       }
+      ]
+     },
+     "from": "reading",
+     "entity": {
+      "id": "r",
+      "graphId": "g1",
+      "nextLayer": 1,
+      "levelName": "L1",
+      "layerGoal": "g",
+      "modelId": "m",
+      "conceptRows": [
+       {
+        "id": "n-seed",
+        "nodeId": "Seed",
+        "name": "Seed"
+       }
+      ],
+      "newItems": [],
+      "canon": {},
+      "parsed": [
+       {
+        "ok": true,
+        "name": "Abstract Syntax Trees",
+        "description": "d1",
+        "parents": []
+       }
+      ],
+      "resolutions": [
+       {
+        "id": "Abstract Syntax Trees",
+        "adopted": true,
+        "matchId": "m1",
+        "matchName": "Abstract Syntax Tree",
+        "score": 0.91
+       },
+       {
+        "id": "X",
+        "adopted": false,
+        "matchId": "",
+        "matchName": "",
+        "score": 0.2
+       }
+      ]
+     },
+     "expect": {
+      "state": "reading",
+      "entity": {
+       "candidates": [
+        {
+         "name": "Abstract Syntax Trees",
+         "key": "Abstract Syntax Tree",
+         "matchName": "Abstract Syntax Tree",
+         "description": "d1",
+         "matchDescription": "d2",
+         "score": 0.91,
+         "matchGraphId": "g2",
+         "matchContext": ""
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "config": {},
+   "id": "only-confirmed-matches-become-the-concepts-key",
+   "steps": [
+    {
+     "event": "ExpandReply",
+     "payload": {
+      "key": "r",
+      "content": "<same>Abstract Syntax Trees</same>",
+      "usage": {
+       "promptTokens": 1,
+       "completionTokens": 1,
+       "totalTokens": 2
+      }
+     },
+     "from": "confirming",
+     "entity": {
+      "id": "r",
+      "graphId": "g1",
+      "nextLayer": 1,
+      "levelName": "L1",
+      "layerGoal": "g",
+      "modelId": "m",
+      "conceptRows": [
+       {
+        "id": "n-seed",
+        "nodeId": "Seed",
+        "name": "Seed"
+       }
+      ],
+      "newItems": [],
+      "canon": {},
+      "parsed": [],
+      "candidates": [
+       {
+        "name": "Abstract Syntax Trees",
+        "key": "Abstract Syntax Tree",
+        "matchName": "Abstract Syntax Tree",
+        "description": "d1",
+        "matchDescription": "d2",
+        "score": 0.91
+       },
+       {
+        "name": "Lexer Implementation",
+        "key": "Lexing",
+        "matchName": "Lexing",
+        "description": "d3",
+        "matchDescription": "d4",
+        "score": 0.84
+       }
+      ]
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "ExpandLinkGo",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "canon": {
+        "Abstract Syntax Trees": "Abstract Syntax Tree"
+       },
+       "merges": [
+        "Abstract Syntax Trees = Abstract Syntax Tree (0.91)"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "config": {},
+   "id": "control-a-reply-confirming-nothing-merges-nothing",
+   "steps": [
+    {
+     "event": "ExpandReply",
+     "payload": {
+      "key": "r",
+      "content": "None of these are the same.",
+      "usage": {
+       "promptTokens": 1,
+       "completionTokens": 1,
+       "totalTokens": 2
+      }
+     },
+     "from": "confirming",
+     "entity": {
+      "id": "r",
+      "graphId": "g1",
+      "nextLayer": 1,
+      "levelName": "L1",
+      "layerGoal": "g",
+      "modelId": "m",
+      "conceptRows": [
+       {
+        "id": "n-seed",
+        "nodeId": "Seed",
+        "name": "Seed"
+       }
+      ],
+      "newItems": [],
+      "canon": {},
+      "parsed": [],
+      "candidates": [
+       {
+        "name": "Abstract Syntax Trees",
+        "key": "Abstract Syntax Tree",
+        "matchName": "Abstract Syntax Tree",
+        "description": "d1",
+        "matchDescription": "d2",
+        "score": 0.91
+       },
+       {
+        "name": "Lexer Implementation",
+        "key": "Lexing",
+        "matchName": "Lexing",
+        "description": "d3",
+        "matchDescription": "d4",
+        "score": 0.84
+       }
+      ]
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "ExpandLinkGo",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "canon": {},
+       "merges": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "config": {},
+   "id": "a-failed-merge-check-merges-nothing-and-says-so",
+   "steps": [
+    {
+     "event": "ExpandLlmFailed",
+     "payload": {
+      "key": "r",
+      "message": "down"
+     },
+     "from": "confirming",
+     "entity": {
+      "id": "r",
+      "graphId": "g1",
+      "nextLayer": 1,
+      "levelName": "L1",
+      "layerGoal": "g",
+      "modelId": "m",
+      "conceptRows": [
+       {
+        "id": "n-seed",
+        "nodeId": "Seed",
+        "name": "Seed"
+       }
+      ],
+      "newItems": [],
+      "canon": {},
+      "parsed": [],
+      "candidates": [
+       {
+        "name": "Abstract Syntax Trees",
+        "key": "Abstract Syntax Tree",
+        "matchName": "Abstract Syntax Tree",
+        "description": "d1",
+        "matchDescription": "d2",
+        "score": 0.91
+       },
+       {
+        "name": "Lexer Implementation",
+        "key": "Lexing",
+        "matchName": "Lexing",
+        "description": "d3",
+        "matchDescription": "d4",
+        "score": 0.84
+       }
+      ]
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "ExpandLinkGo",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "canon": {},
+       "mergeNote": "The model could not check the meaning matches, so no concept was merged: down"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-parent-held-in-another-path-is-a-cross-path-prerequisite",
+   "note": "P-072: a parent that is a concept key of another of the learner paths ties the paths; it is not reported as unmatched.",
+   "steps": [
+    {
+     "event": "ExpandLinkGo",
+     "payload": {},
+     "from": "reading",
+     "entity": {
+      "id": "r",
+      "graphId": "g1",
+      "nextLayer": 1,
+      "levelName": "L1",
+      "layerGoal": "g",
+      "conceptRows": [
+       {
+        "id": "n-seed",
+        "nodeId": "Seed",
+        "name": "Seed"
+       }
+      ],
+      "otherKeys": [
+       "Lexing"
+      ],
+      "parsed": [
+       {
+        "ok": true,
+        "name": "A",
+        "description": "",
+        "parents": [
+         "Seed",
+         "Lexing",
+         "Nowhere"
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "state": "reading",
+      "entity": {
+       "links": [
+        {
+         "name": "A",
+         "parents": [
+          "Seed"
+         ],
+         "missing": [
+          "Nowhere"
+         ],
+         "cross": [
+          "Lexing"
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-a-parent-in-no-path-stays-unmatched",
+   "steps": [
+    {
+     "event": "ExpandLinkGo",
+     "payload": {},
+     "from": "reading",
+     "entity": {
+      "id": "r",
+      "graphId": "g1",
+      "nextLayer": 1,
+      "levelName": "L1",
+      "layerGoal": "g",
+      "conceptRows": [
+       {
+        "id": "n-seed",
+        "nodeId": "Seed",
+        "name": "Seed"
+       }
+      ],
+      "otherKeys": [],
+      "parsed": [
+       {
+        "ok": true,
+        "name": "A",
+        "description": "",
+        "parents": [
+         "Seed",
+         "Lexing",
+         "Nowhere"
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "state": "reading",
+      "entity": {
+       "links": [
+        {
+         "name": "A",
+         "parents": [
+          "Seed"
+         ],
+         "missing": [
+          "Lexing",
+          "Nowhere"
+         ],
+         "cross": []
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "the-merge-check-sees-both-paths-context",
+   "note": "P-072 round 2: same idea and same context merges; the model sees each path goal, focus and level.",
+   "steps": [
+    {
+     "event": "ExpandMatchGoalsLoaded",
+     "from": "reading",
+     "entity": {
+      "id": "r",
+      "graphId": "g1",
+      "modelId": "m",
+      "focus": "Python tooling",
+      "difficulty": "beginner",
+      "goalRow": {
+       "id": "g1:goal",
+       "nodeId": "goal",
+       "name": "Build a linter",
+       "properties": {
+        "description": "for Python"
+       }
+      },
+      "candidates": [
+       {
+        "name": "Abstract Syntax Trees",
+        "key": "Abstract Syntax Tree",
+        "matchName": "Abstract Syntax Tree",
+        "description": "d1",
+        "matchDescription": "d2",
+        "score": 0.91,
+        "matchGraphId": "g2",
+        "matchContext": ""
+       }
+      ]
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "g2:goal",
+        "graphId": "g2",
+        "nodeId": "goal",
+        "nodeType": "LearningGoal",
+        "name": "Write a C compiler",
+        "properties": {
+         "description": "in C",
+         "meta_focus": "C",
+         "assessedLevel": "advanced"
+        }
+       }
+      ],
+      "totalCount": 1
+     },
+     "expect": {
+      "state": "confirming",
+      "entity": {
+       "candidates": [
+        {
+         "name": "Abstract Syntax Trees",
+         "key": "Abstract Syntax Tree",
+         "matchName": "Abstract Syntax Tree",
+         "description": "d1",
+         "matchDescription": "d2",
+         "score": 0.91,
+         "matchGraphId": "g2",
+         "matchContext": "goal: Write a C compiler — in C; focus: C; level: advanced"
+        }
+       ]
+      },
+      "emits": [
+       {
+        "event": "EXPAND_LLM_GENERATE",
+        "payload": {
+         "key": "r"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "same-idea-in-another-context-is-linked-not-merged",
+   "steps": [
+    {
+     "event": "ExpandReply",
+     "from": "confirming",
+     "entity": {
+      "id": "r",
+      "graphId": "g1",
+      "modelId": "m",
+      "focus": "Python tooling",
+      "difficulty": "beginner",
+      "goalRow": {
+       "id": "g1:goal",
+       "nodeId": "goal",
+       "name": "Build a linter",
+       "properties": {
+        "description": "for Python"
+       }
+      },
+      "parsed": [],
+      "candidates": [
+       {
+        "name": "Abstract Syntax Trees",
+        "key": "Abstract Syntax Tree",
+        "matchName": "Abstract Syntax Tree",
+        "description": "d1",
+        "matchDescription": "d2",
+        "score": 0.91,
+        "matchGraphId": "g2",
+        "matchContext": ""
+       },
+       {
+        "name": "Lexer Implementation",
+        "key": "Lexing",
+        "matchName": "Lexing",
+        "description": "d1",
+        "matchDescription": "d2",
+        "score": 0.84,
+        "matchGraphId": "g2",
+        "matchContext": ""
+       }
+      ]
+     },
+     "payload": {
+      "key": "r",
+      "content": "<related>Abstract Syntax Trees</related>\n<same>Lexer Implementation</same>",
+      "usage": {
+       "promptTokens": 1,
+       "completionTokens": 1,
+       "totalTokens": 2
+      }
+     },
+     "expect": {
+      "state": "reading",
+      "entity": {
+       "canon": {
+        "Lexer Implementation": "Lexing"
+       },
+       "related": {
+        "Abstract Syntax Trees": "Abstract Syntax Tree"
+       },
+       "merges": [
+        "Lexer Implementation = Lexing (0.84)",
+        "Abstract Syntax Trees ~ Abstract Syntax Tree (same idea, other context, 0.91)"
+       ]
+      }
+     }
+    }
+   ],
+   "config": {}
   }
  ]
 }

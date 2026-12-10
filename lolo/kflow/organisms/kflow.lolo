@@ -488,6 +488,12 @@ orbital SettingsSL = Kflow.orbitals.SettingsSL {
   }
 }
 
+orbital SearchEN = Kflow.orbitals.SearchEN {}
+
+orbital SearchAR = Kflow.orbitals.SearchAR {}
+
+orbital SearchSL = Kflow.orbitals.SearchSL {}
+
 orbital ConnectionEN = Kflow.orbitals.ConnectionEN {}
 
 orbital ConnectionAR = Kflow.orbitals.ConnectionAR {}
@@ -831,6 +837,47 @@ orbital Answer = Kflow.orbitals.Answer {
     }
   }
 }
+
+orbital Context = Kflow.orbitals.Context {}
+
+orbital Relink = Kflow.orbitals.Relink {
+  traits {
+    RelinkRelinker {
+      config {
+        model: "kflow"
+      }
+    }
+    RelinkRelinkLlm {
+      config {
+        provider: lmstudio
+        basePath: "/v1"
+        model: "kflow"
+        reasoningEffort: "none"
+      }
+    }
+    RelinkRelinkChatRequest {
+      config {
+        hostEnv: "LLM_HOST"
+      }
+    }
+    RelinkRelinkChatHttp {
+      config {
+        host: { anchor: { env: "LLM_HOST" } }
+        port: 11434
+        tls: false
+        serverName: ""
+        credential: ""
+        credentialOptional: true
+      }
+    }
+  }
+}
+
+orbital KnowledgeEdit = Kflow.orbitals.KnowledgeEdit {}
+
+orbital CompanionNav = Kflow.orbitals.CompanionNav {}
+
+orbital Finder = Kflow.orbitals.Finder {}
 
 orbital Feed = Kflow.orbitals.Feed {
   entities {

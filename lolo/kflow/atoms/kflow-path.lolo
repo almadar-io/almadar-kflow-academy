@@ -101,13 +101,16 @@ orbital KflowPath {
     config {
       contentTrait: @trait.PathBody
       sidebarTrait: @trait.PathRecent
-      headerTrait: @trait.PathThemeMenu
+      headerTrait: @trait.PathSearch
+      headerTraits: [@trait.PathThemeMenu]
     }
   }
 
   trait PathRecent = Chrome.traits.KflowRecent { config { pickerTrait: @trait.PathLanguage } }
   trait PathLanguage = Chrome.traits.KflowLanguagePicker {}
   trait PathThemeMenu = Chrome.traits.KflowThemeMenu {}
+  trait PathSearch = Chrome.traits.KflowQuickSearch {}
+  trait PathSearchFeed = Chrome.traits.KflowSearchFeed {}
 
   trait PathRoute = Chrome.traits.KflowChromeRoute {
   }
@@ -146,7 +149,10 @@ orbital KflowPath {
               { type: typography, variant: h2, overflow: wrap, content: ?title },
               { type: typography, variant: caption, color: muted, content: (i18n/t "path.summary" { learned: (array/len (array/filter @entity.concepts (fn c (== (object/get @c masteryLevel) 3)))), total: (array/len @entity.concepts), lessons: (array/len (array/filter @entity.concepts (fn c (object/get @c hasLesson)))) }) }
             ] },
-            { type: button, variant: secondary, icon: sparkles, label: (i18n/t "path.generateNextLevel"), action: LOAD_NEXT_LEVEL }
+            { type: stack, direction: horizontal, gap: sm, wrap: true, children: [
+              { type: button, variant: ghost, icon: users, label: (i18n/t "path.connect"), action: CONNECT_PATH },
+              { type: button, variant: secondary, icon: sparkles, label: (i18n/t "path.generateNextLevel"), action: LOAD_NEXT_LEVEL }
+            ] }
           ] },
           { type: tabs, variant: pills, aria-label: ?title,
             defaultActiveTab: (let ((open (array/find @entity.levels (fn l (array/some (object/get @l concepts) (fn c (== (object/get @c routeKey) @entity.nextKey))))))) (str/concat "level-" (if (== @open null) 1 (math/max 1 (object/get @open layerNumber))))),
@@ -201,6 +207,8 @@ orbital KflowPath {
         (navigate (if (== @config.prefix "") (str/concat "/paths/" (default @entity.graphId "") "/concepts/" ?id) (str/concat @config.prefix "/paths/" (default @entity.graphId "") "/concepts/" ?id)))
       REQUEST_PRACTICE -> ready
         (emit PRACTICE_REQUESTED { graphId: ?graphId, layerNumber: ?layerNumber, review: ?review, conceptNames: ?conceptNames })
+      CONNECT_PATH -> ready
+        (emit PEER_CONNECT_OPEN { nodeKey: (str/concat "path:" (default @entity.graphId "")), label: (default @entity.title "") })
       CONNECT_CONCEPT -> ready
         (emit PEER_CONNECT_OPEN { nodeKey: (str/concat "concept:" (default ?row.canonicalKey "")), label: (default ?row.name "") })
       LOAD_NEXT_LEVEL -> expanding
@@ -571,5 +579,5 @@ orbital KflowPath {
     }
   }
 
-  page "/paths/:graphId" as KflowPathPage -> PathLayout, PathBody, PathRecent, PathRoute, PathPractice, PathParse, PathLanguage, PathThemeMenu
+  page "/paths/:graphId" as KflowPathPage -> PathLayout, PathBody, PathRecent, PathRoute, PathPractice, PathParse, PathLanguage, PathThemeMenu, PathSearch, PathSearchFeed
 }

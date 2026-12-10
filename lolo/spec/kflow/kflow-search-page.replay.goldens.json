@@ -1,0 +1,212 @@
+{
+  "atom": "kflow/atoms/kflow-search.lolo",
+  "trait": "SearchAnswers",
+  "note": "The /search page answers its paths and concepts modules through knowledge-search and opens a clicked hit.",
+  "cases": [
+    {
+      "id": "each-module-asks-knowledge-search-with-its-own-key",
+      "config": {
+        "prefix": ""
+      },
+      "steps": [
+        {
+          "event": "MODULE_SEARCH_REQUESTED",
+          "from": "idle",
+          "entity": {
+            "id": "q"
+          },
+          "payload": {
+            "moduleKey": "concepts",
+            "queryText": "lex"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_SEARCH",
+                "payload": {
+                  "query": "lex",
+                  "limit": 200,
+                  "key": "|SearchAnswers|concepts"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "concepts-answer-tagged-concept-with-their-path",
+      "config": {
+        "prefix": "/ar"
+      },
+      "steps": [
+        {
+          "event": "CONCEPTS_FOUND",
+          "from": "idle",
+          "entity": {
+            "id": "q"
+          },
+          "payload": {
+            "concepts": [
+              {
+                "graphId": "g1",
+                "routeKey": "TGV4aW5n",
+                "name": "Lexing",
+                "pathTitle": "Compiler Design"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SEARCH_RESULTS",
+                "payload": {
+                  "moduleKey": "concepts",
+                  "hits": [
+                    {
+                      "id": "g1/TGV4aW5n",
+                      "title": "Lexing",
+                      "href": "/ar/paths/g1/concepts/TGV4aW5n",
+                      "kind": "concept",
+                      "badge": "concept",
+                      "badgeTone": "primary",
+                      "detail": "Compiler Design"
+                    }
+                  ],
+                  "resultsJson": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "paths-answer-tagged-path",
+      "config": {
+        "prefix": ""
+      },
+      "steps": [
+        {
+          "event": "PATHS_FOUND",
+          "from": "idle",
+          "entity": {
+            "id": "q"
+          },
+          "payload": {
+            "paths": [
+              {
+                "id": "g1",
+                "title": "Compiler Design"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SEARCH_RESULTS",
+                "payload": {
+                  "moduleKey": "paths",
+                  "hits": [
+                    {
+                      "id": "g1",
+                      "title": "Compiler Design",
+                      "href": "/paths/g1",
+                      "kind": "path",
+                      "badge": "path",
+                      "badgeTone": "neutral",
+                      "detail": ""
+                    }
+                  ],
+                  "resultsJson": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-failed-module-still-answers-empty",
+      "config": {
+        "prefix": ""
+      },
+      "steps": [
+        {
+          "event": "PATHS_FAILED",
+          "from": "idle",
+          "entity": {
+            "id": "q"
+          },
+          "payload": {
+            "error": "x"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SEARCH_RESULTS",
+                "payload": {
+                  "moduleKey": "paths",
+                  "hits": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-clicked-hit-opens-its-page",
+      "config": {
+        "prefix": ""
+      },
+      "steps": [
+        {
+          "event": "HIT_CHOSEN",
+          "from": "idle",
+          "entity": {
+            "id": "q"
+          },
+          "payload": {
+            "moduleKey": "paths",
+            "id": "g1",
+            "href": "/paths/g1",
+            "kind": "path"
+          },
+          "expect": {
+            "state": "idle",
+            "fired": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-hit-without-an-address-opens-nothing",
+      "config": {
+        "prefix": ""
+      },
+      "steps": [
+        {
+          "event": "HIT_CHOSEN",
+          "from": "idle",
+          "entity": {
+            "id": "q"
+          },
+          "payload": {
+            "moduleKey": "paths",
+            "id": "g1",
+            "href": "",
+            "kind": "path"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    }
+  ]
+}

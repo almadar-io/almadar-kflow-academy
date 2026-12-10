@@ -51,13 +51,16 @@ orbital KflowSettings {
     config {
       contentTrait: @trait.SettingsBody
       sidebarTrait: @trait.SettingsRecent
-      headerTrait: @trait.SettingsThemeMenu
+      headerTrait: @trait.SettingsSearch
+      headerTraits: [@trait.SettingsThemeMenu]
     }
   }
 
   trait SettingsRecent = Chrome.traits.KflowRecent { config { pickerTrait: @trait.SettingsLanguage } }
   trait SettingsLanguage = Chrome.traits.KflowLanguagePicker {}
   trait SettingsThemeMenu = Chrome.traits.KflowThemeMenu {}
+  trait SettingsSearch = Chrome.traits.KflowQuickSearch {}
+  trait SettingsSearchFeed = Chrome.traits.KflowSearchFeed {}
 
   trait SettingsRoute = Chrome.traits.KflowChromeRoute {
   }
@@ -89,7 +92,7 @@ orbital KflowSettings {
 { type: typography, content: (i18n/t "account"), variant: h3 },
 { type: typography, content: (i18n/t "accountHint"), variant: caption, color: muted },
 { type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (default @user.name ""), variant: body, weight: bold }, { type: typography, content: (default @user.email ""), variant: caption, color: muted }] }
-] }
+] }, { type: divider }, @trait.SettingsRelink
         ] }] })
       PREFS_LOADED -> ready
         (set @entity.expandModel ?expandModel)
@@ -114,12 +117,12 @@ orbital KflowSettings {
 { type: typography, content: (i18n/t "account"), variant: h3 },
 { type: typography, content: (i18n/t "accountHint"), variant: caption, color: muted },
 { type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (default @user.name ""), variant: body, weight: bold }, { type: typography, content: (default @user.email ""), variant: caption, color: muted }] }
-] }
+] }, { type: divider }, @trait.SettingsRelink
         ] }] })
       PREFS_FAILED -> failed
         (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
           { type: typography, content: (i18n/t "title"), variant: h1, weight: bold },
-          { type: stack, direction: vertical, gap: sm, children: [{ type: alert, variant: error, message: (i18n/t "loadError") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "retry"), action: RETRY, variant: secondary, size: sm }] }] }
+          { type: stack, direction: vertical, gap: sm, children: [{ type: alert, variant: error, message: (i18n/t "loadError") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "retry"), action: RETRY, variant: secondary, size: sm }] }] }, { type: divider }, @trait.SettingsRelink
         ] }] })
     }
 
@@ -139,7 +142,7 @@ orbital KflowSettings {
 { type: typography, content: (i18n/t "account"), variant: h3 },
 { type: typography, content: (i18n/t "accountHint"), variant: caption, color: muted },
 { type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (default @user.name ""), variant: body, weight: bold }, { type: typography, content: (default @user.email ""), variant: caption, color: muted }] }
-] }
+] }, { type: divider }, @trait.SettingsRelink
         ] }] })
       RETRY -> loading
         (emit KNOWLEDGE_GET_PREFERENCES { key: (as (str/concat @config.callScope "|" @config.callName "|PREFS_LOADED") CallKey) })
@@ -156,7 +159,7 @@ orbital KflowSettings {
 { type: typography, content: (i18n/t "account"), variant: h3 },
 { type: typography, content: (i18n/t "accountHint"), variant: caption, color: muted },
 { type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (default @user.name ""), variant: body, weight: bold }, { type: typography, content: (default @user.email ""), variant: caption, color: muted }] }
-] }
+] }, { type: divider }, @trait.SettingsRelink
         ] }] })
     }
 
@@ -176,7 +179,7 @@ orbital KflowSettings {
 { type: typography, content: (i18n/t "account"), variant: h3 },
 { type: typography, content: (i18n/t "accountHint"), variant: caption, color: muted },
 { type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (default @user.name ""), variant: body, weight: bold }, { type: typography, content: (default @user.email ""), variant: caption, color: muted }] }
-] }
+] }, { type: divider }, @trait.SettingsRelink
         ] }] })
       SET_EXPAND -> ready
         (set @entity.pendingExpand ?value)
@@ -204,7 +207,7 @@ orbital KflowSettings {
 { type: typography, content: (i18n/t "account"), variant: h3 },
 { type: typography, content: (i18n/t "accountHint"), variant: caption, color: muted },
 { type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (default @user.name ""), variant: body, weight: bold }, { type: typography, content: (default @user.email ""), variant: caption, color: muted }] }
-] }
+] }, { type: divider }, @trait.SettingsRelink
         ] }] })
       SET_EXPLAIN -> ready
         (set @entity.pendingExplain ?value)
@@ -232,7 +235,7 @@ orbital KflowSettings {
 { type: typography, content: (i18n/t "account"), variant: h3 },
 { type: typography, content: (i18n/t "accountHint"), variant: caption, color: muted },
 { type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (default @user.name ""), variant: body, weight: bold }, { type: typography, content: (default @user.email ""), variant: caption, color: muted }] }
-] }
+] }, { type: divider }, @trait.SettingsRelink
         ] }] })
       SAVE_FAILED -> ready
         (notify error (i18n/t "saveError"))
@@ -256,7 +259,7 @@ orbital KflowSettings {
 { type: typography, content: (i18n/t "account"), variant: h3 },
 { type: typography, content: (i18n/t "accountHint"), variant: caption, color: muted },
 { type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (default @user.name ""), variant: body, weight: bold }, { type: typography, content: (default @user.email ""), variant: caption, color: muted }] }
-] }
+] }, { type: divider }, @trait.SettingsRelink
         ] }] })
     }
 
@@ -324,5 +327,199 @@ orbital KflowSettings {
     }
   }
 
-  page "/settings" as KflowSettingsPage -> SettingsLayout, SettingsBody, SettingsRecent, SettingsRoute, SettingsLanguage, SettingsThemeMenu
+  entity RelinkView [runtime] {
+    id : string!
+    links : [string] = []
+    merges : [string] = []
+    related : [string] = []
+    cross : [string] = []
+    progress : [string] = []
+    note : string = ""
+    error : string = ""
+  }
+
+  trait SettingsRelink -> RelinkView [client] {
+    @description "Lets the learner bring their earlier paths up to the linking rules: a preview lists the parent links, merges, same-idea links, cross-path prerequisites and progress moves the relink would write; nothing is written until the learner applies it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkPreview"), action: RELINK_PREVIEW, variant: secondary, size: sm }] }
+] })
+      RELINK_PREVIEW -> previewing
+        (emit KNOWLEDGE_RELINK { preview: true, key: (as (str/concat @config.callScope "|SettingsRelink|PREVIEW") CallKey) })
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: skeleton, variant: text, rows: 3 }
+] })
+    }
+
+    state previewing {
+      INIT -> idle
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkPreview"), action: RELINK_PREVIEW, variant: secondary, size: sm }] }
+] })
+      RELINK_DONE -> previewed when (= (+ (array/len ?links) (array/len ?merges) (array/len ?related) (array/len ?cross) (array/len ?progress)) 0)
+        (set @entity.links ?links)
+        (set @entity.merges ?merges)
+        (set @entity.related ?related)
+        (set @entity.cross ?cross)
+        (set @entity.progress ?progress)
+        (set @entity.note (default ?note ""))
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: typography, content: @entity.note, variant: caption, color: muted },
+{ type: alert, variant: success, message: (i18n/t "relinkNothing") },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkCancel"), action: RELINK_RESET, variant: ghost, size: sm }] }
+] })
+      RELINK_DONE -> previewed when (not (= (+ (array/len ?links) (array/len ?merges) (array/len ?related) (array/len ?cross) (array/len ?progress)) 0))
+        (set @entity.links ?links)
+        (set @entity.merges ?merges)
+        (set @entity.related ?related)
+        (set @entity.cross ?cross)
+        (set @entity.progress ?progress)
+        (set @entity.note (default ?note ""))
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: typography, content: @entity.note, variant: caption, color: muted },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkLinks") " (" (str/concat (array/len @entity.links)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.links (fn x { type: typography, content: @x, variant: caption })) }] },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkMerges") " (" (str/concat (array/len @entity.merges)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.merges (fn x { type: typography, content: @x, variant: caption })) }] },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkRelated") " (" (str/concat (array/len @entity.related)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.related (fn x { type: typography, content: @x, variant: caption })) }] },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkCross") " (" (str/concat (array/len @entity.cross)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.cross (fn x { type: typography, content: @x, variant: caption })) }] },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkProgress") " (" (str/concat (array/len @entity.progress)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.progress (fn x { type: typography, content: @x, variant: caption })) }] },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkApply"), action: RELINK_APPLY, variant: primary, size: sm }, { type: button, label: (i18n/t "relinkCancel"), action: RELINK_RESET, variant: ghost, size: sm }] }
+] })
+      RELINK_FAILED -> failed
+        (set @entity.error (default ?error ""))
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: alert, variant: error, message: @entity.error },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "retry"), action: RELINK_RESET, variant: secondary, size: sm }] }
+] })
+    }
+
+    state previewed {
+      INIT -> idle
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkPreview"), action: RELINK_PREVIEW, variant: secondary, size: sm }] }
+] })
+      RELINK_APPLY -> applying
+        (emit KNOWLEDGE_RELINK { preview: false, key: (as (str/concat @config.callScope "|SettingsRelink|APPLY") CallKey) })
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: skeleton, variant: text, rows: 3 }
+] })
+      RELINK_RESET -> idle
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkPreview"), action: RELINK_PREVIEW, variant: secondary, size: sm }] }
+] })
+    }
+
+    state applying {
+      INIT -> idle
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkPreview"), action: RELINK_PREVIEW, variant: secondary, size: sm }] }
+] })
+      RELINK_APPLIED -> done
+        (set @entity.links ?links)
+        (set @entity.merges ?merges)
+        (set @entity.related ?related)
+        (set @entity.cross ?cross)
+        (set @entity.progress ?progress)
+        (set @entity.note (default ?note ""))
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: typography, content: @entity.note, variant: caption, color: muted },
+{ type: alert, variant: success, message: (i18n/t "relinkDone") },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkLinks") " (" (str/concat (array/len @entity.links)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.links (fn x { type: typography, content: @x, variant: caption })) }] },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkMerges") " (" (str/concat (array/len @entity.merges)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.merges (fn x { type: typography, content: @x, variant: caption })) }] },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkRelated") " (" (str/concat (array/len @entity.related)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.related (fn x { type: typography, content: @x, variant: caption })) }] },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkCross") " (" (str/concat (array/len @entity.cross)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.cross (fn x { type: typography, content: @x, variant: caption })) }] },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkProgress") " (" (str/concat (array/len @entity.progress)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.progress (fn x { type: typography, content: @x, variant: caption })) }] }
+] })
+      RELINK_FAILED -> failed
+        (set @entity.error (default ?error ""))
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: alert, variant: error, message: @entity.error },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "retry"), action: RELINK_RESET, variant: secondary, size: sm }] }
+] })
+    }
+
+    state done {
+      INIT -> idle
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkPreview"), action: RELINK_PREVIEW, variant: secondary, size: sm }] }
+] })
+    }
+
+    state failed {
+      INIT -> idle
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkPreview"), action: RELINK_PREVIEW, variant: secondary, size: sm }] }
+] })
+      RELINK_RESET -> idle
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkPreview"), action: RELINK_PREVIEW, variant: secondary, size: sm }] }
+] })
+    }
+
+    emits {
+      KNOWLEDGE_RELINK -> external { preview : boolean, key : CallKey! }
+      RELINK_PREVIEW
+        @description "The learner asked what a relink would change."
+        @tier "internal"
+      RELINK_APPLY
+        @description "The learner applied the previewed relink."
+        @tier "internal"
+      RELINK_RESET
+        @description "The learner dismissed the preview or the error."
+        @tier "internal"
+    }
+
+    listens {
+      *.KNOWLEDGE_RELINK_RESULT -> RELINK_DONE when (= ?key (str/concat @config.callScope "|SettingsRelink|PREVIEW"))
+      *.KNOWLEDGE_RELINK_RESULT -> RELINK_APPLIED when (= ?key (str/concat @config.callScope "|SettingsRelink|APPLY"))
+      *.KNOWLEDGE_FAILED -> RELINK_FAILED when (or (= ?key (str/concat @config.callScope "|SettingsRelink|PREVIEW")) (= ?key (str/concat @config.callScope "|SettingsRelink|APPLY")))
+      RELINK_DONE { links : [string]!, merges : [string]!, related : [string]!, cross : [string]!, progress : [string]!, note : string }
+        @tier "internal"
+      RELINK_APPLIED { links : [string]!, merges : [string]!, related : [string]!, cross : [string]!, progress : [string]!, note : string }
+        @tier "internal"
+      RELINK_FAILED { error : string }
+        @tier "internal"
+    }
+
+    config {
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's relink requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+  }
+
+  page "/settings" as KflowSettingsPage -> SettingsLayout, SettingsBody, SettingsRelink, SettingsRecent, SettingsRoute, SettingsLanguage, SettingsThemeMenu, SettingsSearch, SettingsSearchFeed
 }

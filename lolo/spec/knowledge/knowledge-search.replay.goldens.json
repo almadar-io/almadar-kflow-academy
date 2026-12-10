@@ -1,0 +1,287 @@
+{
+  "atom": "knowledge/atoms/knowledge-search.lolo",
+  "trait": "KnowledgeSearcher",
+  "note": "The search the top bar, the results page and the companion share.",
+  "cases": [
+    {
+      "id": "a-query-finds-the-concept-in-every-path-it-is-in-with-the-path-title",
+      "config": {},
+      "steps": [
+        {
+          "event": "SearchConceptsLoaded",
+          "from": "loading",
+          "entity": {
+            "id": "s",
+            "callKey": "k",
+            "query": "lex",
+            "limit": 200,
+            "paths": [
+              {
+                "id": "g2",
+                "title": "Transpilers",
+                "name": "t"
+              },
+              {
+                "id": "g1",
+                "title": "Compiler Design",
+                "name": "c"
+              }
+            ]
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "g1:Lexing",
+                "graphId": "g1",
+                "nodeId": "Lexing",
+                "nodeType": "Concept",
+                "name": "Lexing",
+                "layer": 1,
+                "sequence": 1
+              },
+              {
+                "id": "g2:Lexing",
+                "graphId": "g2",
+                "nodeId": "Lexing",
+                "nodeType": "Concept",
+                "name": "Lexing",
+                "layer": 1,
+                "sequence": 2
+              },
+              {
+                "id": "g1:Parsing",
+                "graphId": "g1",
+                "nodeId": "Parsing",
+                "nodeType": "Concept",
+                "name": "Parsing",
+                "layer": 1,
+                "sequence": 2
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_SEARCH_RESULT",
+                "payload": {
+                  "key": "k",
+                  "paths": [],
+                  "concepts": [
+                    {
+                      "graphId": "g1",
+                      "routeKey": "TGV4aW5n",
+                      "name": "Lexing",
+                      "pathTitle": "Compiler Design"
+                    },
+                    {
+                      "graphId": "g2",
+                      "routeKey": "TGV4aW5n",
+                      "name": "Lexing",
+                      "pathTitle": "Transpilers"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-query-finds-a-path-by-its-title",
+      "config": {},
+      "steps": [
+        {
+          "event": "SearchConceptsLoaded",
+          "from": "loading",
+          "entity": {
+            "id": "s",
+            "callKey": "k",
+            "query": "compiler",
+            "limit": 200,
+            "paths": [
+              {
+                "id": "g2",
+                "title": "Transpilers",
+                "name": "t"
+              },
+              {
+                "id": "g1",
+                "title": "Compiler Design",
+                "name": "c"
+              }
+            ]
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "g1:Lexing",
+                "graphId": "g1",
+                "nodeId": "Lexing",
+                "nodeType": "Concept",
+                "name": "Lexing",
+                "layer": 1,
+                "sequence": 1
+              },
+              {
+                "id": "g2:Lexing",
+                "graphId": "g2",
+                "nodeId": "Lexing",
+                "nodeType": "Concept",
+                "name": "Lexing",
+                "layer": 1,
+                "sequence": 2
+              },
+              {
+                "id": "g1:Parsing",
+                "graphId": "g1",
+                "nodeId": "Parsing",
+                "nodeType": "Concept",
+                "name": "Parsing",
+                "layer": 1,
+                "sequence": 2
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_SEARCH_RESULT",
+                "payload": {
+                  "key": "k",
+                  "paths": [
+                    {
+                      "id": "g1",
+                      "title": "Compiler Design"
+                    }
+                  ],
+                  "concepts": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-blank-query-lists-everything-up-to-the-limit",
+      "config": {},
+      "steps": [
+        {
+          "event": "SearchConceptsLoaded",
+          "from": "loading",
+          "entity": {
+            "id": "s",
+            "callKey": "k",
+            "query": "",
+            "limit": 2,
+            "paths": [
+              {
+                "id": "g2",
+                "title": "Transpilers",
+                "name": "t"
+              },
+              {
+                "id": "g1",
+                "title": "Compiler Design",
+                "name": "c"
+              }
+            ]
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "g1:Lexing",
+                "graphId": "g1",
+                "nodeId": "Lexing",
+                "nodeType": "Concept",
+                "name": "Lexing",
+                "layer": 1,
+                "sequence": 1
+              },
+              {
+                "id": "g2:Lexing",
+                "graphId": "g2",
+                "nodeId": "Lexing",
+                "nodeType": "Concept",
+                "name": "Lexing",
+                "layer": 1,
+                "sequence": 2
+              },
+              {
+                "id": "g1:Parsing",
+                "graphId": "g1",
+                "nodeId": "Parsing",
+                "nodeType": "Concept",
+                "name": "Parsing",
+                "layer": 1,
+                "sequence": 2
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_SEARCH_RESULT",
+                "payload": {
+                  "key": "k",
+                  "paths": [
+                    {
+                      "id": "g2",
+                      "title": "Transpilers"
+                    },
+                    {
+                      "id": "g1",
+                      "title": "Compiler Design"
+                    }
+                  ],
+                  "concepts": [
+                    {
+                      "graphId": "g1",
+                      "routeKey": "TGV4aW5n",
+                      "name": "Lexing",
+                      "pathTitle": "Compiler Design"
+                    },
+                    {
+                      "graphId": "g2",
+                      "routeKey": "TGV4aW5n",
+                      "name": "Lexing",
+                      "pathTitle": "Transpilers"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-search-asks-for-the-learners-own-paths",
+      "config": {},
+      "steps": [
+        {
+          "event": "KNOWLEDGE_SEARCH",
+          "from": "idle",
+          "entity": {
+            "id": "s"
+          },
+          "payload": {
+            "query": " Lex ",
+            "key": "k"
+          },
+          "expect": {
+            "state": "loading",
+            "entity": {
+              "query": "lex",
+              "limit": 200
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

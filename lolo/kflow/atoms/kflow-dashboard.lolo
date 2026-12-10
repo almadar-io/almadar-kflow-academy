@@ -9,9 +9,6 @@ config {
   pageSize : number = 9
     @label "Paths per page"
     @description "How many learning paths one page of the grid shows (1-48)."
-  searchDebounceMs : number = 300
-    @label "Search delay"
-    @description "Milliseconds the search waits after the last keystroke."
   mapHeight : number = 280
     @label "Map height"
     @description "Height of the knowledge map in pixels."
@@ -27,8 +24,6 @@ type LayerRow = { layerNumber : number!, goal : string!, review : string!, conce
 type MapNode = { id : string!, label : string, group : string, color : string, size : number }
 type MapEdge = { source : string!, target : string!, weight : number }
 type PathCard = { id : string!, name : string, title : string, summary : string, progress : number?, icon : string }
-type PathPick = { id : string!, title : string! }
-type SearchPick = { label : string!, value : string! }
 
 type MapAction = { type : string!, variant : string, content : string, action : string, label : string, icon : string, color : string, actionPayload : Map string string }
 type SiteLanguage = { code : string!, label : string!, href : string! }
@@ -90,12 +85,9 @@ orbital KflowDashboard {
 
   entity DashFiltersView [runtime] {
     id : string!
-    search : string = ""
     sort : string = "recent"
     clusterId : string = ""
     clusters : [PathCluster] = []
-    paths : [PathPick] @description "The learner's paths, from the path map, that the search box suggests from." = []
-    suggestions : [SearchPick] = []
   }
 
   entity DashGridView [runtime] {
@@ -116,10 +108,12 @@ orbital KflowDashboard {
     pendingId : string = ""
   }
 
-  trait DashboardLayout = Chrome.traits.KflowAppLayout { config { contentTrait: @trait.DashboardBody, sidebarTrait: @trait.DashboardRecent, headerTrait: @trait.DashboardThemeMenu } }
+  trait DashboardLayout = Chrome.traits.KflowAppLayout { config { contentTrait: @trait.DashboardBody, sidebarTrait: @trait.DashboardRecent, headerTrait: @trait.DashboardSearch, headerTraits: [@trait.DashboardThemeMenu] } }
   trait DashboardRecent = Chrome.traits.KflowRecent { config { pickerTrait: @trait.DashboardLanguage } }
   trait DashboardLanguage = Chrome.traits.KflowLanguagePicker {}
   trait DashboardThemeMenu = Chrome.traits.KflowThemeMenu {}
+  trait DashboardSearch = Chrome.traits.KflowQuickSearch {}
+  trait DashboardSearchFeed = Chrome.traits.KflowSearchFeed {}
   trait DashboardRoute = Chrome.traits.KflowChromeRoute {}
 
   trait PathDeleteConfirm = Confirmation.traits.ConfirmActionConfirmation -> PathDeleteTarget [optimistic] {
@@ -328,7 +322,7 @@ orbital KflowDashboard {
         children: [
           (if (== @entity.drilledId "") { type: stack, direction: vertical, gap: none, children: [] } { type: typography, variant: h4, content: @entity.drilledTitle }),
           { type: typography, variant: caption, color: muted, content: (if (== @entity.drilledId "") (i18n/t "mapDescription") (i18n/t "conceptMapDescription" { title: @entity.drilledTitle })) },
-          (if @entity.mapLoading { type: skeleton, variant: card } { type: graph-canvas, nodes: (if (== @entity.drilledId "") @entity.pathNodes (array/map @entity.drilledConcepts (fn c { id: (object/get @c id), label: (object/get @c name), group: (i18n/t "levelN" { n: (math/max 1 (object/get @c layer)) }), color: (if (== (object/get @c masteryLevel) 3) success ""), size: (if (object/get @c isSeed) 12 8) }))), edges: (if (== @entity.drilledId "") @entity.pathEdges (array/flatten (array/map @entity.drilledConcepts (fn c (array/map (array/filter @entity.drilledConcepts (fn q (or (array/includes (object/get @c parents) (object/get @q name)) (array/includes (object/get @c prerequisites) (object/get @q name))))) (fn q { source: (object/get @q id), target: (object/get @c id) })))))), similarity: (if (== @entity.drilledId "") @entity.mapSimilarity []), height: @config.canvasHeight, showLabels: true, interactive: true, draggable: true, repulsion: 700, linkDistance: 180, nodeSpacing: 48, selectedNodeId: @entity.selectedId, selectedNodeActions: (if (== @entity.selectedId "") [] (if (== @entity.drilledId "") [{ label: (i18n/t "open"), event: MAP_OPEN_PATH, icon: arrow-right, variant: primary }, { label: (i18n/t "showConcepts"), event: DRILL, icon: network, variant: ghost }, { label: (i18n/t "connect"), event: CONNECT_SELECTED, icon: users, variant: ghost }] [{ label: (if @entity.selectedHasLesson (i18n/t "openConcept") (i18n/t "startConcept")), event: OPEN_CONCEPT, icon: arrow-right, variant: primary }, { label: (i18n/t "connect"), event: CONNECT_SELECTED, icon: users, variant: ghost }])), nodeClickEvent: NODE_CLICK, description: (if (== @entity.drilledId "") (i18n/t "mapDescription") (i18n/t "conceptMapDescription" { title: @entity.drilledTitle })), aria-label: (i18n/t "knowledgeMap") }),
+          (if @entity.mapLoading { type: skeleton, variant: card } { type: graph-canvas, nodes: (if (== @entity.drilledId "") @entity.pathNodes (array/map @entity.drilledConcepts (fn c { id: (object/get @c id), label: (object/get @c name), group: (i18n/t "levelN" { n: (math/max 1 (object/get @c layer)) }), color: (if (== (object/get @c masteryLevel) 3) success ""), size: (if (object/get @c isSeed) 12 8) }))), edges: (if (== @entity.drilledId "") @entity.pathEdges (array/flatten (array/map @entity.drilledConcepts (fn c (array/map (array/filter @entity.drilledConcepts (fn q (or (array/includes (object/get @c parents) (object/get @q name)) (array/includes (object/get @c prerequisites) (object/get @q name))))) (fn q { source: (object/get @q id), target: (object/get @c id) })))))), similarity: (if (== @entity.drilledId "") @entity.mapSimilarity []), proposedEdges: (if (== @entity.drilledId "") (array/map @entity.mapSimilarity (fn e { source: (object/get @e source), target: (object/get @e target), weight: (object/get @e weight) })) []), height: @config.canvasHeight, showLabels: true, interactive: true, draggable: true, repulsion: 700, linkDistance: 180, nodeSpacing: 48, selectedNodeId: @entity.selectedId, selectedNodeActions: (if (== @entity.selectedId "") [] (if (== @entity.drilledId "") [{ label: (i18n/t "open"), event: MAP_OPEN_PATH, icon: arrow-right, variant: primary }, { label: (i18n/t "showConcepts"), event: DRILL, icon: network, variant: ghost }, { label: (i18n/t "connect"), event: CONNECT_SELECTED, icon: users, variant: ghost }] [{ label: (if @entity.selectedHasLesson (i18n/t "openConcept") (i18n/t "startConcept")), event: OPEN_CONCEPT, icon: arrow-right, variant: primary }, { label: (i18n/t "connect"), event: CONNECT_SELECTED, icon: users, variant: ghost }])), nodeClickEvent: NODE_CLICK, backgroundClickEvent: MAP_BACKGROUND, description: (if (== @entity.drilledId "") (i18n/t "mapDescription") (i18n/t "conceptMapDescription" { title: @entity.drilledTitle })), aria-label: (i18n/t "knowledgeMap") }),
           { type: stack, direction: horizontal, gap: sm, align: center, wrap: true, children: (let ((none : [MapAction] []) (backBar : [MapAction] [{ type: button, action: BACK, label: (i18n/t "back"), variant: ghost, icon: arrow-left }, { type: typography, variant: caption, color: muted, content: @entity.drilledGoal }])) (if (== @entity.drilledId "") @none @backBar)) }
         ]
       }
@@ -372,7 +366,7 @@ orbital KflowDashboard {
       MAP_LOADED -> ready
         (set @entity.mapSimilarity ?similarity)
         (set @entity.pathNodes (array/map ?paths (fn p { id: (object/get @p id), label: (object/get @p title), group: (let ((cl (array/find ?clusters (fn c (and (== (object/get @c id) (object/get @p clusterId)) (>= (object/get @c size) 2)))))) (if (== @cl null) "" (default (object/get @cl name) ""))), size: (+ 8 (* 12 (/ (object/get @p conceptCount) (math/max 1 (default (array/max (array/map ?paths (fn q (object/get @q conceptCount)))) 0))))) })))
-        (set @entity.pathEdges (array/map (array/filter ?sharedConcepts (fn e (default (object/get @e linked) false))) (fn e { source: (object/get @e source), target: (object/get @e target), weight: (object/get @e weight) })))
+        (set @entity.pathEdges (array/map ?sharedConcepts (fn e { source: (object/get @e source), target: (object/get @e target), weight: (object/get @e weight) })))
         (set @entity.mapLoading false)
         (emit MAP_STATS { paths: (array/len ?paths), concepts: (array/sum (array/map ?paths (fn p (object/get @p conceptCount)))), levels: (array/sum (array/map ?paths (fn p (object/get @p levelCount)))) })
         (render-ui main @config.mapView)
@@ -408,6 +402,9 @@ orbital KflowDashboard {
             (set @entity.selectedRouteKey (if (== @dc null) "" (default (object/get @dc routeKey) "")))
             (set @entity.selectedHasLesson (if (== @dc null) false (default (object/get @dc hasLesson) false)))))
         (render-ui main @config.mapView)
+      MAP_BACKGROUND -> ready
+        (set @entity.selectedId "")
+        (render-ui main @config.mapView)
       DRILL -> ready
         (set @entity.drilledId ?id)
         (set @entity.selectedId "")
@@ -442,7 +439,7 @@ orbital KflowDashboard {
       MAP_LOADED -> ready
         (set @entity.mapSimilarity ?similarity)
         (set @entity.pathNodes (array/map ?paths (fn p { id: (object/get @p id), label: (object/get @p title), group: (let ((cl (array/find ?clusters (fn c (and (== (object/get @c id) (object/get @p clusterId)) (>= (object/get @c size) 2)))))) (if (== @cl null) "" (default (object/get @cl name) ""))), size: (+ 8 (* 12 (/ (object/get @p conceptCount) (math/max 1 (default (array/max (array/map ?paths (fn q (object/get @q conceptCount)))) 0))))) })))
-        (set @entity.pathEdges (array/map (array/filter ?sharedConcepts (fn e (default (object/get @e linked) false))) (fn e { source: (object/get @e source), target: (object/get @e target), weight: (object/get @e weight) })))
+        (set @entity.pathEdges (array/map ?sharedConcepts (fn e { source: (object/get @e source), target: (object/get @e target), weight: (object/get @e weight) })))
         (set @entity.mapLoading false)
         (emit MAP_STATS { paths: (array/len ?paths), concepts: (array/sum (array/map ?paths (fn p (object/get @p conceptCount)))), levels: (array/sum (array/map ?paths (fn p (object/get @p levelCount)))) })
         (render-ui main @config.mapView)
@@ -494,6 +491,9 @@ orbital KflowDashboard {
         row : MapNode
       }
         @description "A map node was selected."
+        @tier "presentation"
+      MAP_BACKGROUND
+        @description "The map was tapped away from every node; the selected node's options close."
         @tier "presentation"
       DRILL {
         id : string!
@@ -569,11 +569,6 @@ orbital KflowDashboard {
         @label "Language path prefix"
         @description "The language prefix every navigation of this trait stays inside."
         @tier "presentation"
-      maxSuggestions : number = 6
-        @label "Most suggestions"
-        @description "How many paths the search box suggests while the learner types."
-        @tier "presentation"
-      debounceMs : number = @config.searchDebounceMs
 
       filtersView : render-ui = {
         type: stack
@@ -582,44 +577,32 @@ orbital KflowDashboard {
         align: center
         wrap: true
         children: (array/concat
-          [{ type: search-input, event: FILTER_SEARCH, placeholder: (i18n/t "searchPlaceholder"), debounceMs: @config.debounceMs, clearable: true, value: @entity.search, suggestions: @entity.suggestions, suggestionEvent: PICK_PATH }]
+          []
           (if (> (array/len @entity.clusters) 1) [{ type: select, aria-label: (i18n/t "clusterLabel"), action: CLUSTER, value: @entity.clusterId, options: (array/concat [{ value: "", label: (i18n/t "filterAll") }] (array/map @entity.clusters (fn c { value: (object/get @c id), label: (object/get @c name) }))) }] [])
           [{ type: select, aria-label: (i18n/t "sortLabel"), action: SORT, value: @entity.sort, options: [{ value: "recent", label: (i18n/t "sortRecent") }, { value: "oldest", label: (i18n/t "sortOldest") }, { value: "az", label: (i18n/t "sortAz") }, { value: "za", label: (i18n/t "sortZa") }] }])
       }
-        @label "Search, topic and sort controls"
+        @label "Topic and sort controls"
         @tier "internal"
     }
 
     state idle {
       INIT -> idle
         (render-ui main @config.filtersView)
-      FILTER_SEARCH -> idle
-        (set @entity.search ?searchTerm)
-        (set @entity.suggestions (if (= (str/len (str/trim (default ?searchTerm ""))) 0) [] (array/take (array/map (array/filter @entity.paths (fn p (str/includes (str/lower (object/get @p title "")) (str/lower (str/trim (default ?searchTerm "")))))) (fn p { label: (object/get @p title ""), value: (object/get @p id "") })) @config.maxSuggestions)))
-        (emit FILTERS_CHANGED { search: ?searchTerm, sort: @entity.sort, clusterId: @entity.clusterId })
-        (render-ui main @config.filtersView)
       SORT -> idle
         (set @entity.sort ?value)
-        (emit FILTERS_CHANGED { search: @entity.search, sort: ?value, clusterId: @entity.clusterId })
+        (emit FILTERS_CHANGED { search: "", sort: ?value, clusterId: @entity.clusterId })
         (render-ui main @config.filtersView)
       CLUSTER -> idle
         (set @entity.clusterId ?value)
-        (emit FILTERS_CHANGED { search: @entity.search, sort: @entity.sort, clusterId: ?value })
+        (emit FILTERS_CHANGED { search: "", sort: @entity.sort, clusterId: ?value })
         (render-ui main @config.filtersView)
       CLEAR_FILTERS -> idle
-        (set @entity.search "")
-        (set @entity.suggestions [])
         (set @entity.clusterId "")
         (emit FILTERS_CHANGED { search: "", sort: @entity.sort, clusterId: "" })
         (render-ui main @config.filtersView)
       CLUSTERS_SET -> idle
         (set @entity.clusters ?clusters)
         (render-ui main @config.filtersView)
-      PATHS_KNOWN -> idle
-        (set @entity.paths (array/map ?paths (fn p { id: (object/get @p id ""), title: (object/get @p title "") })))
-      PICK_PATH -> idle
-        (set @entity.suggestions [])
-        (navigate (if (== @config.prefix "") (str/concat "/paths/" (default ?value "")) (str/concat @config.prefix "/paths/" (default ?value ""))))
     }
 
     emits {
@@ -630,17 +613,6 @@ orbital KflowDashboard {
       }
         @description "The search, topic or sort choice changed; the grid reloads its first page."
         @tier "internal"
-      FILTER_SEARCH {
-        searchTerm : string
-      }
-        @description "The search box changed."
-        @tier "presentation"
-      PICK_PATH {
-        value : string
-        label : string
-      }
-        @description "A suggested path was picked in the search box; it opens."
-        @tier "presentation"
       SORT {
         value : string
       }
@@ -660,13 +632,6 @@ orbital KflowDashboard {
         clusters : [PathCluster]
       }
         @description "A page of paths arrived with the topic clusters to offer."
-        @tier "internal"
-      *.KNOWLEDGE_PATH_MAP_RESULT -> PATHS_KNOWN when (validate/string ?key)
-      PATHS_KNOWN {
-        paths : [PathPick]!
-        key : string
-      }
-        @description "The path map arrived: the paths the search box suggests from."
         @tier "internal"
     }
   }
@@ -917,5 +882,5 @@ orbital KflowDashboard {
     }
   }
 
-  page "/home" as KflowDashboardPage -> DashboardLayout, DashboardBody, DashboardMap, DashboardFilters, DashboardGrid, DashboardRecent, DashboardRoute, PathDeleteConfirm, DashboardLanguage, DashboardThemeMenu, DashboardCreate
+  page "/home" as KflowDashboardPage -> DashboardLayout, DashboardBody, DashboardMap, DashboardFilters, DashboardGrid, DashboardRecent, DashboardRoute, PathDeleteConfirm, DashboardLanguage, DashboardThemeMenu, DashboardSearch, DashboardSearchFeed, DashboardCreate
 }

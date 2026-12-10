@@ -1,0 +1,729 @@
+{
+ "atom": "knowledge/atoms/knowledge-relink.lolo",
+ "trait": "Relinker",
+ "note": "P-072 step 7: the per-learner backfill.",
+ "cases": [
+  {
+   "id": "a-preview-lists-links-merges-same-idea-links-cross-prerequisites-and-progress-without-writing",
+   "steps": [
+    {
+     "event": "RelinkPlanGo",
+     "from": "planning",
+     "entity": {
+      "id": "r1",
+      "callKey": "k",
+      "preview": true,
+      "pathIds": [
+       "g1",
+       "g2"
+      ],
+      "rows": [
+       {
+        "id": "g1:Lexing",
+        "graphId": "g1",
+        "nodeId": "Lexing",
+        "nodeType": "Concept",
+        "name": "Lexing",
+        "properties": {}
+       },
+       {
+        "id": "g1:Parsing",
+        "graphId": "g1",
+        "nodeId": "Parsing",
+        "nodeType": "Concept",
+        "name": "Parsing",
+        "properties": {
+         "canonicalName": "Parsing"
+        }
+       },
+       {
+        "id": "g2:Tokenizer",
+        "graphId": "g2",
+        "nodeId": "Tokenizer",
+        "nodeType": "Concept",
+        "name": "Tokenizer",
+        "properties": {
+         "canonicalName": "Tokenizer"
+        }
+       },
+       {
+        "id": "g2:ASTs",
+        "graphId": "g2",
+        "nodeId": "ASTs",
+        "nodeType": "Concept",
+        "name": "ASTs",
+        "properties": {
+         "canonicalName": "ASTs"
+        }
+       },
+       {
+        "id": "g2:Codegen",
+        "graphId": "g2",
+        "nodeId": "Codegen",
+        "nodeType": "Concept",
+        "name": "Codegen",
+        "properties": {
+         "canonicalName": "Codegen"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e1",
+        "graphId": "g2",
+        "source": "ASTs",
+        "target": "Tokenizer",
+        "edgeType": "hasParent"
+       }
+      ],
+      "parsedLinks": [
+       {
+        "graphId": "g2",
+        "name": "Codegen",
+        "parents": [
+         "ASTs",
+         "Lexing"
+        ]
+       },
+       {
+        "graphId": "g2",
+        "name": "ASTs",
+        "parents": [
+         "Tokenizer"
+        ]
+       }
+      ],
+      "candidates": [
+       {
+        "n": 1,
+        "graphId": "g2",
+        "nodeId": "Tokenizer",
+        "name": "Tokenizer",
+        "key": "Lexing",
+        "matchGraphId": "g1"
+       },
+       {
+        "n": 2,
+        "graphId": "g2",
+        "nodeId": "ASTs",
+        "name": "ASTs",
+        "key": "Parsing",
+        "matchGraphId": "g1"
+       }
+      ],
+      "sames": [
+       1
+      ],
+      "relateds": [
+       2
+      ],
+      "progress": [
+       {
+        "id": "u1:g2:Tokenizer",
+        "learnerId": "u1",
+        "groupId": "g2",
+        "itemId": "Tokenizer",
+        "masteryLevel": 3
+       },
+       {
+        "id": "u1:g1:Lexing",
+        "learnerId": "u1",
+        "groupId": "g1",
+        "itemId": "Lexing",
+        "masteryLevel": 2
+       },
+       {
+        "id": "u1:concepts:Lexing",
+        "learnerId": "u1",
+        "groupId": "concepts",
+        "itemId": "Lexing",
+        "masteryLevel": 1
+       }
+      ],
+      "pathTitles": {
+       "g2": "Transpilers"
+      }
+     },
+     "payload": {},
+     "expect": {
+      "state": "planning",
+      "neverEmits": [
+       "KNOWLEDGE_WRITE"
+      ],
+      "emits": [
+       {
+        "event": "KNOWLEDGE_RELINK_RESULT",
+        "payload": {
+         "key": "k",
+         "applied": false,
+         "paths": 2,
+         "links": [
+          "Transpilers: Codegen -> ASTs"
+         ],
+         "merges": [
+          "Transpilers: Tokenizer = Lexing"
+         ],
+         "related": [
+          "Transpilers: ASTs ~ Parsing"
+         ],
+         "cross": [
+          "Transpilers: Codegen needs Lexing"
+         ],
+         "progress": [
+          "Lexing -> 3"
+         ],
+         "note": ""
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-paths-already-linked-and-keyed-report-nothing",
+   "steps": [
+    {
+     "event": "RelinkPlanGo",
+     "from": "planning",
+     "entity": {
+      "id": "r1",
+      "callKey": "k",
+      "preview": true,
+      "pathIds": [
+       "g1",
+       "g2"
+      ],
+      "rows": [
+       {
+        "id": "g1:Parsing",
+        "graphId": "g1",
+        "nodeId": "Parsing",
+        "nodeType": "Concept",
+        "name": "Parsing",
+        "properties": {
+         "canonicalName": "Parsing"
+        }
+       }
+      ],
+      "edges": [],
+      "parsedLinks": [],
+      "candidates": [],
+      "sames": [],
+      "relateds": [],
+      "progress": []
+     },
+     "payload": {},
+     "expect": {
+      "state": "planning",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_RELINK_RESULT",
+        "payload": {
+         "key": "k",
+         "applied": false,
+         "paths": 2,
+         "links": [],
+         "merges": [],
+         "related": [],
+         "cross": [],
+         "progress": [],
+         "note": ""
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "the-merge-check-reply-is-read-by-pair-number",
+   "steps": [
+    {
+     "event": "RelinkReply",
+     "from": "confirming",
+     "entity": {
+      "id": "r1",
+      "callKey": "k",
+      "preview": true,
+      "pathIds": [
+       "g1",
+       "g2"
+      ],
+      "rows": [
+       {
+        "id": "g1:Lexing",
+        "graphId": "g1",
+        "nodeId": "Lexing",
+        "nodeType": "Concept",
+        "name": "Lexing",
+        "properties": {}
+       },
+       {
+        "id": "g1:Parsing",
+        "graphId": "g1",
+        "nodeId": "Parsing",
+        "nodeType": "Concept",
+        "name": "Parsing",
+        "properties": {
+         "canonicalName": "Parsing"
+        }
+       },
+       {
+        "id": "g2:Tokenizer",
+        "graphId": "g2",
+        "nodeId": "Tokenizer",
+        "nodeType": "Concept",
+        "name": "Tokenizer",
+        "properties": {
+         "canonicalName": "Tokenizer"
+        }
+       },
+       {
+        "id": "g2:ASTs",
+        "graphId": "g2",
+        "nodeId": "ASTs",
+        "nodeType": "Concept",
+        "name": "ASTs",
+        "properties": {
+         "canonicalName": "ASTs"
+        }
+       },
+       {
+        "id": "g2:Codegen",
+        "graphId": "g2",
+        "nodeId": "Codegen",
+        "nodeType": "Concept",
+        "name": "Codegen",
+        "properties": {
+         "canonicalName": "Codegen"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e1",
+        "graphId": "g2",
+        "source": "ASTs",
+        "target": "Tokenizer",
+        "edgeType": "hasParent"
+       }
+      ],
+      "parsedLinks": [
+       {
+        "graphId": "g2",
+        "name": "Codegen",
+        "parents": [
+         "ASTs",
+         "Lexing"
+        ]
+       },
+       {
+        "graphId": "g2",
+        "name": "ASTs",
+        "parents": [
+         "Tokenizer"
+        ]
+       }
+      ],
+      "candidates": [
+       {
+        "n": 1,
+        "graphId": "g2",
+        "nodeId": "Tokenizer",
+        "name": "Tokenizer",
+        "key": "Lexing",
+        "matchGraphId": "g1"
+       },
+       {
+        "n": 2,
+        "graphId": "g2",
+        "nodeId": "ASTs",
+        "name": "ASTs",
+        "key": "Parsing",
+        "matchGraphId": "g1"
+       }
+      ],
+      "sames": [],
+      "relateds": [],
+      "progress": [
+       {
+        "id": "u1:g2:Tokenizer",
+        "learnerId": "u1",
+        "groupId": "g2",
+        "itemId": "Tokenizer",
+        "masteryLevel": 3
+       },
+       {
+        "id": "u1:g1:Lexing",
+        "learnerId": "u1",
+        "groupId": "g1",
+        "itemId": "Lexing",
+        "masteryLevel": 2
+       },
+       {
+        "id": "u1:concepts:Lexing",
+        "learnerId": "u1",
+        "groupId": "concepts",
+        "itemId": "Lexing",
+        "masteryLevel": 1
+       }
+      ]
+     },
+     "payload": {
+      "key": "r1",
+      "content": "<same>1</same>\n<related>2</related>\n<related>1</related>",
+      "usage": {
+       "promptTokens": 1,
+       "completionTokens": 1,
+       "totalTokens": 2
+      }
+     },
+     "expect": {
+      "entity": {
+       "sames": [
+        1
+       ],
+       "relateds": [
+        2
+       ]
+      }
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "applying-writes-each-path-that-changes",
+   "steps": [
+    {
+     "event": "RelinkPlanned",
+     "from": "planning",
+     "entity": {
+      "id": "r1",
+      "callKey": "k",
+      "preview": false,
+      "pathIds": [
+       "g1",
+       "g2"
+      ],
+      "rows": [
+       {
+        "id": "g1:Lexing",
+        "graphId": "g1",
+        "nodeId": "Lexing",
+        "nodeType": "Concept",
+        "name": "Lexing",
+        "properties": {}
+       },
+       {
+        "id": "g1:Parsing",
+        "graphId": "g1",
+        "nodeId": "Parsing",
+        "nodeType": "Concept",
+        "name": "Parsing",
+        "properties": {
+         "canonicalName": "Parsing"
+        }
+       },
+       {
+        "id": "g2:Tokenizer",
+        "graphId": "g2",
+        "nodeId": "Tokenizer",
+        "nodeType": "Concept",
+        "name": "Tokenizer",
+        "properties": {
+         "canonicalName": "Tokenizer"
+        }
+       },
+       {
+        "id": "g2:ASTs",
+        "graphId": "g2",
+        "nodeId": "ASTs",
+        "nodeType": "Concept",
+        "name": "ASTs",
+        "properties": {
+         "canonicalName": "ASTs"
+        }
+       },
+       {
+        "id": "g2:Codegen",
+        "graphId": "g2",
+        "nodeId": "Codegen",
+        "nodeType": "Concept",
+        "name": "Codegen",
+        "properties": {
+         "canonicalName": "Codegen"
+        }
+       }
+      ],
+      "edges": [
+       {
+        "id": "e1",
+        "graphId": "g2",
+        "source": "ASTs",
+        "target": "Tokenizer",
+        "edgeType": "hasParent"
+       }
+      ],
+      "parsedLinks": [
+       {
+        "graphId": "g2",
+        "name": "Codegen",
+        "parents": [
+         "ASTs",
+         "Lexing"
+        ]
+       },
+       {
+        "graphId": "g2",
+        "name": "ASTs",
+        "parents": [
+         "Tokenizer"
+        ]
+       }
+      ],
+      "candidates": [
+       {
+        "n": 1,
+        "graphId": "g2",
+        "nodeId": "Tokenizer",
+        "name": "Tokenizer",
+        "key": "Lexing",
+        "matchGraphId": "g1"
+       },
+       {
+        "n": 2,
+        "graphId": "g2",
+        "nodeId": "ASTs",
+        "name": "ASTs",
+        "key": "Parsing",
+        "matchGraphId": "g1"
+       }
+      ],
+      "sames": [
+       1
+      ],
+      "relateds": [
+       2
+      ],
+      "progress": [
+       {
+        "id": "u1:g2:Tokenizer",
+        "learnerId": "u1",
+        "groupId": "g2",
+        "itemId": "Tokenizer",
+        "masteryLevel": 3
+       },
+       {
+        "id": "u1:g1:Lexing",
+        "learnerId": "u1",
+        "groupId": "g1",
+        "itemId": "Lexing",
+        "masteryLevel": 2
+       },
+       {
+        "id": "u1:concepts:Lexing",
+        "learnerId": "u1",
+        "groupId": "concepts",
+        "itemId": "Lexing",
+        "masteryLevel": 1
+       }
+      ],
+      "nodeUpdates": [],
+      "newEdges": [
+       {
+        "graphId": "g2",
+        "child": "Codegen",
+        "parent": "ASTs",
+        "parentName": "ASTs"
+       }
+      ]
+     },
+     "payload": {},
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_WRITE",
+        "payload": {
+         "graphId": "g2",
+         "requester": "relink",
+         "ops": [
+          {
+           "kind": "addEdge",
+           "ref": "p-Codegen-ASTs",
+           "source": "Codegen",
+           "target": "ASTs",
+           "edgeType": "hasParent"
+          },
+          {
+           "kind": "addEdge",
+           "ref": "c-ASTs-Codegen",
+           "source": "ASTs",
+           "target": "Codegen",
+           "edgeType": "hasChild"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-a-relink-without-preview-is-a-preview",
+   "steps": [
+    {
+     "event": "KNOWLEDGE_RELINK",
+     "from": "idle",
+     "entity": {
+      "id": "r1",
+      "preview": false
+     },
+     "payload": {
+      "key": "k"
+     },
+     "expect": {
+      "state": "loading",
+      "entity": {
+       "preview": true
+      }
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-later-path-is-matched-only-against-earlier-paths",
+   "steps": [
+    {
+     "event": "RelinkCanonGo",
+     "from": "matching",
+     "entity": {
+      "id": "r1",
+      "callKey": "k",
+      "pathIds": [
+       "g1",
+       "g2"
+      ],
+      "cursor": 1,
+      "rows": [
+       {
+        "id": "g1:Lexing",
+        "graphId": "g1",
+        "nodeId": "Lexing",
+        "nodeType": "Concept",
+        "name": "Lexing",
+        "properties": {}
+       },
+       {
+        "id": "g2:Tokenizer",
+        "graphId": "g2",
+        "nodeId": "Tokenizer",
+        "nodeType": "Concept",
+        "name": "Tokenizer",
+        "properties": {
+         "description": "splits text"
+        }
+       }
+      ]
+     },
+     "payload": {
+      "at": 1
+     },
+     "expect": {
+      "state": "matching",
+      "emits": [
+       {
+        "event": "INDEX_ASK",
+        "payload": {
+         "requester": "relink",
+         "op": "canonical",
+         "otherGraphIds": [
+          "g1"
+         ],
+         "items": [
+          {
+           "id": "Tokenizer",
+           "graphId": "g2",
+           "nodeType": "Concept",
+           "name": "Tokenizer",
+           "texts": {
+            "name": "Tokenizer",
+            "description": "splits text"
+           },
+           "numbers": {},
+           "lists": {
+            "tags": []
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-concepts-already-checked-are-not-matched-again",
+   "steps": [
+    {
+     "event": "RelinkCanonGo",
+     "from": "matching",
+     "entity": {
+      "id": "r1",
+      "callKey": "k",
+      "pathIds": [
+       "g1",
+       "g2"
+      ],
+      "cursor": 1,
+      "rows": [
+       {
+        "id": "g1:Lexing",
+        "graphId": "g1",
+        "nodeId": "Lexing",
+        "nodeType": "Concept",
+        "name": "Lexing",
+        "properties": {}
+       },
+       {
+        "id": "g2:Tokenizer",
+        "graphId": "g2",
+        "nodeId": "Tokenizer",
+        "nodeType": "Concept",
+        "name": "Tokenizer",
+        "properties": {
+         "canonicalConfirmed": true
+        }
+       }
+      ]
+     },
+     "payload": {
+      "at": 1
+     },
+     "expect": {
+      "state": "matching",
+      "neverEmits": [
+       "INDEX_ASK"
+      ],
+      "emits": [
+       {
+        "event": "RelinkMatched",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  }
+ ]
+}

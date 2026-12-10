@@ -1,0 +1,218 @@
+app kflow-search [
+  version: "1.0.0",
+  description: "kflow-search — the results page of KFlow's top-bar search: /search/<query> lists the learner's paths that match (each tagged Path) and their concepts that match (each tagged Concept, with the path it belongs to), found through knowledge-search, and opens a hit's page when it is clicked.",
+  locales: [en, ar, sl]
+]
+
+type SiteLanguage = { code : string!, label : string!, href : string! }
+type KflowNavEntry = { key : "home" | "create" | "import" | "companion" | "settings" | "course" | "mentor" | "courses"!, href : string!, icon : string! }
+type SearchHitTone = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "info" | "neutral"
+type SearchHit = { id : string!, title : string!, href : string, kind : string, badge : string, badgeTone : SearchHitTone, detail : string }
+type SearchResultGroup = { moduleKey : string!, resultsJson : string!, hits : [SearchHit]!, receivedAt : instant!, answeredBy : string! }
+type KflowSearchPathHit = { id : string!, title : string! }
+type KflowSearchConceptHit = { graphId : string!, routeKey : string!, name : string!, pathTitle : string! }
+
+orbital KflowSearch {
+  uses Chrome from "kflow/kflow-chrome" {
+    config {
+      pathPrefix: @config.pathPrefix
+      pagePath: @config.pagePath
+      languages: @config.languages
+      nav: @config.nav
+    }
+  }
+  uses SearchAll from "std/behaviors/std-global-search"
+
+  config {
+    pathPrefix : string = ""
+      @label "Language path prefix"
+      @description "Empty for English, /ar or /sl for the other languages; every in-app link and navigation is prefixed with it."
+    pagePath : string = "/search"
+      @label "Current page"
+      @description "This page's path without the language prefix."
+    languages : [SiteLanguage] = [{ code: "en", label: "English", href: "/search" }, { code: "ar", label: "العربية", href: "/ar/search" }, { code: "sl", label: "Slovenščina", href: "/sl/search" }]
+      @label "This page in each language"
+      @description "This page under each language prefix, listed in the app shell's language picker."
+    nav : [KflowNavEntry] = [{ key: "home", href: "/home", icon: "house" }, { key: "create", href: "/start", icon: "plus" }, { key: "import", href: "/import", icon: "upload" }, { key: "companion", href: "/companion", icon: "sparkles" }, { key: "settings", href: "/settings", icon: "settings" }]
+      @label "Menu"
+      @description "The app shell's menu entries, handed to kflow-chrome's nav; KFlow's own five by default."
+  }
+
+  expects entity Learner [identity] {
+    id : string!
+    name : string
+    email : email
+    role : "learner" | "admin"
+  }
+
+  entity KflowSearchQuery [runtime] {
+    id : string!
+    personId : string = ""
+    queryText : string = ""
+    typeFilter : string = ""
+    scopeClientId : string? = null
+    scopePersonId : string? = null
+    scopeFrom : string = ""
+    scopeTo : string = ""
+    createdAt : instant? = null
+    pendingModules : [string] = []
+    requestedCount : number = 0
+    respondedCount : number = 0
+    fanOutDone : boolean = false
+    searching : boolean = false
+    results : [SearchResultGroup] = []
+    resultsSummary : string = ""
+    savedQueryId : string = ""
+    lastError : string = ""
+  }
+
+  trait SearchLayout = Chrome.traits.KflowAppLayout -> KflowSearchQuery {
+    config {
+      contentTrait: @trait.SearchResults
+      sidebarTrait: @trait.SearchRecent
+      headerTrait: @trait.SearchBox
+      headerTraits: [@trait.SearchThemeMenu]
+    }
+  }
+
+  trait SearchRecent = Chrome.traits.KflowRecent { config { pickerTrait: @trait.SearchLanguage } }
+  trait SearchLanguage = Chrome.traits.KflowLanguagePicker {}
+  trait SearchThemeMenu = Chrome.traits.KflowThemeMenu {}
+  trait SearchBox = Chrome.traits.KflowQuickSearch {}
+  trait SearchBoxFeed = Chrome.traits.KflowSearchFeed {}
+  trait SearchRoute = Chrome.traits.KflowChromeRoute {}
+
+  trait SearchResults = SearchAll.traits.GlobalSearch -> KflowSearchQuery {
+    config {
+      modules: "paths,concepts"
+      saveHistory: false
+      placeholder: (i18n/t "search.placeholder")
+      helperText: ""
+      moduleLabels: { paths: (i18n/t "search.paths"), concepts: (i18n/t "search.concepts") }
+      badgeLabels: { path: (i18n/t "search.path"), concept: (i18n/t "search.concept") }
+    }
+    listens {
+      SEARCH {
+        queryText : string
+        typeFilter : string
+        scopeClientId : string
+        scopePersonId : string
+        scopeFrom : string
+        scopeTo : string
+        value : string
+        searchTerm : string
+      }
+      SEARCH_RESULTS {
+        moduleKey : string
+        hits : [SearchHit]
+        resultsJson : string
+      }
+      HIT_OPENED {
+        moduleKey : string
+        id : string
+        href : string
+        kind : string
+      }
+      FAN_OUT_STEP {
+        remaining : number!
+      }
+      *.SEARCH_RESULTS -> SEARCH_RESULTS
+      SearchFromAddress.ROUTE_QUERY -> SEARCH
+    }
+  }
+
+  trait SearchFromAddress = SearchAll.traits.GlobalSearchFromRoute -> KflowSearchQuery {}
+
+  trait SearchAnswers -> KflowSearchQuery [client] {
+    @description "Answers the results page's two modules through knowledge-search: `paths` with the learner's matching paths, `concepts` with their matching concepts and the path each belongs to; a clicked hit opens its page."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MODULE_SEARCH_REQUESTED -> idle
+        (emit KNOWLEDGE_SEARCH { query: (default ?queryText ""), limit: @config.maxRows, key: (as (str/concat @config.prefix "|SearchAnswers|" (default ?moduleKey "")) CallKey) })
+      PATHS_FOUND -> idle
+        (emit SEARCH_RESULTS { moduleKey: "paths", hits: (array/map ?paths (fn p { id: @p.id, title: @p.title, href: (str/concat @config.prefix "/paths/" @p.id), kind: "path", badge: "path", badgeTone: "neutral", detail: "" })), resultsJson: "" })
+      CONCEPTS_FOUND -> idle
+        (emit SEARCH_RESULTS { moduleKey: "concepts", hits: (array/map ?concepts (fn c { id: (str/concat @c.graphId "/" @c.routeKey), title: @c.name, href: (str/concat @config.prefix "/paths/" @c.graphId "/concepts/" @c.routeKey), kind: "concept", badge: "concept", badgeTone: "primary", detail: @c.pathTitle })), resultsJson: "" })
+      PATHS_FAILED -> idle
+        (emit SEARCH_RESULTS { moduleKey: "paths", hits: [], resultsJson: "" })
+        (notify warning (i18n/t "search.failed"))
+      CONCEPTS_FAILED -> idle
+        (emit SEARCH_RESULTS { moduleKey: "concepts", hits: [], resultsJson: "" })
+        (notify warning (i18n/t "search.failed"))
+      HIT_CHOSEN -> idle when (!= (default ?href "") "")
+        (navigate ?href)
+    }
+
+    emits {
+      KNOWLEDGE_SEARCH -> external { query : string, limit : number, key : CallKey }
+        @description "Ask knowledge-search for the learner's paths and concepts matching the query, once per module."
+        @tier "domain"
+      SEARCH_RESULTS -> external { moduleKey : string, hits : [SearchHit], resultsJson : string }
+        @description "One module's answer to the results page."
+        @tier "domain"
+    }
+
+    listens {
+      *.MODULE_SEARCH_REQUESTED -> MODULE_SEARCH_REQUESTED when (or (== ?moduleKey "paths") (== ?moduleKey "concepts"))
+      *.KNOWLEDGE_SEARCH_RESULT -> PATHS_FOUND when (= ?key (str/concat @config.prefix "|SearchAnswers|paths"))
+      *.KNOWLEDGE_SEARCH_RESULT -> CONCEPTS_FOUND when (= ?key (str/concat @config.prefix "|SearchAnswers|concepts"))
+      *.KNOWLEDGE_FAILED -> PATHS_FAILED when (= ?key (str/concat @config.prefix "|SearchAnswers|paths"))
+      *.KNOWLEDGE_FAILED -> CONCEPTS_FAILED when (= ?key (str/concat @config.prefix "|SearchAnswers|concepts"))
+      SearchResults.SEARCH_HIT_OPENED -> HIT_CHOSEN
+      MODULE_SEARCH_REQUESTED {
+        moduleKey : string!
+        queryText : string!
+        typeFilter : string
+        scopeClientId : string
+        scopePersonId : string
+        scopeFrom : string
+        scopeTo : string
+      }
+        @description "The results page asked one module for its matches."
+        @tier "domain"
+      PATHS_FOUND {
+        paths : [KflowSearchPathHit]!
+      }
+        @description "The learner's matching paths arrived."
+        @tier "internal"
+      CONCEPTS_FOUND {
+        concepts : [KflowSearchConceptHit]!
+      }
+        @description "The learner's matching concepts arrived."
+        @tier "internal"
+      PATHS_FAILED {
+        error : string
+      }
+        @description "The paths could not be searched."
+        @tier "internal"
+      CONCEPTS_FAILED {
+        error : string
+      }
+        @description "The concepts could not be searched."
+        @tier "internal"
+      HIT_CHOSEN {
+        moduleKey : string
+        id : string
+        href : string
+        kind : string
+      }
+        @description "A result was clicked; its page opens."
+        @tier "presentation"
+    }
+
+    config {
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @description "The language prefix every result opens inside; also scopes this trait's knowledge requests."
+        @tier "presentation"
+      maxRows : number = 200
+        @label "Most results"
+        @description "Most paths and most concepts one search lists."
+        @tier "policy"
+    }
+  }
+
+  page "/search/:q" as KflowSearchPage -> SearchLayout, SearchResults, SearchFromAddress, SearchAnswers, SearchRecent, SearchRoute, SearchLanguage, SearchThemeMenu, SearchBox, SearchBoxFeed
+}

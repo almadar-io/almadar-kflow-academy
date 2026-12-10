@@ -7,12 +7,13 @@ app kflow-peers [
 ]
 ;; Placement contract: list `PeerFinder` and `NodePresence` on every page that can open the modal or report a view (path, lesson, dashboard), e.g.
 ;;   `uses Peers from "kflow/kflow-peers"`, `trait XPeers = Peers.traits.PeerFinder {}`, `trait XPresence = Peers.traits.NodePresence {}`.
+;; Opening the panel records the learner's presence on the node first (the server lists peers only to a learner present there), then asks for the peers.
 ;; Inbound bus events: `PEER_CONNECT_OPEN { nodeKey, label }` (a Connect button emits it; nodeKey = `concept:<KnowledgeConcept.canonicalKey>` or `path:<graphId>`) and `NODE_VIEWED { nodeKey }` (path and lesson pages emit once when they load).
 ;; Outbound: `PEER_CONNECTION_OPENED { connectionId, nodeKey }`; the learner is then navigated to `/connections/<id>` (atom kflow-connection).
-;; Originator chat (concept nodeKeys only; a path nodeKey shows no originator row): the modal offers "Chat with the originator"; it emits CONCEPT_PERSONA to the originator resolver and emits
+;; Originator chat (for the nodeKey kinds in the `originatorKinds` knob: concepts and paths; a path asks for the person behind its title): the modal offers "Chat with the originator"; it emits CONCEPT_PERSONA to the originator resolver and emits
 ;;   `ASSISTANT_CHAT_START { greeting, instructions, tools: [], title: name, subtitle: description, avatar: portraitUrl }`, then shows PersonaChat (an ephemeral AgentConversation) in the `drawer` slot.
 ;; Organism wiring for the originator chat: the organism's one std-agent-assistant orbital answers ASSISTANT_EPHEMERAL_SEND, so it needs nothing extra beyond what the companion already has.
-;;   Every page that lists PeerFinder also lists `trait XOriginator = Peers.traits.OriginatorResolver {}`, `trait XOriginatorLlm = Peers.traits.OriginatorLlm {}` and `trait XOriginatorWiki = Peers.traits.OriginatorWiki {}`, and the app egress lists api.deepseek.com, en.wikipedia.org and openrouter.ai.
+;;   Every page that lists PeerFinder also lists `trait XOriginator = Peers.traits.OriginatorResolver {}`, `trait XOriginatorLlm = Peers.traits.OriginatorLlm {}` `trait XOriginatorWiki = Peers.traits.OriginatorWiki {}` and `trait XOriginatorWikiFetch = Peers.traits.OriginatorWikiFetch {}` (the Wikipedia request goes out through it), and the app egress lists api.deepseek.com, en.wikipedia.org and openrouter.ai.
 ;;   Every page that lists PeerFinder lists nothing else that renders into `drawer` for it: PersonaChat is mounted by PeerFinder inside the drawer. No other trait on those pages may render into `drawer` at the same moment.
 
 
@@ -93,18 +94,20 @@ orbital KflowPeers {
           { type: typography, content: (i18n/t "peers.title"), variant: h3 },
           { type: skeleton, variant: text, rows: 4 }
         ] })
-        (emit KNOWLEDGE_PEERS { nodeKey: ?nodeKey, key: (as (str/concat @config.callScope "|" @config.callName "|PEERS_LOADED") CallKey) })
+        (emit KNOWLEDGE_TOUCH_NODE { nodeKey: ?nodeKey, key: (as (str/concat @config.callScope "|" @config.callName "|PEERS_TOUCHED") CallKey) })
     }
 
     state loading {
       INIT -> closed
         (render-ui modal null)
+      PEERS_TOUCHED -> loading
+        (emit KNOWLEDGE_PEERS { nodeKey: @entity.nodeKey, key: (as (str/concat @config.callScope "|" @config.callName "|PEERS_LOADED") CallKey) })
       PEERS_LOADED -> open
         (set @entity.peers ?peers)
         (render-ui modal { type: stack, direction: vertical, gap: md, children: [
           { type: typography, content: (i18n/t "peers.title"), variant: h3 },
           { type: typography, content: @entity.label, variant: body, color: muted },
-          (if (== @entity.originKind "concept") { type: stack, direction: horizontal, gap: md, align: center, justify: between, wrap: true, children: [
+          (if (array/includes @config.originatorKinds @entity.originKind) { type: stack, direction: horizontal, gap: md, align: center, justify: between, wrap: true, children: [
             { type: stack, direction: vertical, gap: xs, children: [
               { type: typography, content: (i18n/t "peers.originator.title"), variant: label },
               { type: typography, content: (i18n/t "peers.originator.hint" { label: @entity.label }), variant: caption, color: muted }
@@ -136,7 +139,7 @@ orbital KflowPeers {
           { type: typography, content: (i18n/t "peers.title"), variant: h3 },
           { type: skeleton, variant: text, rows: 4 }
         ] })
-        (emit KNOWLEDGE_PEERS { nodeKey: ?nodeKey, key: (as (str/concat @config.callScope "|" @config.callName "|PEERS_LOADED") CallKey) })
+        (emit KNOWLEDGE_TOUCH_NODE { nodeKey: ?nodeKey, key: (as (str/concat @config.callScope "|" @config.callName "|PEERS_TOUCHED") CallKey) })
       CHAT_ORIGINATOR -> personaLoading
         (render-ui modal { type: stack, direction: vertical, gap: md, children: [
           { type: typography, content: (i18n/t "peers.originator.title"), variant: h3 },
@@ -212,7 +215,7 @@ orbital KflowPeers {
           { type: typography, content: (i18n/t "peers.title"), variant: h3 },
           { type: skeleton, variant: text, rows: 4 }
         ] })
-        (emit KNOWLEDGE_PEERS { nodeKey: ?nodeKey, key: (as (str/concat @config.callScope "|" @config.callName "|PEERS_LOADED") CallKey) })
+        (emit KNOWLEDGE_TOUCH_NODE { nodeKey: ?nodeKey, key: (as (str/concat @config.callScope "|" @config.callName "|PEERS_TOUCHED") CallKey) })
       CLOSE -> closed
         (render-ui drawer null)
     }
@@ -267,6 +270,7 @@ orbital KflowPeers {
         @description "The learner chose Connect on one peer row, or clicked the row."
         @tier "internal"
       KNOWLEDGE_PEERS -> external { nodeKey : string!, key : CallKey }
+      KNOWLEDGE_TOUCH_NODE -> external { nodeKey : string!, key : CallKey }
       KNOWLEDGE_OPEN_CONNECTION -> external { peerRef : string!, originKind : string!, canonicalId : string!, key : CallKey }
       PEER_CONNECTION_OPENED -> external {
         connectionId : string!
@@ -277,6 +281,11 @@ orbital KflowPeers {
     }
 
     config {
+      originatorKinds : [string] = ["concept", "path"]
+        @label "Originator kinds"
+        @description "The node kinds (the part of the nodeKey before the colon) whose peer panel offers a chat with the originator: the person behind the concept, or behind a path's title."
+        @synonyms "originator for, persona kinds"
+        @tier "domain"
       prefix : string = @config.pathPrefix
         @label "Language path prefix"
         @description "The language prefix the opened connection page stays inside."
@@ -293,10 +302,17 @@ orbital KflowPeers {
 
     listens {
       *.PEER_CONNECT_OPEN -> PEER_CONNECT_OPEN
+      *.KNOWLEDGE_TOUCH_NODE_RESULT -> PEERS_TOUCHED when (= ?key (str/concat @config.callScope "|" @config.callName "|PEERS_TOUCHED"))
+      *.KNOWLEDGE_FAILED -> PEERS_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PEERS_TOUCHED"))
       *.KNOWLEDGE_PEERS_RESULT -> PEERS_LOADED when (= ?key (str/concat @config.callScope "|" @config.callName "|PEERS_LOADED"))
       *.KNOWLEDGE_FAILED -> PEERS_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PEERS_LOADED"))
       *.KNOWLEDGE_OPEN_CONNECTION_RESULT -> CONNECTION_OPENED when (= ?key (str/concat @config.callScope "|" @config.callName "|CONNECTION_OPENED"))
       *.KNOWLEDGE_FAILED -> CONNECT_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|CONNECTION_OPENED"))
+      PEERS_TOUCHED {
+        touched : boolean
+      }
+        @description "Opening the panel recorded the learner's presence on the node, which the peer list requires."
+        @tier "internal"
       PEERS_LOADED {
         peers : [Peer]!
       }
@@ -431,14 +447,24 @@ orbital KflowPeers {
     listens {
       OriginatorResolver.WIKIMEDIA_GET_PAGE -> WIKIMEDIA_GET_PAGE
       WIKIMEDIA_PAGE_REPLIED {
+        key : string!
         status : number!
         headers : Map string string
-        body : string!
+        body : bytes!
       }
       WIKIMEDIA_PAGE_FAILED {
+        key : string
         error : string!
         kind : string!
       }
+      OriginatorWikiFetch.PERSONA_WIKI_REPLIED -> WIKIMEDIA_PAGE_REPLIED
+      OriginatorWikiFetch.PERSONA_WIKI_FAILED -> WIKIMEDIA_PAGE_FAILED
+    }
+  }
+
+  trait OriginatorWikiFetch = Persona.traits.PersonaWikiFetch {
+    listens {
+      OriginatorWiki.WIKIMEDIA_HTTP_SEND -> HTTP_SEND
     }
   }
 
@@ -534,5 +560,5 @@ orbital KflowPeers {
     }
   }
 
-  page "/peers" as KflowPeersPage -> PeersDemo, PeerFinder, NodePresence, OriginatorResolver, OriginatorLlm, OriginatorChatRequest, OriginatorChatRequestDelay, OriginatorChatRequestDeadline, OriginatorChatHttp, OriginatorChatHttpFrame, OriginatorWiki
+  page "/peers" as KflowPeersPage -> PeersDemo, PeerFinder, NodePresence, OriginatorResolver, OriginatorLlm, OriginatorChatRequest, OriginatorChatRequestDelay, OriginatorChatRequestDeadline, OriginatorChatHttp, OriginatorChatHttpFrame, OriginatorWiki, OriginatorWikiFetch
 }

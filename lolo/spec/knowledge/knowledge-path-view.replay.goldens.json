@@ -358,6 +358,200 @@
      }
     }
    ]
+  },
+  {
+   "id": "mastery-is-read-by-the-concepts-canonical-key",
+   "note": "P-072: mastery recorded in another path under the shared key counts here; a per-path row does not.",
+   "steps": [
+    {
+     "event": "PathViewConcepts",
+     "payload": {},
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "graphId": "g1",
+      "pathRow": {
+       "id": "g1",
+       "seedConceptId": "S"
+      },
+      "rows": [],
+      "edges": [],
+      "conceptRows": [
+       {
+        "id": "g1:ASTs",
+        "graphId": "g1",
+        "nodeId": "ASTs",
+        "nodeType": "Concept",
+        "name": "ASTs",
+        "layer": 1,
+        "sequence": 0,
+        "properties": {
+         "canonicalName": "AST"
+        }
+       },
+       {
+        "id": "g1:Lexing",
+        "graphId": "g1",
+        "nodeId": "Lexing",
+        "nodeType": "Concept",
+        "name": "Lexing",
+        "layer": 1,
+        "sequence": 1,
+        "properties": {}
+       }
+      ],
+      "progress": [
+       {
+        "id": "u:concepts:AST",
+        "groupId": "concepts",
+        "itemId": "AST",
+        "masteryLevel": 3
+       }
+      ],
+      "names": {}
+     },
+     "expect": {
+      "state": "loading",
+      "entity": {
+       "concepts": [
+        {
+         "id": "ASTs",
+         "name": "ASTs",
+         "description": "",
+         "layer": 1,
+         "isSeed": false,
+         "sequence": 0,
+         "prerequisites": [],
+         "parents": [],
+         "masteryLevel": 3,
+         "activationResponse": "",
+         "hasLesson": false,
+         "canonicalKey": "AST",
+         "routeKey": "QVNUcw"
+        },
+        {
+         "id": "Lexing",
+         "name": "Lexing",
+         "description": "",
+         "layer": 1,
+         "isSeed": false,
+         "sequence": 1,
+         "prerequisites": [],
+         "parents": [],
+         "masteryLevel": 0,
+         "activationResponse": "",
+         "hasLesson": false,
+         "canonicalKey": "Lexing",
+         "routeKey": "TGV4aW5n"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-same-idea-learned-in-another-context-shows-as-familiar",
+   "note": "P-072 round 2",
+   "steps": [
+    {
+     "event": "PathViewConcepts",
+     "payload": {},
+     "from": "loading",
+     "entity": {
+      "id": "r",
+      "graphId": "g1",
+      "pathRow": {
+       "id": "g1",
+       "seedConceptId": "S"
+      },
+      "rows": [],
+      "edges": [],
+      "conceptRows": [
+       {
+        "id": "g1:ASTs",
+        "graphId": "g1",
+        "nodeId": "ASTs",
+        "nodeType": "Concept",
+        "name": "ASTs",
+        "layer": 1,
+        "sequence": 0,
+        "properties": {
+         "canonicalName": "AST"
+        }
+       },
+       {
+        "id": "g1:Lexing",
+        "graphId": "g1",
+        "nodeId": "Lexing",
+        "nodeType": "Concept",
+        "name": "Lexing",
+        "layer": 1,
+        "sequence": 1,
+        "properties": {
+         "sameIdeaKeys": [
+          "Tokenization"
+         ]
+        }
+       }
+      ],
+      "progress": [
+       {
+        "id": "u:concepts:AST",
+        "groupId": "concepts",
+        "itemId": "AST",
+        "masteryLevel": 3
+       },
+       {
+        "id": "u:concepts:Tokenization",
+        "groupId": "concepts",
+        "itemId": "Tokenization",
+        "masteryLevel": 3
+       }
+      ],
+      "names": {}
+     },
+     "expect": {
+      "state": "loading",
+      "entity": {
+       "concepts": [
+        {
+         "id": "ASTs",
+         "name": "ASTs",
+         "description": "",
+         "layer": 1,
+         "isSeed": false,
+         "sequence": 0,
+         "prerequisites": [],
+         "parents": [],
+         "masteryLevel": 3,
+         "activationResponse": "",
+         "hasLesson": false,
+         "canonicalKey": "AST",
+         "routeKey": "QVNUcw"
+        },
+        {
+         "id": "Lexing",
+         "name": "Lexing",
+         "description": "",
+         "layer": 1,
+         "isSeed": false,
+         "sequence": 1,
+         "prerequisites": [],
+         "parents": [],
+         "masteryLevel": 1,
+         "activationResponse": "",
+         "hasLesson": false,
+         "canonicalKey": "Lexing",
+         "routeKey": "TGV4aW5n"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "config": {}
   }
  ]
 }

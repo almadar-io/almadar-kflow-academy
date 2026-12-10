@@ -1,0 +1,559 @@
+{
+ "atom": "knowledge/atoms/knowledge-context.lolo",
+ "trait": "ContextWalker",
+ "note": "P-072: search that walks the learner graph.",
+ "cases": [
+  {
+   "id": "the-walk-reaches-prerequisites-two-steps-back-close-concepts-and-other-paths",
+   "steps": [
+    {
+     "event": "ContextProgressLoaded",
+     "from": "working",
+     "entity": {
+      "id": "ask1",
+      "requester": "explain",
+      "graphId": "g1",
+      "conceptId": "C",
+      "paths": [
+       {
+        "id": "g1",
+        "ownerId": "u",
+        "name": "Compilers",
+        "title": "Compilers",
+        "conceptKeys": [
+         "A",
+         "B",
+         "C"
+        ]
+       },
+       {
+        "id": "g2",
+        "ownerId": "u",
+        "name": "Erlang",
+        "title": "Erlang",
+        "conceptKeys": [
+         "Lexing",
+         "C",
+         "X"
+        ]
+       }
+      ],
+      "rows": [
+       {
+        "id": "g1:A",
+        "graphId": "g1",
+        "nodeId": "A",
+        "nodeType": "Concept",
+        "name": "A",
+        "layer": 1,
+        "sequence": 0,
+        "properties": {
+         "description": "A d"
+        },
+        "embeddedText": ""
+       },
+       {
+        "id": "g1:B",
+        "graphId": "g1",
+        "nodeId": "B",
+        "nodeType": "Concept",
+        "name": "B",
+        "layer": 1,
+        "sequence": 0,
+        "properties": {
+         "description": "B d",
+         "crossPrerequisites": [
+          "Lexing"
+         ]
+        },
+        "embeddedText": ""
+       },
+       {
+        "id": "g1:C",
+        "graphId": "g1",
+        "nodeId": "C",
+        "nodeType": "Concept",
+        "name": "C",
+        "layer": 1,
+        "sequence": 0,
+        "properties": {
+         "description": "C d"
+        },
+        "embeddedText": ""
+       }
+      ],
+      "edges": [
+       {
+        "id": "e1",
+        "graphId": "g1",
+        "source": "C",
+        "target": "B",
+        "edgeType": "hasParent"
+       },
+       {
+        "id": "e2",
+        "graphId": "g1",
+        "source": "B",
+        "target": "A",
+        "edgeType": "hasParent"
+       }
+      ],
+      "hitRows": [
+       {
+        "id": "g2:X",
+        "graphId": "g2",
+        "nodeId": "X",
+        "nodeType": "Concept",
+        "name": "X",
+        "layer": 1,
+        "sequence": 0,
+        "properties": {
+         "description": "X d"
+        },
+        "embeddedText": ""
+       }
+      ],
+      "hitParents": [
+       {
+        "id": "g2:Y",
+        "graphId": "g2",
+        "nodeId": "Y",
+        "nodeType": "Concept",
+        "name": "Y",
+        "layer": 1,
+        "sequence": 0,
+        "properties": {
+         "description": "Y d"
+        },
+        "embeddedText": ""
+       }
+      ],
+      "hits": []
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "u:concepts:A",
+        "learnerId": "u",
+        "groupId": "concepts",
+        "itemId": "A",
+        "masteryLevel": 3
+       },
+       {
+        "id": "u:concepts:Lexing",
+        "learnerId": "u",
+        "groupId": "concepts",
+        "itemId": "Lexing",
+        "masteryLevel": 1
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CONTEXT_ANSWER",
+        "payload": {
+         "askKey": "ask1",
+         "requester": "explain",
+         "ok": true,
+         "concepts": [
+          {
+           "name": "B",
+           "key": "B",
+           "via": "prerequisite",
+           "pathTitle": "Compilers",
+           "learned": false,
+           "description": "B d"
+          },
+          {
+           "name": "A",
+           "key": "A",
+           "via": "prerequisite-of-prerequisite",
+           "pathTitle": "Compilers",
+           "learned": true,
+           "description": "A d"
+          },
+          {
+           "name": "Lexing",
+           "key": "Lexing",
+           "via": "cross-path",
+           "pathTitle": "Erlang",
+           "learned": false,
+           "description": ""
+          },
+          {
+           "name": "X",
+           "key": "X",
+           "via": "near",
+           "pathTitle": "Erlang",
+           "learned": false,
+           "description": "X d"
+          },
+          {
+           "name": "Y",
+           "key": "Y",
+           "via": "near-prerequisite",
+           "pathTitle": "Erlang",
+           "learned": false,
+           "description": "Y d"
+          }
+         ],
+         "sharedPaths": [
+          "Erlang"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "control-a-concept-with-no-links-and-no-hits-adds-no-text",
+   "steps": [
+    {
+     "event": "ContextProgressLoaded",
+     "from": "working",
+     "entity": {
+      "id": "ask1",
+      "requester": "explain",
+      "graphId": "g1",
+      "conceptId": "C",
+      "paths": [
+       {
+        "id": "g1",
+        "ownerId": "u",
+        "name": "Compilers",
+        "title": "Compilers",
+        "conceptKeys": [
+         "A",
+         "B",
+         "C"
+        ]
+       }
+      ],
+      "rows": [
+       {
+        "id": "g1:C",
+        "graphId": "g1",
+        "nodeId": "C",
+        "nodeType": "Concept",
+        "name": "C",
+        "layer": 1,
+        "sequence": 0,
+        "properties": {
+         "description": "C d"
+        },
+        "embeddedText": ""
+       }
+      ],
+      "edges": [],
+      "hitRows": [],
+      "hitParents": [],
+      "hits": []
+     },
+     "payload": {
+      "data": []
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CONTEXT_ANSWER",
+        "payload": {
+         "ok": true,
+         "concepts": [],
+         "sharedPaths": [],
+         "text": ""
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-path-the-learner-does-not-own-is-refused",
+   "steps": [
+    {
+     "event": "ContextPathsLoaded",
+     "from": "working",
+     "entity": {
+      "id": "ask1",
+      "requester": "explain",
+      "graphId": "gX"
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "g1",
+        "ownerId": "u",
+        "name": "Compilers",
+        "title": "",
+        "conceptKeys": []
+       }
+      ],
+      "totalCount": 1
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ContextFail",
+        "payload": {
+         "message": "Path gX not found"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-failure-answers-the-asker-not-ok",
+   "steps": [
+    {
+     "event": "ContextFail",
+     "from": "idle",
+     "entity": {
+      "id": "ask1",
+      "requester": "answer"
+     },
+     "payload": {
+      "message": "boom"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CONTEXT_ANSWER",
+        "payload": {
+         "askKey": "ask1",
+         "requester": "answer",
+         "ok": false,
+         "message": "boom",
+         "text": ""
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "the-same-idea-in-another-context-comes-first",
+   "steps": [
+    {
+     "event": "ContextProgressLoaded",
+     "from": "working",
+     "entity": {
+      "id": "ask1",
+      "requester": "explain",
+      "graphId": "g1",
+      "conceptId": "C",
+      "paths": [
+       {
+        "id": "g1",
+        "ownerId": "u",
+        "name": "Compilers",
+        "title": "Compilers",
+        "conceptKeys": [
+         "A",
+         "B",
+         "C"
+        ]
+       },
+       {
+        "id": "g2",
+        "ownerId": "u",
+        "name": "Erlang",
+        "title": "Erlang",
+        "conceptKeys": [
+         "Lexing",
+         "C",
+         "X"
+        ]
+       }
+      ],
+      "rows": [
+       {
+        "id": "g1:A",
+        "graphId": "g1",
+        "nodeId": "A",
+        "nodeType": "Concept",
+        "name": "A",
+        "layer": 1,
+        "sequence": 0,
+        "properties": {
+         "description": "A d"
+        },
+        "embeddedText": ""
+       },
+       {
+        "id": "g1:B",
+        "graphId": "g1",
+        "nodeId": "B",
+        "nodeType": "Concept",
+        "name": "B",
+        "layer": 1,
+        "sequence": 0,
+        "properties": {
+         "description": "B d",
+         "crossPrerequisites": [
+          "Lexing"
+         ]
+        },
+        "embeddedText": ""
+       },
+       {
+        "id": "g1:C",
+        "graphId": "g1",
+        "nodeId": "C",
+        "nodeType": "Concept",
+        "name": "C",
+        "layer": 1,
+        "sequence": 0,
+        "properties": {
+         "description": "C d",
+         "sameIdeaKeys": [
+          "X"
+         ]
+        },
+        "embeddedText": ""
+       }
+      ],
+      "edges": [
+       {
+        "id": "e1",
+        "graphId": "g1",
+        "source": "C",
+        "target": "B",
+        "edgeType": "hasParent"
+       },
+       {
+        "id": "e2",
+        "graphId": "g1",
+        "source": "B",
+        "target": "A",
+        "edgeType": "hasParent"
+       }
+      ],
+      "hitRows": [
+       {
+        "id": "g2:X",
+        "graphId": "g2",
+        "nodeId": "X",
+        "nodeType": "Concept",
+        "name": "X",
+        "layer": 1,
+        "sequence": 0,
+        "properties": {
+         "description": "X d"
+        },
+        "embeddedText": ""
+       }
+      ],
+      "hitParents": [
+       {
+        "id": "g2:Y",
+        "graphId": "g2",
+        "nodeId": "Y",
+        "nodeType": "Concept",
+        "name": "Y",
+        "layer": 1,
+        "sequence": 0,
+        "properties": {
+         "description": "Y d"
+        },
+        "embeddedText": ""
+       }
+      ],
+      "hits": []
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "u:concepts:A",
+        "learnerId": "u",
+        "groupId": "concepts",
+        "itemId": "A",
+        "masteryLevel": 3
+       },
+       {
+        "id": "u:concepts:Lexing",
+        "learnerId": "u",
+        "groupId": "concepts",
+        "itemId": "Lexing",
+        "masteryLevel": 1
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CONTEXT_ANSWER",
+        "payload": {
+         "askKey": "ask1",
+         "requester": "explain",
+         "ok": true,
+         "concepts": [
+          {
+           "name": "X",
+           "key": "X",
+           "via": "same-idea",
+           "pathTitle": "Erlang",
+           "learned": false,
+           "description": ""
+          },
+          {
+           "name": "B",
+           "key": "B",
+           "via": "prerequisite",
+           "pathTitle": "Compilers",
+           "learned": false,
+           "description": "B d"
+          },
+          {
+           "name": "A",
+           "key": "A",
+           "via": "prerequisite-of-prerequisite",
+           "pathTitle": "Compilers",
+           "learned": true,
+           "description": "A d"
+          },
+          {
+           "name": "Lexing",
+           "key": "Lexing",
+           "via": "cross-path",
+           "pathTitle": "Erlang",
+           "learned": false,
+           "description": ""
+          },
+          {
+           "name": "Y",
+           "key": "Y",
+           "via": "near-prerequisite",
+           "pathTitle": "Erlang",
+           "learned": false,
+           "description": "Y d"
+          }
+         ],
+         "sharedPaths": [
+          "Erlang"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  }
+ ]
+}

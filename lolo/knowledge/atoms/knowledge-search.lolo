@@ -1,0 +1,131 @@
+app knowledge-search [
+  version: "1.0.0",
+  description: "knowledge-search — finds the signed-in learner's paths and concepts by name: KNOWLEDGE_SEARCH { query, limit, key } answers KNOWLEDGE_SEARCH_RESULT { key, paths, concepts }, each path with its id and title, each concept with the path it belongs to (graphId, route key, the path's title). A blank query lists everything up to the limit. The app's top-bar search, its results page and its companion all ask through this one input."
+]
+type GraphPropertyValue = string | number | boolean | [string]
+type SearchPathRow = { id : string!, ownerId : string, name : string, title : string, updatedAt : instant }
+type SearchNodeRow = { id : string!, graphId : string, nodeId : string, nodeType : string, name : string, layer : number, sequence : number }
+type KnowledgePathHit = { id : string!, title : string! }
+type KnowledgeConceptHit = { graphId : string!, routeKey : string!, name : string!, pathTitle : string! }
+orbital KnowledgeSearchOrbital {
+  expects entity Learner [identity] {
+    id : string!
+  }
+  expects entity KnowledgePath [persistent] {
+    id : string!
+    ownerId : Learner!
+    name : string
+    title : string
+    updatedAt : instant
+  }
+  expects entity GraphNode [persistent] {
+    id : string!
+    graphId : string
+    nodeId : string
+    nodeType : string
+    name : string
+    layer : number
+    sequence : number
+    properties : Map string GraphPropertyValue
+  }
+
+  entity KnowledgeSearchRun [runtime] {
+    id : string!
+    callKey : string = ""
+    query : string = ""
+    limit : number = 0
+    paths : [SearchPathRow] = []
+  }
+
+  trait KnowledgeSearcher -> KnowledgeSearchRun [server] {
+    @description "Finds the learner's paths and concepts whose name holds the query, newest path first; a concept is listed once per path it is in, with that path's title."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      KNOWLEDGE_SEARCH -> idle when (not (validate/string @user.id))
+        (emit KNOWLEDGE_FAILED { action: "search", code: "AUTH_ERROR", error: "knowledge.search needs a signed-in learner", key: ?key })
+      KNOWLEDGE_SEARCH -> loading when (validate/string @user.id)
+        (set @entity.callKey ?key)
+        (set @entity.query (str/lower (str/trim (default ?query ""))))
+        (set @entity.limit (math/min @config.maxHits (math/max 1 (default ?limit @config.maxHits))))
+        (fetch KnowledgePath { filter: (= (object/get @entity ownerId) @user.id), orderBy: "updatedAt:desc", limit: @config.maxPaths, emit: { success: SearchPathsLoaded, failure: SearchStoreFailed } })
+    }
+
+    state loading {
+      INIT -> idle
+      SearchPathsLoaded -> loading
+        (set @entity.paths ?data)
+        (fetch GraphNode { filter: (and (array/includes (array/map ?data (fn p (object/get @p id ""))) (object/get @entity graphId)) (= (object/get @entity nodeType) "Concept")), limit: @config.maxNodes, emit: { success: SearchConceptsLoaded, failure: SearchStoreFailed } })
+      SearchConceptsLoaded -> idle
+        (emit KNOWLEDGE_SEARCH_RESULT {
+          key: (as @entity.callKey CallKey)
+          paths: (array/take
+            (array/filter
+              (array/map @entity.paths (fn p { id: (object/get @p id ""), title: (let ((t (str/trim (default (object/get @p title "") "")))) (if (> (str/len @t) 0) @t (default (object/get @p name "") ""))) }))
+              (fn h (or (= @entity.query "") (str/includes (str/lower @h.title) @entity.query))))
+            @entity.limit)
+          concepts: (array/take
+            (array/filter
+              (array/map
+                (array/sort (array/sort ?data sequence asc) layer asc)
+                (fn c (let ((g (object/get @c graphId "")) (pr (array/find @entity.paths (fn p (= (object/get @p id "") (object/get @c graphId ""))))))
+                  {
+                    graphId: @g
+                    routeKey: (str/replaceAll (str/replaceAll (str/replaceAll (base64/encode (object/get @c nodeId "")) "+" "-") "/" "_") "=" "")
+                    name: (object/get @c name "")
+                    pathTitle: (if (= @pr null) "" (let ((t (str/trim (default (object/get @pr title "") "")))) (if (> (str/len @t) 0) @t (default (object/get @pr name "") ""))))
+                  })))
+              (fn h (and (!= @h.name "") (or (= @entity.query "") (str/includes (str/lower @h.name) @entity.query)))))
+            @entity.limit)
+        })
+      SearchStoreFailed -> idle
+        (emit KNOWLEDGE_FAILED { action: "search", code: "STORE_ERROR", error: (default ?error "the store could not be read"), key: (as @entity.callKey CallKey) })
+    }
+
+    emits {
+      KNOWLEDGE_SEARCH_RESULT -> external { key : CallKey!, paths : [KnowledgePathHit]!, concepts : [KnowledgeConceptHit]! }
+        @description "The learner's paths and concepts whose name holds the query: paths with their id and title, concepts with the path they belong to."
+        @tier "primary"
+      KNOWLEDGE_FAILED -> external { action : string!, code : string!, error : string!, key : CallKey }
+        @tier "primary"
+    }
+
+    listens {
+      *.KNOWLEDGE_SEARCH -> KNOWLEDGE_SEARCH per (str/concat @user.id "|" @payload.key)
+      KNOWLEDGE_SEARCH -> input { query : string?, limit : number?, key : CallKey! }
+        @description "Find the learner's paths and concepts whose name holds the query (case ignored); a blank query lists them all, up to the limit. Each concept comes with its path's id, title and the concept's route key, which open /paths/<graphId>/concepts/<routeKey>."
+        @synonyms "search paths, find concept, look up a concept, which path has"
+        @tier "domain"
+      SearchPathsLoaded {
+        data : [SearchPathRow]!
+      }
+        @tier "internal"
+      SearchConceptsLoaded {
+        data : [SearchNodeRow]!
+      }
+        @tier "internal"
+      SearchStoreFailed {
+        error : string
+      }
+        @tier "internal"
+    }
+
+    config {
+      maxPaths : number = 500
+        @label "Most paths"
+        @description "Most of the learner's paths searched."
+        @tier "policy"
+      maxNodes : number = 20000
+        @label "Most concepts"
+        @description "Most concept rows read across the learner's paths."
+        @tier "policy"
+      maxHits : number = 200
+        @label "Most hits"
+        @description "Most paths and most concepts one answer lists; a request's limit cannot go past it."
+        @tier "policy"
+    }
+  }
+
+  page boot as KnowledgeSearchStart -> KnowledgeSearcher
+}

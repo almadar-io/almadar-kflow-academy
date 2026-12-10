@@ -126,12 +126,15 @@ orbital KflowEvidence {
     config {
       contentTrait: @trait.ResearchLedger
       sidebarTrait: @trait.ResearchRecent
-      headerTrait: @trait.ResearchThemeMenu
+      headerTrait: @trait.ResearchSearch
+      headerTraits: [@trait.ResearchThemeMenu]
     }
   }
   trait ResearchRecent = Chrome.traits.KflowRecent { config { pickerTrait: @trait.ResearchLanguage } }
   trait ResearchLanguage = Chrome.traits.KflowLanguagePicker {}
   trait ResearchThemeMenu = Chrome.traits.KflowThemeMenu {}
+  trait ResearchSearch = Chrome.traits.KflowQuickSearch {}
+  trait ResearchSearchFeed = Chrome.traits.KflowSearchFeed {}
   trait ResearchRoute = Chrome.traits.KflowChromeRoute {}
 
   trait EvidenceDrawer -> EvidenceView {
@@ -721,5 +724,5 @@ orbital KflowEvidence {
     }
   }
 
-  page "/research" as KflowResearchPage -> ResearchLayout, ResearchLedger, ResearchRecent, ResearchRoute, ResearchLanguage, ResearchThemeMenu, EvidenceDrawer, EvidenceLlm, EvidenceChatRequest, EvidenceChatRequestDelay, EvidenceChatRequestDeadline, EvidenceChatHttp, EvidenceChatHttpFrame, EvidenceArxiv, EvidenceBelief, EvidenceArxivFetch
+  page "/research" as KflowResearchPage -> ResearchLayout, ResearchLedger, ResearchRecent, ResearchRoute, ResearchLanguage, ResearchThemeMenu, ResearchSearch, ResearchSearchFeed, EvidenceDrawer, EvidenceLlm, EvidenceChatRequest, EvidenceChatRequestDelay, EvidenceChatRequestDeadline, EvidenceChatHttp, EvidenceChatHttpFrame, EvidenceArxiv, EvidenceBelief, EvidenceArxivFetch
 }

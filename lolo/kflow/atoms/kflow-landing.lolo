@@ -6,7 +6,7 @@ app kflow-landing [
 ]
 
 type SiteLanguage = { code : string!, label : string!, href : string! }
-type ConceptNode = { id : string!, label : string, group : string, color : string, size : number, description : string }
+type ConceptNode = { id : string!, label : string, group : string, color : string, size : number }
 
 orbital KflowLanding {
   expects page "/home"
@@ -60,7 +60,6 @@ orbital KflowLanding {
     selectedId : string = "backprop"
     selectedLabel : string = ""
     selectedGroup : string = ""
-    selectedDescription : string = ""
   }
 
   entity KflowLandingLesson [runtime] {
@@ -173,13 +172,11 @@ orbital KflowLanding {
         (set @entity.selectedId "backprop")
         (set @entity.selectedLabel "")
         (set @entity.selectedGroup "")
-        (set @entity.selectedDescription "")
         (render-ui main @config.mapView)
       CONCEPT_PICKED -> idle
         (set @entity.selectedId ?id)
         (set @entity.selectedLabel ?row.label)
         (set @entity.selectedGroup ?row.group)
-        (set @entity.selectedDescription ?row.description)
         (render-ui main @config.mapView)
     }
 
@@ -204,15 +201,15 @@ orbital KflowLanding {
             { type: stack, direction: horizontal, gap: xs, align: center, children: [{ type: icon, name: "circle-check", size: sm, color: success }, { type: typography, content: (i18n/t "map.progress"), variant: caption, color: muted }] }
           ] },
           { type: graph-canvas, height: 360, showLabels: true, interactive: true, draggable: true, repulsion: 650, linkDistance: 110, nodeSpacing: 40, selectedNodeId: @entity.selectedId, nodeClickEvent: CONCEPT_PICKED, layout: "force", description: (i18n/t "map.description"), aria-label: (i18n/t "map.label"), nodes: [
-            { id: "functions", label: (i18n/t "map.c.functions"), group: (i18n/t "map.level1"), size: 9, description: (i18n/t "map.d.functions") },
-            { id: "vectors", label: (i18n/t "map.c.vectors"), group: (i18n/t "map.level1"), size: 9, description: (i18n/t "map.d.vectors") },
-            { id: "derivatives", label: (i18n/t "map.c.derivatives"), group: (i18n/t "map.level1"), size: 9, description: (i18n/t "map.d.derivatives") },
-            { id: "regression", label: (i18n/t "map.c.regression"), group: (i18n/t "map.level2"), size: 10, description: (i18n/t "map.d.regression") },
-            { id: "loss", label: (i18n/t "map.c.loss"), group: (i18n/t "map.level2"), size: 10, description: (i18n/t "map.d.loss") },
-            { id: "gradient", label: (i18n/t "map.c.gradient"), group: (i18n/t "map.level2"), size: 11, description: (i18n/t "map.d.gradient") },
-            { id: "neurons", label: (i18n/t "map.c.neurons"), group: (i18n/t "map.level3"), size: 11, description: (i18n/t "map.d.neurons") },
-            { id: "backprop", label: (i18n/t "map.c.backprop"), group: (i18n/t "map.level3"), size: 13, description: (i18n/t "map.d.backprop") },
-            { id: "training", label: (i18n/t "map.c.training"), group: (i18n/t "map.level4"), size: 15, description: (i18n/t "map.d.training") }
+            { id: "functions", label: (i18n/t "map.c.functions"), group: (i18n/t "map.level1"), size: 9 },
+            { id: "vectors", label: (i18n/t "map.c.vectors"), group: (i18n/t "map.level1"), size: 9 },
+            { id: "derivatives", label: (i18n/t "map.c.derivatives"), group: (i18n/t "map.level1"), size: 9 },
+            { id: "regression", label: (i18n/t "map.c.regression"), group: (i18n/t "map.level2"), size: 10 },
+            { id: "loss", label: (i18n/t "map.c.loss"), group: (i18n/t "map.level2"), size: 10 },
+            { id: "gradient", label: (i18n/t "map.c.gradient"), group: (i18n/t "map.level2"), size: 11 },
+            { id: "neurons", label: (i18n/t "map.c.neurons"), group: (i18n/t "map.level3"), size: 11 },
+            { id: "backprop", label: (i18n/t "map.c.backprop"), group: (i18n/t "map.level3"), size: 13 },
+            { id: "training", label: (i18n/t "map.c.training"), group: (i18n/t "map.level4"), size: 15 }
           ], edges: [
             { source: "functions", target: "regression" },
             { source: "vectors", target: "regression" },
@@ -234,7 +231,7 @@ orbital KflowLanding {
                 { type: typography, content: @entity.selectedLabel, variant: body, weight: semibold },
                 { type: typography, content: @entity.selectedGroup, variant: caption, color: muted }
               ] },
-              { type: typography, content: @entity.selectedDescription, variant: small, color: muted }
+              { type: typography, content: (object/get { functions: (i18n/t "map.d.functions"), vectors: (i18n/t "map.d.vectors"), derivatives: (i18n/t "map.d.derivatives"), regression: (i18n/t "map.d.regression"), loss: (i18n/t "map.d.loss"), gradient: (i18n/t "map.d.gradient"), neurons: (i18n/t "map.d.neurons"), backprop: (i18n/t "map.d.backprop"), training: (i18n/t "map.d.training") } @entity.selectedId ""), variant: small, color: muted }
             ] })
         ] }]
       }

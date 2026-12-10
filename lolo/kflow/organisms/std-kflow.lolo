@@ -87,6 +87,7 @@ uses KRecent from "kflow/kflow-recent"
 uses Icon from "std/behaviors/std-concept-icon"
 uses Import from "kflow/kflow-import"
 uses Settings from "kflow/kflow-settings"
+uses Search from "kflow/kflow-search"
 uses Connection from "kflow/kflow-connection"
 uses Peers from "kflow/kflow-peers"
 uses Companion from "kflow/kflow-companion"
@@ -114,6 +115,11 @@ uses KFeed from "kflow/knowledge-feed"
 uses KSocial from "kflow/knowledge-social"
 uses KEnrich from "kflow/knowledge-enrich"
 uses KImport from "kflow/knowledge-import"
+uses KContext from "kflow/knowledge-context"
+uses KRelink from "kflow/knowledge-relink"
+uses KSearch from "kflow/knowledge-search"
+uses KEdit from "kflow/knowledge-edit"
+uses AgentNav from "std/behaviors/std-agent-navigate"
 uses Postgres from "std/behaviors/std-row-store-postgres"
 
 orbital Rows = Postgres.orbitals.RowStorePostgresOrbital {
@@ -169,13 +175,14 @@ orbital DashboardEN = Dashboard.orbitals.KflowDashboard {
   traits {
     PathDeleteConfirm [optimistic]
   }
-  pages { "/home": "/home" -> DashboardENPeers, DashboardENOriginator, DashboardENOriginatorLlm, DashboardENOriginatorChatRequest, DashboardENOriginatorChatHttp, DashboardENOriginatorWiki, DashboardENAssistant, DashboardENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/home": "/home" -> DashboardENPeers, DashboardENOriginator, DashboardENOriginatorLlm, DashboardENOriginatorChatRequest, DashboardENOriginatorChatHttp, DashboardENOriginatorWiki, DashboardENOriginatorWikiFetch, DashboardENAssistant, DashboardENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
   trait DashboardENPeers = Peers.traits.PeerFinder {}
   trait DashboardENOriginator = Peers.traits.OriginatorResolver {}
   trait DashboardENOriginatorLlm = Peers.traits.OriginatorLlm {}
   trait DashboardENOriginatorChatRequest = Peers.traits.OriginatorChatRequest {}
   trait DashboardENOriginatorChatHttp = Peers.traits.OriginatorChatHttp {}
   trait DashboardENOriginatorWiki = Peers.traits.OriginatorWiki {}
+  trait DashboardENOriginatorWikiFetch = Peers.traits.OriginatorWikiFetch {}
   trait DashboardENAssistant = AgentSession.traits.AgentConversation {
     config {
       links: [{ label: "Full page", href: "/assistant" }]
@@ -196,13 +203,14 @@ orbital DashboardAR = Dashboard.orbitals.KflowDashboard {
     PathDeleteConfirm [optimistic]
   }
   config { pathPrefix: "/ar" }
-  pages { "/home": "/ar/home" -> DashboardARPeers, DashboardAROriginator, DashboardAROriginatorLlm, DashboardAROriginatorChatRequest, DashboardAROriginatorChatHttp, DashboardAROriginatorWiki, DashboardARAssistant, DashboardARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/home": "/ar/home" -> DashboardARPeers, DashboardAROriginator, DashboardAROriginatorLlm, DashboardAROriginatorChatRequest, DashboardAROriginatorChatHttp, DashboardAROriginatorWiki, DashboardAROriginatorWikiFetch, DashboardARAssistant, DashboardARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
   trait DashboardARPeers = Peers.traits.PeerFinder { config { prefix: "/ar" } }
   trait DashboardAROriginator = Peers.traits.OriginatorResolver {}
   trait DashboardAROriginatorLlm = Peers.traits.OriginatorLlm {}
   trait DashboardAROriginatorChatRequest = Peers.traits.OriginatorChatRequest {}
   trait DashboardAROriginatorChatHttp = Peers.traits.OriginatorChatHttp {}
   trait DashboardAROriginatorWiki = Peers.traits.OriginatorWiki {}
+  trait DashboardAROriginatorWikiFetch = Peers.traits.OriginatorWikiFetch {}
   trait DashboardARAssistant = AgentSession.traits.AgentConversation {
     config {
       links: [{ label: "Full page", href: "/assistant" }]
@@ -223,13 +231,14 @@ orbital DashboardSL = Dashboard.orbitals.KflowDashboard {
     PathDeleteConfirm [optimistic]
   }
   config { pathPrefix: "/sl" }
-  pages { "/home": "/sl/home" -> DashboardSLPeers, DashboardSLOriginator, DashboardSLOriginatorLlm, DashboardSLOriginatorChatRequest, DashboardSLOriginatorChatHttp, DashboardSLOriginatorWiki, DashboardSLAssistant, DashboardSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/home": "/sl/home" -> DashboardSLPeers, DashboardSLOriginator, DashboardSLOriginatorLlm, DashboardSLOriginatorChatRequest, DashboardSLOriginatorChatHttp, DashboardSLOriginatorWiki, DashboardSLOriginatorWikiFetch, DashboardSLAssistant, DashboardSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
   trait DashboardSLPeers = Peers.traits.PeerFinder { config { prefix: "/sl" } }
   trait DashboardSLOriginator = Peers.traits.OriginatorResolver {}
   trait DashboardSLOriginatorLlm = Peers.traits.OriginatorLlm {}
   trait DashboardSLOriginatorChatRequest = Peers.traits.OriginatorChatRequest {}
   trait DashboardSLOriginatorChatHttp = Peers.traits.OriginatorChatHttp {}
   trait DashboardSLOriginatorWiki = Peers.traits.OriginatorWiki {}
+  trait DashboardSLOriginatorWikiFetch = Peers.traits.OriginatorWikiFetch {}
   trait DashboardSLAssistant = AgentSession.traits.AgentConversation {
     config {
       links: [{ label: "Full page", href: "/assistant" }]
@@ -299,13 +308,14 @@ orbital StartSL = Start.orbitals.KflowOnboarding {
 }
 
 orbital PathEN = Path.orbitals.KflowPath {
-  pages { "/paths/:graphId": "/paths/:graphId" -> PathENPeers, PathENOriginator, PathENOriginatorLlm, PathENOriginatorChatRequest, PathENOriginatorChatHttp, PathENOriginatorWiki, PathENPresence, PathENAssistant, PathENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/paths/:graphId": "/paths/:graphId" -> PathENPeers, PathENOriginator, PathENOriginatorLlm, PathENOriginatorChatRequest, PathENOriginatorChatHttp, PathENOriginatorWiki, PathENOriginatorWikiFetch, PathENPresence, PathENAssistant, PathENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
   trait PathENPeers = Peers.traits.PeerFinder {}
   trait PathENOriginator = Peers.traits.OriginatorResolver {}
   trait PathENOriginatorLlm = Peers.traits.OriginatorLlm {}
   trait PathENOriginatorChatRequest = Peers.traits.OriginatorChatRequest {}
   trait PathENOriginatorChatHttp = Peers.traits.OriginatorChatHttp {}
   trait PathENOriginatorWiki = Peers.traits.OriginatorWiki {}
+  trait PathENOriginatorWikiFetch = Peers.traits.OriginatorWikiFetch {}
   trait PathENPresence = Peers.traits.NodePresence {
     listens {
       PathBody.NODE_VIEWED -> NODE_VIEWED
@@ -330,13 +340,14 @@ orbital PathEN = Path.orbitals.KflowPath {
 
 orbital PathAR = Path.orbitals.KflowPath {
   config { pathPrefix: "/ar" }
-  pages { "/paths/:graphId": "/ar/paths/:graphId" -> PathARPeers, PathAROriginator, PathAROriginatorLlm, PathAROriginatorChatRequest, PathAROriginatorChatHttp, PathAROriginatorWiki, PathARPresence, PathARAssistant, PathARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/paths/:graphId": "/ar/paths/:graphId" -> PathARPeers, PathAROriginator, PathAROriginatorLlm, PathAROriginatorChatRequest, PathAROriginatorChatHttp, PathAROriginatorWiki, PathAROriginatorWikiFetch, PathARPresence, PathARAssistant, PathARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
   trait PathARPeers = Peers.traits.PeerFinder { config { prefix: "/ar" } }
   trait PathAROriginator = Peers.traits.OriginatorResolver {}
   trait PathAROriginatorLlm = Peers.traits.OriginatorLlm {}
   trait PathAROriginatorChatRequest = Peers.traits.OriginatorChatRequest {}
   trait PathAROriginatorChatHttp = Peers.traits.OriginatorChatHttp {}
   trait PathAROriginatorWiki = Peers.traits.OriginatorWiki {}
+  trait PathAROriginatorWikiFetch = Peers.traits.OriginatorWikiFetch {}
   trait PathARPresence = Peers.traits.NodePresence {
     listens {
       PathBody.NODE_VIEWED -> NODE_VIEWED
@@ -361,13 +372,14 @@ orbital PathAR = Path.orbitals.KflowPath {
 
 orbital PathSL = Path.orbitals.KflowPath {
   config { pathPrefix: "/sl" }
-  pages { "/paths/:graphId": "/sl/paths/:graphId" -> PathSLPeers, PathSLOriginator, PathSLOriginatorLlm, PathSLOriginatorChatRequest, PathSLOriginatorChatHttp, PathSLOriginatorWiki, PathSLPresence, PathSLAssistant, PathSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/paths/:graphId": "/sl/paths/:graphId" -> PathSLPeers, PathSLOriginator, PathSLOriginatorLlm, PathSLOriginatorChatRequest, PathSLOriginatorChatHttp, PathSLOriginatorWiki, PathSLOriginatorWikiFetch, PathSLPresence, PathSLAssistant, PathSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
   trait PathSLPeers = Peers.traits.PeerFinder { config { prefix: "/sl" } }
   trait PathSLOriginator = Peers.traits.OriginatorResolver {}
   trait PathSLOriginatorLlm = Peers.traits.OriginatorLlm {}
   trait PathSLOriginatorChatRequest = Peers.traits.OriginatorChatRequest {}
   trait PathSLOriginatorChatHttp = Peers.traits.OriginatorChatHttp {}
   trait PathSLOriginatorWiki = Peers.traits.OriginatorWiki {}
+  trait PathSLOriginatorWikiFetch = Peers.traits.OriginatorWikiFetch {}
   trait PathSLPresence = Peers.traits.NodePresence {
     listens {
       PathBody.NODE_VIEWED -> NODE_VIEWED
@@ -396,13 +408,14 @@ orbital LessonEN = Lesson.orbitals.KflowLesson {
       config { companion: true }
     }
   }
-  pages { "/paths/:graphId/concepts/:routeKey": "/paths/:graphId/concepts/:routeKey" -> LessonENPeers, LessonENOriginator, LessonENOriginatorLlm, LessonENOriginatorChatRequest, LessonENOriginatorChatHttp, LessonENOriginatorWiki, LessonENPresence, LessonENAssistant, LessonENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/paths/:graphId/concepts/:routeKey": "/paths/:graphId/concepts/:routeKey" -> LessonENPeers, LessonENOriginator, LessonENOriginatorLlm, LessonENOriginatorChatRequest, LessonENOriginatorChatHttp, LessonENOriginatorWiki, LessonENOriginatorWikiFetch, LessonENPresence, LessonENAssistant, LessonENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
   trait LessonENPeers = Peers.traits.PeerFinder {}
   trait LessonENOriginator = Peers.traits.OriginatorResolver {}
   trait LessonENOriginatorLlm = Peers.traits.OriginatorLlm {}
   trait LessonENOriginatorChatRequest = Peers.traits.OriginatorChatRequest {}
   trait LessonENOriginatorChatHttp = Peers.traits.OriginatorChatHttp {}
   trait LessonENOriginatorWiki = Peers.traits.OriginatorWiki {}
+  trait LessonENOriginatorWikiFetch = Peers.traits.OriginatorWikiFetch {}
   trait LessonENPresence = Peers.traits.NodePresence {
     listens {
       LessonBody.NODE_VIEWED -> NODE_VIEWED
@@ -435,13 +448,14 @@ orbital LessonAR = Lesson.orbitals.KflowLesson {
     }
   }
   config { pathPrefix: "/ar" }
-  pages { "/paths/:graphId/concepts/:routeKey": "/ar/paths/:graphId/concepts/:routeKey" -> LessonARPeers, LessonAROriginator, LessonAROriginatorLlm, LessonAROriginatorChatRequest, LessonAROriginatorChatHttp, LessonAROriginatorWiki, LessonARPresence, LessonARAssistant, LessonARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/paths/:graphId/concepts/:routeKey": "/ar/paths/:graphId/concepts/:routeKey" -> LessonARPeers, LessonAROriginator, LessonAROriginatorLlm, LessonAROriginatorChatRequest, LessonAROriginatorChatHttp, LessonAROriginatorWiki, LessonAROriginatorWikiFetch, LessonARPresence, LessonARAssistant, LessonARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
   trait LessonARPeers = Peers.traits.PeerFinder { config { prefix: "/ar" } }
   trait LessonAROriginator = Peers.traits.OriginatorResolver {}
   trait LessonAROriginatorLlm = Peers.traits.OriginatorLlm {}
   trait LessonAROriginatorChatRequest = Peers.traits.OriginatorChatRequest {}
   trait LessonAROriginatorChatHttp = Peers.traits.OriginatorChatHttp {}
   trait LessonAROriginatorWiki = Peers.traits.OriginatorWiki {}
+  trait LessonAROriginatorWikiFetch = Peers.traits.OriginatorWikiFetch {}
   trait LessonARPresence = Peers.traits.NodePresence {
     listens {
       LessonBody.NODE_VIEWED -> NODE_VIEWED
@@ -474,13 +488,14 @@ orbital LessonSL = Lesson.orbitals.KflowLesson {
     }
   }
   config { pathPrefix: "/sl" }
-  pages { "/paths/:graphId/concepts/:routeKey": "/sl/paths/:graphId/concepts/:routeKey" -> LessonSLPeers, LessonSLOriginator, LessonSLOriginatorLlm, LessonSLOriginatorChatRequest, LessonSLOriginatorChatHttp, LessonSLOriginatorWiki, LessonSLPresence, LessonSLAssistant, LessonSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/paths/:graphId/concepts/:routeKey": "/sl/paths/:graphId/concepts/:routeKey" -> LessonSLPeers, LessonSLOriginator, LessonSLOriginatorLlm, LessonSLOriginatorChatRequest, LessonSLOriginatorChatHttp, LessonSLOriginatorWiki, LessonSLOriginatorWikiFetch, LessonSLPresence, LessonSLAssistant, LessonSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
   trait LessonSLPeers = Peers.traits.PeerFinder { config { prefix: "/sl" } }
   trait LessonSLOriginator = Peers.traits.OriginatorResolver {}
   trait LessonSLOriginatorLlm = Peers.traits.OriginatorLlm {}
   trait LessonSLOriginatorChatRequest = Peers.traits.OriginatorChatRequest {}
   trait LessonSLOriginatorChatHttp = Peers.traits.OriginatorChatHttp {}
   trait LessonSLOriginatorWiki = Peers.traits.OriginatorWiki {}
+  trait LessonSLOriginatorWikiFetch = Peers.traits.OriginatorWikiFetch {}
   trait LessonSLPresence = Peers.traits.NodePresence {
     listens {
       LessonBody.NODE_VIEWED -> NODE_VIEWED
@@ -621,6 +636,60 @@ orbital SettingsSL = Settings.orbitals.KflowSettings {
   }
 }
 
+orbital SearchEN = Search.orbitals.KflowSearch {
+  pages { "/search/:q": "/search/:q" -> SearchENAssistant, SearchENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  trait SearchENAssistant = AgentSession.traits.AgentConversation {
+    config {
+      links: [{ label: "Full page", href: "/assistant" }]
+    }
+  }
+  trait SearchENAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.SearchENAssistant
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+  }
+}
+
+orbital SearchAR = Search.orbitals.KflowSearch {
+  config { pathPrefix: "/ar" }
+  pages { "/search/:q": "/ar/search/:q" -> SearchARAssistant, SearchARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  trait SearchARAssistant = AgentSession.traits.AgentConversation {
+    config {
+      links: [{ label: "Full page", href: "/assistant" }]
+    }
+  }
+  trait SearchARAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.SearchARAssistant
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+  }
+}
+
+orbital SearchSL = Search.orbitals.KflowSearch {
+  config { pathPrefix: "/sl" }
+  pages { "/search/:q": "/sl/search/:q" -> SearchSLAssistant, SearchSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  trait SearchSLAssistant = AgentSession.traits.AgentConversation {
+    config {
+      links: [{ label: "Full page", href: "/assistant" }]
+    }
+  }
+  trait SearchSLAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.SearchSLAssistant
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+  }
+}
+
+
 orbital ConnectionEN = Connection.orbitals.KflowConnection {
   pages { "/connections/:id": "/connections/:id" -> ConnectionENAssistant, ConnectionENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
   trait ConnectionENAssistant = AgentSession.traits.AgentConversation {
@@ -679,17 +748,17 @@ orbital Learner = Companion.orbitals.KflowCompanionRecords {
 }
 
 orbital KflowCompanionEN = Companion.orbitals.KflowCompanion {
-  pages { "/companion": "/companion" -> NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, LearnerKflowCompanionTools [access: authenticated] }
+  pages { "/companion": "/companion" -> NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, LearnerKflowCompanionReactions [access: authenticated] }
 }
 
 orbital KflowCompanionAR = Companion.orbitals.KflowCompanion {
   config { pathPrefix: "/ar" }
-  pages { "/companion": "/ar/companion" -> NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, LearnerKflowCompanionTools [access: authenticated] }
+  pages { "/companion": "/ar/companion" -> NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, LearnerKflowCompanionReactions [access: authenticated] }
 }
 
 orbital KflowCompanionSL = Companion.orbitals.KflowCompanion {
   config { pathPrefix: "/sl" }
-  pages { "/companion": "/sl/companion" -> NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, LearnerKflowCompanionTools [access: authenticated] }
+  pages { "/companion": "/sl/companion" -> NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, LearnerKflowCompanionReactions [access: authenticated] }
 }
 
 orbital KflowAssistant = Agent.orbitals.AgentAssistantOrbital {
@@ -715,7 +784,7 @@ orbital KflowAssistant = Agent.orbitals.AgentAssistantOrbital {
         credential: "OPEN_ROUTER_API_KEY"
       }
     }
-    AssistantLoop {
+    AssistantLoop [server] {
       listens {
         AssistantChatKeeper.TOOL_CONFIRM_RELAYED -> TOOL_CONFIRMED
         AssistantChatKeeper.TOOL_DECLINE_RELAYED -> TOOL_DECLINED
@@ -763,21 +832,29 @@ orbital KflowAssistant = Agent.orbitals.AgentAssistantOrbital {
     appName: "KFlow"
     links: [{ label: "Run history", href: "/companion/runs" }]
     tools: [
-      { event: Learner.KflowCompanionTools.COMPANION_READ_PATHS, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_LIST_PATHS_RESULT", "KNOWLEDGE_FAILED"] },
-      { event: Learner.KflowCompanionTools.COMPANION_READ_PATH_MAP, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_PATH_MAP_RESULT", "KNOWLEDGE_FAILED"] },
-      { event: Learner.KflowCompanionTools.COMPANION_READ_LEVELS, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT", "KNOWLEDGE_FAILED"] },
-      { event: Learner.KflowCompanionTools.COMPANION_READ_CONCEPT, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_CONCEPT_DETAIL_RESULT", "KNOWLEDGE_FAILED"] },
-      { event: Learner.KflowCompanionTools.COMPANION_READ_TOPICS, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_TOPICS_RESULT", "KNOWLEDGE_FAILED"] },
-      { event: Learner.KflowCompanionTools.COMPANION_CREATE_GOAL, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_CREATE_GOAL_WITH_GRAPH_RESULT", "KNOWLEDGE_FAILED"] },
-      { event: Learner.KflowCompanionTools.COMPANION_EXPAND, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_EXPAND_RESULT", "KNOWLEDGE_FAILED"] },
-      { event: Learner.KflowCompanionTools.COMPANION_MARK_LEARNED, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_PROGRESS_RESULT", "KNOWLEDGE_FAILED"] },
-      { event: Learner.KflowCompanionTools.COMPANION_ADD_NOTE, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_ADD_NOTE_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Paths.PathLister.KNOWLEDGE_LIST_PATHS, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_LIST_PATHS_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Paths.PathLister.KNOWLEDGE_PATH_MAP, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_PATH_MAP_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Paths.PathViewer.KNOWLEDGE_CONCEPTS_BY_LAYER, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Lesson.ConceptDetailReader.KNOWLEDGE_CONCEPT_DETAIL, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_CONCEPT_DETAIL_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Paths.TopicsReader.KNOWLEDGE_CURRENT_TOPICS, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_TOPICS_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Finder.KnowledgeSearcher.KNOWLEDGE_SEARCH, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_SEARCH_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Learner.KflowCompanionArxiv.ARXIV_SEARCH, fireAndForget: true, roles: ["learner"], reports: ["ARXIV_SEARCH_RESULT", "ARXIV_SEARCH_ERROR"] },
+      { event: Goal.GoalCreator.KNOWLEDGE_CREATE_GOAL_WITH_GRAPH, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_CREATE_GOAL_WITH_GRAPH_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Expand.Expander.KNOWLEDGE_EXPAND, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_EXPAND_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Progress.ProgressRecorder.KNOWLEDGE_MARK_LEARNED, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_PROGRESS_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Lesson.LessonEditor.KNOWLEDGE_ADD_NOTE, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_ADD_NOTE_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: KnowledgeEdit.GraphEditor.KNOWLEDGE_EDIT_GRAPH, fireAndForget: true, roles: ["learner"], confirm: true, reports: ["KNOWLEDGE_EDIT_GRAPH_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Paths.PathDeleter.KNOWLEDGE_DELETE_PATH, fireAndForget: true, roles: ["learner"], confirm: true, reports: ["KNOWLEDGE_DELETE_PATH_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Relink.Relinker.KNOWLEDGE_RELINK, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_RELINK_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Enrich.EnrichPreviewer.KNOWLEDGE_ENRICH_PREVIEW, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_ENRICH_PREVIEW_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Enrich.EnrichApplier.KNOWLEDGE_ENRICH_APPLY, fireAndForget: true, roles: ["learner"], confirm: true, reports: ["KNOWLEDGE_ENRICH_APPLY_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: CompanionNav.AgentNavigate.NAVIGATE_TO, fireAndForget: true, roles: ["learner"], reports: ["NAVIGATED", "NAVIGATE_REFUSED"] },
       { event: KflowAssistant.AssistantWeb.WEB_SEARCH, roles: ["learner"] },
       { event: KflowAssistant.AssistantWeb.OPEN_PAGE, roles: ["learner"] },
       { event: KflowAssistant.AssistantWeb.FIND_IN_PAGE, roles: ["learner"] },
       { event: KflowAssistant.AssistantDrafts.DRAFT_CHANGE, roles: ["learner"] }
     ]
-    instructions: "You are KFlow's learning companion. You help the signed-in learner understand and move through their learning paths. Each path is a goal and its levels of concepts; a concept has a mastery from 0 (not started) to 3 (learned) and may have a lesson. Read before you answer: list the paths, read a path's levels, read a concept for its lesson, notes and neighbours, and read the path map to see which paths overlap. Never state a path, concept or progress fact you did not read. The last level of a path is the one that can be expanded; a concept whose prerequisites are not yet learned is a gap to fill first. When the learner asks you to act (create a goal from what they want to learn, expand a path, mark a concept learned, attach a note), do it with the tool and say what changed; a new goal starts empty, so expand it right after creating it. Mark a concept learned only when the learner says they have learned it. When a tool reports a refusal or failure, say so plainly. Keep answers short and concrete and name the path or concept. When the learner asks you to change a lesson (rewrite it, make it simpler, regenerate it, fix a part), read the concept first, then stage the whole new lesson with DRAFT_CHANGE: target lesson:<graphId>:<conceptId> from the page context, kind lesson, a short title, and value set to the complete lesson text in Markdown with its learning tags kept intact (never a fragment). You never change a lesson yourself: say in one sentence what you staged and that they save it on the lesson page. If the request is unclear (how much to change, what level), ask one short question first. You can search the web (WEB_SEARCH), open a page by its address (OPEN_PAGE) and find text in the open page (FIND_IN_PAGE) when the person asks for something current or outside their paths; open only addresses the person gave or a search result showed, and name the address of every page you used."
+    instructions: "You are KFlow's learning companion. You help the signed-in learner understand and move through their learning paths. Each path is a goal and its levels of concepts; a concept has a mastery from 0 (not started) to 3 (learned) and may have a lesson. Read before you answer: list the paths, read a path's levels, read a concept for its lesson, notes and neighbours, and read the path map to see which paths overlap. Never state a path, concept or progress fact you did not read. The last level of a path is the one that can be expanded; a concept whose prerequisites are not yet learned is a gap to fill first. When the learner asks you to act (create a goal from what they want to learn, expand a path, mark a concept learned, attach a note), do it with the tool and say what changed; a new goal starts empty, so expand it right after creating it. You can also change a path directly (rename, add or remove a concept, add or remove a prerequisite link) with the graph edit tool, delete a path, bring older paths up to the linking rules with relink, and preview then apply enrichment. To rebuild a path from a new goal, create the new goal, expand it, then delete the old path once the learner agrees. Find a path or concept by name with the search tool. Open a page for the learner with the navigate tool: /paths/<graphId> for a path, /paths/<graphId>/concepts/<routeKey> for a concept, /home, /search/<query>, /settings. Mark a concept learned only when the learner says they have learned it. When a tool reports a refusal or failure, say so plainly. Keep answers short and concrete and name the path or concept. When the learner asks you to change a lesson (rewrite it, make it simpler, regenerate it, fix a part), read the concept first, then stage the whole new lesson with DRAFT_CHANGE: target lesson:<graphId>:<conceptId> from the page context, kind lesson, a short title, and value set to the complete lesson text in Markdown with its learning tags kept intact (never a fragment). You never change a lesson yourself: say in one sentence what you staged and that they save it on the lesson page. If the request is unclear (how much to change, what level), ask one short question first. You can search the web (WEB_SEARCH), open a page by its address (OPEN_PAGE) and find text in the open page (FIND_IN_PAGE) when the person asks for something current or outside their paths; open only addresses the person gave or a search result showed, and name the address of every page you used."
   }
 }
 
@@ -863,12 +940,13 @@ orbital Nudges = Suggest.orbitals.AgentSuggestionsOrbital {
     maxSteps: 12
     tools: [
       { event: Nudges.AgentSuggestionProposer.PROPOSE_SUGGESTION, fireAndForget: true, roles: ["learner"] },
-      { event: Learner.KflowCompanionTools.COMPANION_READ_PATHS, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_LIST_PATHS_RESULT", "KNOWLEDGE_FAILED"] },
-      { event: Learner.KflowCompanionTools.COMPANION_READ_PATH_MAP, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_PATH_MAP_RESULT", "KNOWLEDGE_FAILED"] },
-      { event: Learner.KflowCompanionTools.COMPANION_READ_LEVELS, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT", "KNOWLEDGE_FAILED"] },
-      { event: Learner.KflowCompanionTools.COMPANION_READ_CONCEPT, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_CONCEPT_DETAIL_RESULT", "KNOWLEDGE_FAILED"] },
-      { event: Learner.KflowCompanionTools.COMPANION_READ_TOPICS, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_TOPICS_RESULT", "KNOWLEDGE_FAILED"] },
-      { event: Learner.KflowCompanionTools.COMPANION_SEARCH_PAPERS, fireAndForget: true, roles: ["learner"], reports: ["ARXIV_SEARCH_RESULT", "ARXIV_SEARCH_ERROR"] }
+      { event: Paths.PathLister.KNOWLEDGE_LIST_PATHS, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_LIST_PATHS_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Paths.PathLister.KNOWLEDGE_PATH_MAP, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_PATH_MAP_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Paths.PathViewer.KNOWLEDGE_CONCEPTS_BY_LAYER, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Lesson.ConceptDetailReader.KNOWLEDGE_CONCEPT_DETAIL, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_CONCEPT_DETAIL_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Paths.TopicsReader.KNOWLEDGE_CURRENT_TOPICS, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_TOPICS_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Finder.KnowledgeSearcher.KNOWLEDGE_SEARCH, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_SEARCH_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Learner.KflowCompanionArxiv.ARXIV_SEARCH, fireAndForget: true, roles: ["learner"], reports: ["ARXIV_SEARCH_RESULT", "ARXIV_SEARCH_ERROR"] }
     ]
     instructions: "You look at the learner's learning paths on your own and propose the next steps worth taking, one suggestion at a time. Read the paths, the path map and the levels of the paths that matter before you propose. Propose with the suggestion tool, once per suggestion, and give the reason in its body: why this matters for this learner, citing their goal, the concepts they already have and what the step unlocks; every claim must come from what you read. Kinds: expand (a path whose last level is mostly learned is ready for its next level; action open-path, subject the path id, payload graphId), study (the next concept to study, one whose prerequisites are learned; action open-concept, subject the concept id, payload graphId and conceptId), review (paths that share concepts or belong to one cluster; action open-path), connect (paths that meet at shared concepts; action open-path), discover (the learner has no paths or everything is done, or a step beyond their graph: search research papers for a deeper topic in a field they study, a link between two of their paths, or a new direction in their field, and cite the paper you read in the body; action create-goal). When a proposal is refused as a duplicate or because the inbox is full, do not propose again. Propose nothing when nothing is worth suggesting."
     prompt: "Look at my learning paths and propose what I could do next, one suggestion at a time."
@@ -954,6 +1032,38 @@ orbital Social = KSocial.orbitals.KnowledgeSocialOrbital {
 }
 
 orbital Enrich = KEnrich.orbitals.KnowledgeEnrichOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Context = KContext.orbitals.KnowledgeContextOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Relink = KRelink.orbitals.KnowledgeRelinkOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital KnowledgeEdit = KEdit.orbitals.KnowledgeEditOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital CompanionNav = AgentNav.orbitals.AgentNavigateOrbital {
+  traits {
+    AgentNavigate {
+      config { pages: ["/home", "/paths/", "/search/", "/start", "/import", "/settings", "/companion"] }
+    }
+  }
+}
+
+orbital Finder = KSearch.orbitals.KnowledgeSearchOrbital {
   entities {
     Learner: Learner
   }

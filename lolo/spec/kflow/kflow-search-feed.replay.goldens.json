@@ -1,0 +1,128 @@
+{
+  "atom": "kflow/atoms/kflow-chrome.lolo",
+  "trait": "KflowSearchFeed",
+  "note": "The top-bar search suggests the learner's paths tagged Path and their concepts tagged Concept with the path they belong to.",
+  "cases": [
+    {
+      "id": "the-box-asks-knowledge-search-for-everything-once",
+      "config": {
+        "prefix": "/sl"
+      },
+      "steps": [
+        {
+          "event": "QUICK_SEARCH_LOAD",
+          "from": "idle",
+          "entity": {
+            "id": "f"
+          },
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "KNOWLEDGE_SEARCH",
+                "payload": {
+                  "query": "",
+                  "limit": 200,
+                  "key": "/sl|KflowSearchFeed|FEED"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "paths-and-concepts-arrive-as-two-tagged-kinds",
+      "config": {
+        "prefix": "/sl"
+      },
+      "steps": [
+        {
+          "event": "SEARCH_FEED_LOADED",
+          "from": "idle",
+          "entity": {
+            "id": "f"
+          },
+          "payload": {
+            "paths": [
+              {
+                "id": "g1",
+                "title": "Compiler Design"
+              }
+            ],
+            "concepts": [
+              {
+                "graphId": "g1",
+                "routeKey": "TGV4aW5n",
+                "name": "Lexing",
+                "pathTitle": "Compiler Design"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "QUICK_SEARCH_ROWS",
+                "payload": {
+                  "sourceKey": "paths",
+                  "kindLabel": "Path",
+                  "kindTone": "neutral",
+                  "hrefPrefix": "/sl/paths/",
+                  "rows": [
+                    {
+                      "id": "g1",
+                      "label": "Compiler Design",
+                      "detail": ""
+                    }
+                  ]
+                }
+              },
+              {
+                "event": "QUICK_SEARCH_ROWS",
+                "payload": {
+                  "sourceKey": "concepts",
+                  "kindLabel": "Concept",
+                  "kindTone": "primary",
+                  "hrefPrefix": "/sl/paths/",
+                  "rows": [
+                    {
+                      "id": "g1/concepts/TGV4aW5n",
+                      "label": "Lexing",
+                      "detail": "Compiler Design"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-failed-read-suggests-nothing",
+      "config": {
+        "prefix": ""
+      },
+      "steps": [
+        {
+          "event": "SEARCH_FEED_FAILED",
+          "from": "idle",
+          "entity": {
+            "id": "f"
+          },
+          "payload": {
+            "error": "x"
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "QUICK_SEARCH_ROWS"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -20,5 +20,10 @@
   "nav.courses": "Courses",
   "nav.author": "Publish course",
   "nav.bench": "Try the workflow",
-  "nav.source": "Source browser"
+  "nav.source": "Source browser",
+  "search.placeholder": "Search your paths and concepts",
+  "search.results": "Search",
+  "search.path": "Path",
+  "search.concept": "Concept",
+  "search.failed": "Couldn't load your paths for search"
 }
