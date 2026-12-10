@@ -119,7 +119,6 @@ uses KContext from "kflow/knowledge-context"
 uses KRelink from "kflow/knowledge-relink"
 uses KSearch from "kflow/knowledge-search"
 uses KEdit from "kflow/knowledge-edit"
-uses AgentNav from "std/behaviors/std-agent-navigate"
 uses Postgres from "std/behaviors/std-row-store-postgres"
 
 orbital Rows = Postgres.orbitals.RowStorePostgresOrbital {
@@ -175,7 +174,7 @@ orbital DashboardEN = Dashboard.orbitals.KflowDashboard {
   traits {
     PathDeleteConfirm [optimistic]
   }
-  pages { "/home": "/home" -> DashboardENPeers, DashboardENOriginator, DashboardENOriginatorLlm, DashboardENOriginatorChatRequest, DashboardENOriginatorChatHttp, DashboardENOriginatorWiki, DashboardENOriginatorWikiFetch, DashboardENAssistant, DashboardENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/home": "/home" -> DashboardENPeers, DashboardENOriginator, DashboardENOriginatorLlm, DashboardENOriginatorChatRequest, DashboardENOriginatorChatHttp, DashboardENOriginatorWiki, DashboardENOriginatorWikiFetch, DashboardENAssistant, DashboardENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait DashboardENPeers = Peers.traits.PeerFinder {}
   trait DashboardENOriginator = Peers.traits.OriginatorResolver {}
   trait DashboardENOriginatorLlm = Peers.traits.OriginatorLlm {}
@@ -203,7 +202,7 @@ orbital DashboardAR = Dashboard.orbitals.KflowDashboard {
     PathDeleteConfirm [optimistic]
   }
   config { pathPrefix: "/ar" }
-  pages { "/home": "/ar/home" -> DashboardARPeers, DashboardAROriginator, DashboardAROriginatorLlm, DashboardAROriginatorChatRequest, DashboardAROriginatorChatHttp, DashboardAROriginatorWiki, DashboardAROriginatorWikiFetch, DashboardARAssistant, DashboardARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/home": "/ar/home" -> DashboardARPeers, DashboardAROriginator, DashboardAROriginatorLlm, DashboardAROriginatorChatRequest, DashboardAROriginatorChatHttp, DashboardAROriginatorWiki, DashboardAROriginatorWikiFetch, DashboardARAssistant, DashboardARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait DashboardARPeers = Peers.traits.PeerFinder { config { prefix: "/ar" } }
   trait DashboardAROriginator = Peers.traits.OriginatorResolver {}
   trait DashboardAROriginatorLlm = Peers.traits.OriginatorLlm {}
@@ -231,7 +230,7 @@ orbital DashboardSL = Dashboard.orbitals.KflowDashboard {
     PathDeleteConfirm [optimistic]
   }
   config { pathPrefix: "/sl" }
-  pages { "/home": "/sl/home" -> DashboardSLPeers, DashboardSLOriginator, DashboardSLOriginatorLlm, DashboardSLOriginatorChatRequest, DashboardSLOriginatorChatHttp, DashboardSLOriginatorWiki, DashboardSLOriginatorWikiFetch, DashboardSLAssistant, DashboardSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/home": "/sl/home" -> DashboardSLPeers, DashboardSLOriginator, DashboardSLOriginatorLlm, DashboardSLOriginatorChatRequest, DashboardSLOriginatorChatHttp, DashboardSLOriginatorWiki, DashboardSLOriginatorWikiFetch, DashboardSLAssistant, DashboardSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait DashboardSLPeers = Peers.traits.PeerFinder { config { prefix: "/sl" } }
   trait DashboardSLOriginator = Peers.traits.OriginatorResolver {}
   trait DashboardSLOriginatorLlm = Peers.traits.OriginatorLlm {}
@@ -255,7 +254,7 @@ orbital DashboardSL = Dashboard.orbitals.KflowDashboard {
 }
 
 orbital StartEN = Start.orbitals.KflowOnboarding {
-  pages { "/start": "/start" -> StartENAssistant, StartENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/start": "/start" -> StartENAssistant, StartENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait StartENAssistant = AgentSession.traits.AgentConversation {
     config {
       links: [{ label: "Full page", href: "/assistant" }]
@@ -273,7 +272,7 @@ orbital StartEN = Start.orbitals.KflowOnboarding {
 
 orbital StartAR = Start.orbitals.KflowOnboarding {
   config { pathPrefix: "/ar" }
-  pages { "/start": "/ar/start" -> StartARAssistant, StartARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/start": "/ar/start" -> StartARAssistant, StartARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait StartARAssistant = AgentSession.traits.AgentConversation {
     config {
       links: [{ label: "Full page", href: "/assistant" }]
@@ -291,7 +290,7 @@ orbital StartAR = Start.orbitals.KflowOnboarding {
 
 orbital StartSL = Start.orbitals.KflowOnboarding {
   config { pathPrefix: "/sl" }
-  pages { "/start": "/sl/start" -> StartSLAssistant, StartSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/start": "/sl/start" -> StartSLAssistant, StartSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait StartSLAssistant = AgentSession.traits.AgentConversation {
     config {
       links: [{ label: "Full page", href: "/assistant" }]
@@ -308,7 +307,7 @@ orbital StartSL = Start.orbitals.KflowOnboarding {
 }
 
 orbital PathEN = Path.orbitals.KflowPath {
-  pages { "/paths/:graphId": "/paths/:graphId" -> PathENPeers, PathENOriginator, PathENOriginatorLlm, PathENOriginatorChatRequest, PathENOriginatorChatHttp, PathENOriginatorWiki, PathENOriginatorWikiFetch, PathENPresence, PathENAssistant, PathENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/paths/:graphId": "/paths/:graphId" -> PathENPeers, PathENOriginator, PathENOriginatorLlm, PathENOriginatorChatRequest, PathENOriginatorChatHttp, PathENOriginatorWiki, PathENOriginatorWikiFetch, PathENPresence, PathENAssistant, PathENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait PathENPeers = Peers.traits.PeerFinder {}
   trait PathENOriginator = Peers.traits.OriginatorResolver {}
   trait PathENOriginatorLlm = Peers.traits.OriginatorLlm {}
@@ -340,7 +339,7 @@ orbital PathEN = Path.orbitals.KflowPath {
 
 orbital PathAR = Path.orbitals.KflowPath {
   config { pathPrefix: "/ar" }
-  pages { "/paths/:graphId": "/ar/paths/:graphId" -> PathARPeers, PathAROriginator, PathAROriginatorLlm, PathAROriginatorChatRequest, PathAROriginatorChatHttp, PathAROriginatorWiki, PathAROriginatorWikiFetch, PathARPresence, PathARAssistant, PathARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/paths/:graphId": "/ar/paths/:graphId" -> PathARPeers, PathAROriginator, PathAROriginatorLlm, PathAROriginatorChatRequest, PathAROriginatorChatHttp, PathAROriginatorWiki, PathAROriginatorWikiFetch, PathARPresence, PathARAssistant, PathARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait PathARPeers = Peers.traits.PeerFinder { config { prefix: "/ar" } }
   trait PathAROriginator = Peers.traits.OriginatorResolver {}
   trait PathAROriginatorLlm = Peers.traits.OriginatorLlm {}
@@ -372,7 +371,7 @@ orbital PathAR = Path.orbitals.KflowPath {
 
 orbital PathSL = Path.orbitals.KflowPath {
   config { pathPrefix: "/sl" }
-  pages { "/paths/:graphId": "/sl/paths/:graphId" -> PathSLPeers, PathSLOriginator, PathSLOriginatorLlm, PathSLOriginatorChatRequest, PathSLOriginatorChatHttp, PathSLOriginatorWiki, PathSLOriginatorWikiFetch, PathSLPresence, PathSLAssistant, PathSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/paths/:graphId": "/sl/paths/:graphId" -> PathSLPeers, PathSLOriginator, PathSLOriginatorLlm, PathSLOriginatorChatRequest, PathSLOriginatorChatHttp, PathSLOriginatorWiki, PathSLOriginatorWikiFetch, PathSLPresence, PathSLAssistant, PathSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait PathSLPeers = Peers.traits.PeerFinder { config { prefix: "/sl" } }
   trait PathSLOriginator = Peers.traits.OriginatorResolver {}
   trait PathSLOriginatorLlm = Peers.traits.OriginatorLlm {}
@@ -408,7 +407,7 @@ orbital LessonEN = Lesson.orbitals.KflowLesson {
       config { companion: true }
     }
   }
-  pages { "/paths/:graphId/concepts/:routeKey": "/paths/:graphId/concepts/:routeKey" -> LessonENPeers, LessonENOriginator, LessonENOriginatorLlm, LessonENOriginatorChatRequest, LessonENOriginatorChatHttp, LessonENOriginatorWiki, LessonENOriginatorWikiFetch, LessonENPresence, LessonENAssistant, LessonENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/paths/:graphId/concepts/:routeKey": "/paths/:graphId/concepts/:routeKey" -> LessonENPeers, LessonENOriginator, LessonENOriginatorLlm, LessonENOriginatorChatRequest, LessonENOriginatorChatHttp, LessonENOriginatorWiki, LessonENOriginatorWikiFetch, LessonENPresence, LessonENAssistant, LessonENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait LessonENPeers = Peers.traits.PeerFinder {}
   trait LessonENOriginator = Peers.traits.OriginatorResolver {}
   trait LessonENOriginatorLlm = Peers.traits.OriginatorLlm {}
@@ -448,7 +447,7 @@ orbital LessonAR = Lesson.orbitals.KflowLesson {
     }
   }
   config { pathPrefix: "/ar" }
-  pages { "/paths/:graphId/concepts/:routeKey": "/ar/paths/:graphId/concepts/:routeKey" -> LessonARPeers, LessonAROriginator, LessonAROriginatorLlm, LessonAROriginatorChatRequest, LessonAROriginatorChatHttp, LessonAROriginatorWiki, LessonAROriginatorWikiFetch, LessonARPresence, LessonARAssistant, LessonARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/paths/:graphId/concepts/:routeKey": "/ar/paths/:graphId/concepts/:routeKey" -> LessonARPeers, LessonAROriginator, LessonAROriginatorLlm, LessonAROriginatorChatRequest, LessonAROriginatorChatHttp, LessonAROriginatorWiki, LessonAROriginatorWikiFetch, LessonARPresence, LessonARAssistant, LessonARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait LessonARPeers = Peers.traits.PeerFinder { config { prefix: "/ar" } }
   trait LessonAROriginator = Peers.traits.OriginatorResolver {}
   trait LessonAROriginatorLlm = Peers.traits.OriginatorLlm {}
@@ -488,7 +487,7 @@ orbital LessonSL = Lesson.orbitals.KflowLesson {
     }
   }
   config { pathPrefix: "/sl" }
-  pages { "/paths/:graphId/concepts/:routeKey": "/sl/paths/:graphId/concepts/:routeKey" -> LessonSLPeers, LessonSLOriginator, LessonSLOriginatorLlm, LessonSLOriginatorChatRequest, LessonSLOriginatorChatHttp, LessonSLOriginatorWiki, LessonSLOriginatorWikiFetch, LessonSLPresence, LessonSLAssistant, LessonSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/paths/:graphId/concepts/:routeKey": "/sl/paths/:graphId/concepts/:routeKey" -> LessonSLPeers, LessonSLOriginator, LessonSLOriginatorLlm, LessonSLOriginatorChatRequest, LessonSLOriginatorChatHttp, LessonSLOriginatorWiki, LessonSLOriginatorWikiFetch, LessonSLPresence, LessonSLAssistant, LessonSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait LessonSLPeers = Peers.traits.PeerFinder { config { prefix: "/sl" } }
   trait LessonSLOriginator = Peers.traits.OriginatorResolver {}
   trait LessonSLOriginatorLlm = Peers.traits.OriginatorLlm {}
@@ -523,7 +522,7 @@ orbital LessonSL = Lesson.orbitals.KflowLesson {
 
 orbital ImportEN = Import.orbitals.KflowImportOrbital {
   pages {
-    "/import": "/import" -> ImportENAssistant, ImportENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated]
+    "/import": "/import" -> ImportENAssistant, ImportENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated]
     "/import/ai": "/import/ai" [access: authenticated]
   }
   trait ImportENAssistant = AgentSession.traits.AgentConversation {
@@ -544,7 +543,7 @@ orbital ImportEN = Import.orbitals.KflowImportOrbital {
 orbital ImportAR = Import.orbitals.KflowImportOrbital {
   config { pathPrefix: "/ar" }
   pages {
-    "/import": "/ar/import" -> ImportARAssistant, ImportARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated]
+    "/import": "/ar/import" -> ImportARAssistant, ImportARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated]
     "/import/ai": "/ar/import/ai" [access: authenticated]
   }
   trait ImportARAssistant = AgentSession.traits.AgentConversation {
@@ -565,7 +564,7 @@ orbital ImportAR = Import.orbitals.KflowImportOrbital {
 orbital ImportSL = Import.orbitals.KflowImportOrbital {
   config { pathPrefix: "/sl" }
   pages {
-    "/import": "/sl/import" -> ImportSLAssistant, ImportSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated]
+    "/import": "/sl/import" -> ImportSLAssistant, ImportSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated]
     "/import/ai": "/sl/import/ai" [access: authenticated]
   }
   trait ImportSLAssistant = AgentSession.traits.AgentConversation {
@@ -584,7 +583,7 @@ orbital ImportSL = Import.orbitals.KflowImportOrbital {
 }
 
 orbital SettingsEN = Settings.orbitals.KflowSettings {
-  pages { "/settings": "/settings" -> SettingsENAssistant, SettingsENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/settings": "/settings" -> SettingsENAssistant, SettingsENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait SettingsENAssistant = AgentSession.traits.AgentConversation {
     config {
       links: [{ label: "Full page", href: "/assistant" }]
@@ -602,7 +601,7 @@ orbital SettingsEN = Settings.orbitals.KflowSettings {
 
 orbital SettingsAR = Settings.orbitals.KflowSettings {
   config { pathPrefix: "/ar" }
-  pages { "/settings": "/ar/settings" -> SettingsARAssistant, SettingsARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/settings": "/ar/settings" -> SettingsARAssistant, SettingsARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait SettingsARAssistant = AgentSession.traits.AgentConversation {
     config {
       links: [{ label: "Full page", href: "/assistant" }]
@@ -620,7 +619,7 @@ orbital SettingsAR = Settings.orbitals.KflowSettings {
 
 orbital SettingsSL = Settings.orbitals.KflowSettings {
   config { pathPrefix: "/sl" }
-  pages { "/settings": "/sl/settings" -> SettingsSLAssistant, SettingsSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/settings": "/sl/settings" -> SettingsSLAssistant, SettingsSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait SettingsSLAssistant = AgentSession.traits.AgentConversation {
     config {
       links: [{ label: "Full page", href: "/assistant" }]
@@ -637,7 +636,7 @@ orbital SettingsSL = Settings.orbitals.KflowSettings {
 }
 
 orbital SearchEN = Search.orbitals.KflowSearch {
-  pages { "/search/:q": "/search/:q" -> SearchENAssistant, SearchENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/search/:q": "/search/:q" -> SearchENAssistant, SearchENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait SearchENAssistant = AgentSession.traits.AgentConversation {
     config {
       links: [{ label: "Full page", href: "/assistant" }]
@@ -655,7 +654,7 @@ orbital SearchEN = Search.orbitals.KflowSearch {
 
 orbital SearchAR = Search.orbitals.KflowSearch {
   config { pathPrefix: "/ar" }
-  pages { "/search/:q": "/ar/search/:q" -> SearchARAssistant, SearchARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/search/:q": "/ar/search/:q" -> SearchARAssistant, SearchARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait SearchARAssistant = AgentSession.traits.AgentConversation {
     config {
       links: [{ label: "Full page", href: "/assistant" }]
@@ -673,7 +672,7 @@ orbital SearchAR = Search.orbitals.KflowSearch {
 
 orbital SearchSL = Search.orbitals.KflowSearch {
   config { pathPrefix: "/sl" }
-  pages { "/search/:q": "/sl/search/:q" -> SearchSLAssistant, SearchSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/search/:q": "/sl/search/:q" -> SearchSLAssistant, SearchSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait SearchSLAssistant = AgentSession.traits.AgentConversation {
     config {
       links: [{ label: "Full page", href: "/assistant" }]
@@ -691,7 +690,7 @@ orbital SearchSL = Search.orbitals.KflowSearch {
 
 
 orbital ConnectionEN = Connection.orbitals.KflowConnection {
-  pages { "/connections/:id": "/connections/:id" -> ConnectionENAssistant, ConnectionENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/connections/:id": "/connections/:id" -> ConnectionENAssistant, ConnectionENAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait ConnectionENAssistant = AgentSession.traits.AgentConversation {
     config {
       links: [{ label: "Full page", href: "/assistant" }]
@@ -709,7 +708,7 @@ orbital ConnectionEN = Connection.orbitals.KflowConnection {
 
 orbital ConnectionAR = Connection.orbitals.KflowConnection {
   config { pathPrefix: "/ar" }
-  pages { "/connections/:id": "/ar/connections/:id" -> ConnectionARAssistant, ConnectionARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/connections/:id": "/ar/connections/:id" -> ConnectionARAssistant, ConnectionARAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait ConnectionARAssistant = AgentSession.traits.AgentConversation {
     config {
       links: [{ label: "Full page", href: "/assistant" }]
@@ -727,7 +726,7 @@ orbital ConnectionAR = Connection.orbitals.KflowConnection {
 
 orbital ConnectionSL = Connection.orbitals.KflowConnection {
   config { pathPrefix: "/sl" }
-  pages { "/connections/:id": "/sl/connections/:id" -> ConnectionSLAssistant, ConnectionSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource [access: authenticated] }
+  pages { "/connections/:id": "/sl/connections/:id" -> ConnectionSLAssistant, ConnectionSLAssistantDock, NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
   trait ConnectionSLAssistant = AgentSession.traits.AgentConversation {
     config {
       links: [{ label: "Full page", href: "/assistant" }]
@@ -744,25 +743,28 @@ orbital ConnectionSL = Connection.orbitals.KflowConnection {
 }
 
 orbital Learner = Companion.orbitals.KflowCompanionRecords {
-  pages { "/companion/runs": "/companion/runs" -> RecentKflowRecentSource [access: authenticated] }
+  pages { "/companion/runs": "/companion/runs" -> RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
 }
 
 orbital KflowCompanionEN = Companion.orbitals.KflowCompanion {
-  pages { "/companion": "/companion" -> NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, LearnerKflowCompanionReactions [access: authenticated] }
+  pages { "/companion": "/companion" -> NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, LearnerKflowCompanionReactions, KflowAssistantAssistantNavigate [access: authenticated] }
 }
 
 orbital KflowCompanionAR = Companion.orbitals.KflowCompanion {
   config { pathPrefix: "/ar" }
-  pages { "/companion": "/ar/companion" -> NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, LearnerKflowCompanionReactions [access: authenticated] }
+  pages { "/companion": "/ar/companion" -> NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, LearnerKflowCompanionReactions, KflowAssistantAssistantNavigate [access: authenticated] }
 }
 
 orbital KflowCompanionSL = Companion.orbitals.KflowCompanion {
   config { pathPrefix: "/sl" }
-  pages { "/companion": "/sl/companion" -> NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, LearnerKflowCompanionReactions [access: authenticated] }
+  pages { "/companion": "/sl/companion" -> NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeLocal, RecentKflowRecentSource, LearnerKflowCompanionReactions, KflowAssistantAssistantNavigate [access: authenticated] }
 }
 
 orbital KflowAssistant = Agent.orbitals.AgentAssistantOrbital {
   traits {
+    AssistantNavigate [server] {
+      config { pages: ["/home", "/paths/", "/search/", "/start", "/import", "/settings", "/companion"] }
+    }
     AssistantLlm {
       config {
         provider: deepseek
@@ -848,7 +850,7 @@ orbital KflowAssistant = Agent.orbitals.AgentAssistantOrbital {
       { event: Relink.Relinker.KNOWLEDGE_RELINK, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_RELINK_RESULT", "KNOWLEDGE_FAILED"] },
       { event: Enrich.EnrichPreviewer.KNOWLEDGE_ENRICH_PREVIEW, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_ENRICH_PREVIEW_RESULT", "KNOWLEDGE_FAILED"] },
       { event: Enrich.EnrichApplier.KNOWLEDGE_ENRICH_APPLY, fireAndForget: true, roles: ["learner"], confirm: true, reports: ["KNOWLEDGE_ENRICH_APPLY_RESULT", "KNOWLEDGE_FAILED"] },
-      { event: CompanionNav.AgentNavigate.NAVIGATE_TO, fireAndForget: true, roles: ["learner"], reports: ["NAVIGATED", "NAVIGATE_REFUSED"] },
+      { event: KflowAssistant.AssistantNavigate.NAVIGATE_TO, fireAndForget: true, roles: ["learner"], reports: ["NAVIGATED", "NAVIGATE_REFUSED"] },
       { event: KflowAssistant.AssistantWeb.WEB_SEARCH, roles: ["learner"] },
       { event: KflowAssistant.AssistantWeb.OPEN_PAGE, roles: ["learner"] },
       { event: KflowAssistant.AssistantWeb.FIND_IN_PAGE, roles: ["learner"] },
@@ -1052,14 +1054,6 @@ orbital Relink = KRelink.orbitals.KnowledgeRelinkOrbital {
 orbital KnowledgeEdit = KEdit.orbitals.KnowledgeEditOrbital {
   entities {
     Learner: Learner
-  }
-}
-
-orbital CompanionNav = AgentNav.orbitals.AgentNavigateOrbital {
-  traits {
-    AgentNavigate {
-      config { pages: ["/home", "/paths/", "/search/", "/start", "/import", "/settings", "/companion"] }
-    }
   }
 }
 

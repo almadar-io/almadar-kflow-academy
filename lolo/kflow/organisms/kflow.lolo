@@ -875,8 +875,6 @@ orbital Relink = Kflow.orbitals.Relink {
 
 orbital KnowledgeEdit = Kflow.orbitals.KnowledgeEdit {}
 
-orbital CompanionNav = Kflow.orbitals.CompanionNav {}
-
 orbital Finder = Kflow.orbitals.Finder {}
 
 orbital Feed = Kflow.orbitals.Feed {
