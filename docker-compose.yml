@@ -3,8 +3,7 @@
 # The addresses are fixed: the programs name them (a host name is admitted only when it is public).
 services:
   kflow:
-    build: .
-    image: kflow:local
+    image: registry.almadar.io/almadar/kflow:edge
     command: ["orb", "serve", "dist/app.orb", "--no-mock"]
     init: true
     restart: unless-stopped
@@ -28,9 +27,13 @@ services:
       store:
         ipv4_address: 10.250.70.3
 
+  # The issuer serves this checkout's kflow-auth.lolo, which holds the public half of this install's key (setup.mjs writes it).
   kflow-auth:
-    image: kflow:local
-    command: ["orb", "serve", "dist/auth.orb", "--no-mock"]
+    image: registry.almadar.io/almadar/kflow:edge
+    working_dir: /app/node_modules/@almadar/kflow
+    command: ["orb", "serve", "lolo/kflow/organisms/kflow-auth.lolo", "--no-mock"]
+    volumes:
+      - ./lolo/kflow/organisms/kflow-auth.lolo:/app/node_modules/@almadar/kflow/lolo/kflow/organisms/kflow-auth.lolo:ro
     init: true
     restart: unless-stopped
     environment:

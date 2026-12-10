@@ -51,7 +51,7 @@ That prints an address such as `192.168.5.2` (Colima) or `192.168.65.254` (Docke
 Start KFlow:
 
 ```bash
-docker compose up --build -d
+docker compose up -d
 ```
 
 ### With the bundled Ollama
@@ -59,7 +59,7 @@ docker compose up --build -d
 If you have no model server, Docker can run Ollama for you. It runs on the CPU (on a Mac, Docker has no GPU), so answers are slow, and an 8B model needs Docker to have at least 8 GB of memory (Docker Desktop: Settings → Resources; Colima: `colima start --memory 8`). `.env` already points `LLM_HOST` at it.
 
 ```bash
-docker compose --profile ollama up --build -d
+docker compose --profile ollama up -d
 docker compose exec ollama ollama pull qwen3:8b
 docker compose exec ollama ollama cp qwen3:8b kflow
 docker compose exec ollama ollama pull nomic-embed-text
@@ -115,7 +115,8 @@ Everything KFlow does is written in `.lolo` under [`lolo/`](lolo):
 npm install
 npx orb validate lolo/kflow/organisms/kflow.lolo
 npm run build
-docker compose up --build -d
+docker build -t registry.almadar.io/almadar/kflow:edge .
+docker compose up -d
 ```
 
 The tests for the atoms are in [`lolo/spec/`](lolo/spec). Run them with `npx orb goldens lolo/spec`.
