@@ -376,7 +376,13 @@ orbital KflowCompanionRecords [env: ["FIREBASE_AUTH_EMULATOR_HOST"]] {
   trait KflowRunsLanguage = Chrome.traits.KflowLanguagePicker {}
   trait KflowRunsThemeMenu = Chrome.traits.KflowThemeMenu {}
   trait KflowRunsSearch = Chrome.traits.KflowQuickSearch {}
-  trait KflowRunsSearchFeed = Chrome.traits.KflowSearchFeed {}
+  trait KflowRunsSearchFeed = Chrome.traits.KflowSearchFeed {
+    listens {
+      KflowRunsSearch.QUICK_SEARCH_LOAD -> QUICK_SEARCH_LOAD
+      *.KNOWLEDGE_SEARCH_RESULT -> SEARCH_FEED_LOADED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+      *.KNOWLEDGE_FAILED -> SEARCH_FEED_FAILED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+    }
+  }
 
   trait KflowRunsChromeRoute = Chrome.traits.KflowChromeRoute {
   }
@@ -499,7 +505,13 @@ orbital KflowCompanion {
   trait KflowCompanionLanguage = Chrome.traits.KflowLanguagePicker {}
   trait KflowCompanionThemeMenu = Chrome.traits.KflowThemeMenu {}
   trait KflowCompanionSearch = Chrome.traits.KflowQuickSearch {}
-  trait KflowCompanionSearchFeed = Chrome.traits.KflowSearchFeed {}
+  trait KflowCompanionSearchFeed = Chrome.traits.KflowSearchFeed {
+    listens {
+      KflowCompanionSearch.QUICK_SEARCH_LOAD -> QUICK_SEARCH_LOAD
+      *.KNOWLEDGE_SEARCH_RESULT -> SEARCH_FEED_LOADED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+      *.KNOWLEDGE_FAILED -> SEARCH_FEED_FAILED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+    }
+  }
 
   trait KflowCompanionChromeRoute = Chrome.traits.KflowChromeRoute {
   }

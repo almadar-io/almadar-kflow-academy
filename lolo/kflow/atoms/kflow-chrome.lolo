@@ -221,30 +221,32 @@ orbital KflowChrome {
       placeholder: (i18n/t "search.placeholder")
       resultsLabel: (i18n/t "search.results")
       kindLabels: { paths: (i18n/t "search.path"), concepts: (i18n/t "search.concept") }
+      askEachQuery: true
     }
+    emitsScope internal
   }
 
   trait KflowSearchFeed -> KflowSearchFeedView [client] {
-    @description "Answers the top-bar search's QUICK_SEARCH_LOAD with the learner's paths (tagged Path) and concepts (tagged Concept, with the path each belongs to), read once through knowledge-search."
+    @description "Answers the top-bar search's QUICK_SEARCH_LOAD with the learner's paths (tagged Path) and concepts (tagged Concept, with the path each belongs to), matched by knowledge-search on each typed text."
     initial: idle
 
     state idle {
       INIT -> idle
       QUICK_SEARCH_LOAD -> idle
-        (emit KNOWLEDGE_SEARCH { query: "", limit: @config.maxRows, key: (as (str/concat @config.prefix "|KflowSearchFeed|FEED") CallKey) })
+        (emit KNOWLEDGE_SEARCH { query: (default ?searchTerm ""), limit: @config.maxRows, key: (as (str/concat @config.prefix "|KflowSearchFeed|FEED") CallKey) })
       SEARCH_FEED_LOADED -> idle
-        (emit QUICK_SEARCH_ROWS { sourceKey: "paths", kindLabel: "Path", kindTone: "neutral", hrefPrefix: (str/concat @config.prefix "/paths/"), rows: (array/map ?paths (fn p { id: @p.id, label: @p.title, detail: "" })) })
-        (emit QUICK_SEARCH_ROWS { sourceKey: "concepts", kindLabel: "Concept", kindTone: "primary", hrefPrefix: (str/concat @config.prefix "/paths/"), rows: (array/map ?concepts (fn c { id: (str/concat @c.graphId "/concepts/" @c.routeKey), label: @c.name, detail: @c.pathTitle })) })
+        (emit QUICK_SEARCH_ROWS { sourceKey: "paths", kindLabel: "Path", kindTone: "neutral", hrefPrefix: (str/concat @config.prefix "/paths/"), rows: (array/map ?paths (fn p { id: @p.id, label: @p.title, detail: "" })), searchTerm: ?query })
+        (emit QUICK_SEARCH_ROWS { sourceKey: "concepts", kindLabel: "Concept", kindTone: "primary", hrefPrefix: (str/concat @config.prefix "/paths/"), rows: (array/map ?concepts (fn c { id: (str/concat @c.graphId "/concepts/" @c.routeKey), label: @c.name, detail: @c.pathTitle })), searchTerm: ?query })
       SEARCH_FEED_FAILED -> idle
         (notify warning (i18n/t "search.failed"))
     }
 
     emits {
       KNOWLEDGE_SEARCH -> external { query : string, limit : number, key : CallKey }
-        @description "Ask knowledge-search for every path and concept the learner has, for the top-bar search to narrow."
+        @description "Ask knowledge-search for the learner's paths and concepts matching the typed text."
         @tier "domain"
-      QUICK_SEARCH_ROWS -> external { sourceKey : string!, kindLabel : string!, hrefPrefix : string!, kindTone : string, rows : [KflowSearchRow] }
-        @description "The learner's paths, then their concepts, for the top-bar search."
+      QUICK_SEARCH_ROWS -> external { sourceKey : string!, kindLabel : string!, hrefPrefix : string!, kindTone : string, rows : [KflowSearchRow], searchTerm : string }
+        @description "The learner's matching paths, then their concepts, for the top-bar search, with the text they answer."
         @tier "domain"
     }
 
@@ -252,10 +254,13 @@ orbital KflowChrome {
       *.QUICK_SEARCH_LOAD -> QUICK_SEARCH_LOAD
       *.KNOWLEDGE_SEARCH_RESULT -> SEARCH_FEED_LOADED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
       *.KNOWLEDGE_FAILED -> SEARCH_FEED_FAILED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
-      QUICK_SEARCH_LOAD { }
-        @description "The top-bar search asked for the records it can suggest."
+      QUICK_SEARCH_LOAD {
+        searchTerm : string
+      }
+        @description "The top-bar search asked for the records matching the typed text."
         @tier "domain"
       SEARCH_FEED_LOADED {
+        query : string
         paths : [KflowSearchPathHit]!
         concepts : [KflowSearchConceptHit]!
       }
@@ -275,7 +280,7 @@ orbital KflowChrome {
         @tier "presentation"
       maxRows : number = 200
         @label "Most suggestions read"
-        @description "Most paths and most concepts read for the top-bar search."
+        @description "Most paths and most concepts suggested for one typed text."
         @tier "policy"
     }
   }

@@ -60,7 +60,13 @@ orbital KflowSettings {
   trait SettingsLanguage = Chrome.traits.KflowLanguagePicker {}
   trait SettingsThemeMenu = Chrome.traits.KflowThemeMenu {}
   trait SettingsSearch = Chrome.traits.KflowQuickSearch {}
-  trait SettingsSearchFeed = Chrome.traits.KflowSearchFeed {}
+  trait SettingsSearchFeed = Chrome.traits.KflowSearchFeed {
+    listens {
+      SettingsSearch.QUICK_SEARCH_LOAD -> QUICK_SEARCH_LOAD
+      *.KNOWLEDGE_SEARCH_RESULT -> SEARCH_FEED_LOADED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+      *.KNOWLEDGE_FAILED -> SEARCH_FEED_FAILED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+    }
+  }
 
   trait SettingsRoute = Chrome.traits.KflowChromeRoute {
   }

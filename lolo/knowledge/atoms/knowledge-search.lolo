@@ -1,6 +1,6 @@
 app knowledge-search [
   version: "1.0.0",
-  description: "knowledge-search — finds the signed-in learner's paths and concepts by name: KNOWLEDGE_SEARCH { query, limit, key } answers KNOWLEDGE_SEARCH_RESULT { key, paths, concepts }, each path with its id and title, each concept with the path it belongs to (graphId, route key, the path's title). A blank query lists everything up to the limit. The app's top-bar search, its results page and its companion all ask through this one input."
+  description: "knowledge-search — finds the signed-in learner's paths and concepts by name, the concept match and its limit answered by the store: KNOWLEDGE_SEARCH { query, limit, key } answers KNOWLEDGE_SEARCH_RESULT { key, paths, concepts }, each path with its id and title, each concept with the path it belongs to (graphId, route key, the path's title). A blank query lists everything up to the limit. The app's top-bar search, its results page and its companion all ask through this one input."
 ]
 type GraphPropertyValue = string | number | boolean | [string]
 type SearchPathRow = { id : string!, ownerId : string, name : string, title : string, updatedAt : instant }
@@ -23,7 +23,7 @@ orbital KnowledgeSearchOrbital {
     graphId : string
     nodeId : string
     nodeType : string
-    name : string
+    name : string = ""
     layer : number
     sequence : number
     properties : Map string GraphPropertyValue
@@ -33,6 +33,7 @@ orbital KnowledgeSearchOrbital {
     id : string!
     callKey : string = ""
     query : string = ""
+    askedQuery : string = ""
     limit : number = 0
     paths : [SearchPathRow] = []
   }
@@ -47,6 +48,7 @@ orbital KnowledgeSearchOrbital {
         (emit KNOWLEDGE_FAILED { action: "search", code: "AUTH_ERROR", error: "knowledge.search needs a signed-in learner", key: ?key })
       KNOWLEDGE_SEARCH -> loading when (validate/string @user.id)
         (set @entity.callKey ?key)
+        (set @entity.askedQuery (default ?query ""))
         (set @entity.query (str/lower (str/trim (default ?query ""))))
         (set @entity.limit (math/min @config.maxHits (math/max 1 (default ?limit @config.maxHits))))
         (fetch KnowledgePath { filter: (= (object/get @entity ownerId) @user.id), orderBy: "updatedAt:desc", limit: @config.maxPaths, emit: { success: SearchPathsLoaded, failure: SearchStoreFailed } })
@@ -56,10 +58,14 @@ orbital KnowledgeSearchOrbital {
       INIT -> idle
       SearchPathsLoaded -> loading
         (set @entity.paths ?data)
-        (fetch GraphNode { filter: (and (array/includes (array/map ?data (fn p (object/get @p id ""))) (object/get @entity graphId)) (= (object/get @entity nodeType) "Concept")), limit: @config.maxNodes, emit: { success: SearchConceptsLoaded, failure: SearchStoreFailed } })
+        (let ((ids (array/map ?data (fn p (object/get @p id "")))) (q @entity.query))
+          (if (= @q "")
+            (fetch GraphNode { filter: (and (array/includes @ids (object/get @entity graphId)) (= (object/get @entity nodeType) "Concept") (!= (object/get @entity name) "")), orderBy: "layer", limit: @entity.limit, emit: { success: SearchConceptsLoaded, failure: SearchStoreFailed } })
+            (fetch GraphNode { filter: (and (array/includes @ids (object/get @entity graphId)) (= (object/get @entity nodeType) "Concept") (str/includes (str/lower (object/get @entity name)) @q)), orderBy: "layer", limit: @entity.limit, emit: { success: SearchConceptsLoaded, failure: SearchStoreFailed } })))
       SearchConceptsLoaded -> idle
         (emit KNOWLEDGE_SEARCH_RESULT {
           key: (as @entity.callKey CallKey)
+          query: @entity.askedQuery
           paths: (array/take
             (array/filter
               (array/map @entity.paths (fn p { id: (object/get @p id ""), title: (let ((t (str/trim (default (object/get @p title "") "")))) (if (> (str/len @t) 0) @t (default (object/get @p name "") ""))) }))
@@ -76,7 +82,7 @@ orbital KnowledgeSearchOrbital {
                     name: (object/get @c name "")
                     pathTitle: (if (= @pr null) "" (let ((t (str/trim (default (object/get @pr title "") "")))) (if (> (str/len @t) 0) @t (default (object/get @pr name "") ""))))
                   })))
-              (fn h (and (!= @h.name "") (or (= @entity.query "") (str/includes (str/lower @h.name) @entity.query)))))
+              (fn h (!= @h.name "")))
             @entity.limit)
         })
       SearchStoreFailed -> idle
@@ -84,8 +90,8 @@ orbital KnowledgeSearchOrbital {
     }
 
     emits {
-      KNOWLEDGE_SEARCH_RESULT -> external { key : CallKey!, paths : [KnowledgePathHit]!, concepts : [KnowledgeConceptHit]! }
-        @description "The learner's paths and concepts whose name holds the query: paths with their id and title, concepts with the path they belong to."
+      KNOWLEDGE_SEARCH_RESULT -> external { key : CallKey!, query : string!, paths : [KnowledgePathHit]!, concepts : [KnowledgeConceptHit]! }
+        @description "The learner's paths and concepts whose name holds the query: paths with their id and title, concepts with the path they belong to, and the query exactly as it was asked."
         @tier "primary"
       KNOWLEDGE_FAILED -> external { action : string!, code : string!, error : string!, key : CallKey }
         @tier "primary"
@@ -115,10 +121,6 @@ orbital KnowledgeSearchOrbital {
       maxPaths : number = 500
         @label "Most paths"
         @description "Most of the learner's paths searched."
-        @tier "policy"
-      maxNodes : number = 20000
-        @label "Most concepts"
-        @description "Most concept rows read across the learner's paths."
         @tier "policy"
       maxHits : number = 200
         @label "Most hits"

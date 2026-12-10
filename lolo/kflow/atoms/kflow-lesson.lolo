@@ -396,7 +396,13 @@ orbital KflowLesson {
   trait LessonLanguage = Chrome.traits.KflowLanguagePicker {}
   trait LessonThemeMenu = Chrome.traits.KflowThemeMenu {}
   trait LessonSearch = Chrome.traits.KflowQuickSearch {}
-  trait LessonSearchFeed = Chrome.traits.KflowSearchFeed {}
+  trait LessonSearchFeed = Chrome.traits.KflowSearchFeed {
+    listens {
+      LessonSearch.QUICK_SEARCH_LOAD -> QUICK_SEARCH_LOAD
+      *.KNOWLEDGE_SEARCH_RESULT -> SEARCH_FEED_LOADED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+      *.KNOWLEDGE_FAILED -> SEARCH_FEED_FAILED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+    }
+  }
 
   trait LessonRoute = Chrome.traits.KflowChromeRoute {
   }

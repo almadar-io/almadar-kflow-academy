@@ -113,7 +113,13 @@ orbital KflowDashboard {
   trait DashboardLanguage = Chrome.traits.KflowLanguagePicker {}
   trait DashboardThemeMenu = Chrome.traits.KflowThemeMenu {}
   trait DashboardSearch = Chrome.traits.KflowQuickSearch {}
-  trait DashboardSearchFeed = Chrome.traits.KflowSearchFeed {}
+  trait DashboardSearchFeed = Chrome.traits.KflowSearchFeed {
+    listens {
+      DashboardSearch.QUICK_SEARCH_LOAD -> QUICK_SEARCH_LOAD
+      *.KNOWLEDGE_SEARCH_RESULT -> SEARCH_FEED_LOADED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+      *.KNOWLEDGE_FAILED -> SEARCH_FEED_FAILED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+    }
+  }
   trait DashboardRoute = Chrome.traits.KflowChromeRoute {}
 
   trait PathDeleteConfirm = Confirmation.traits.ConfirmActionConfirmation -> PathDeleteTarget [optimistic] {

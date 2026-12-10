@@ -134,7 +134,13 @@ orbital KflowImportOrbital {
   trait ImportLanguage = Chrome.traits.KflowLanguagePicker {}
   trait ImportThemeMenu = Chrome.traits.KflowThemeMenu {}
   trait ImportSearch = Chrome.traits.KflowQuickSearch {}
-  trait ImportSearchFeed = Chrome.traits.KflowSearchFeed {}
+  trait ImportSearchFeed = Chrome.traits.KflowSearchFeed {
+    listens {
+      ImportSearch.QUICK_SEARCH_LOAD -> QUICK_SEARCH_LOAD
+      *.KNOWLEDGE_SEARCH_RESULT -> SEARCH_FEED_LOADED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+      *.KNOWLEDGE_FAILED -> SEARCH_FEED_FAILED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+    }
+  }
   trait ImportRoute = Chrome.traits.KflowChromeRoute {}
   trait ImportAiLayout = Chrome.traits.KflowAppLayout { config { contentTrait: @trait.ImportAi, sidebarTrait: @trait.ImportRecent, headerTrait: @trait.ImportSearch, headerTraits: [@trait.ImportThemeMenu] } }
 

@@ -131,6 +131,7 @@ orbital Rows = Postgres.orbitals.RowStorePostgresOrbital {
         password: "POSTGRES_PASSWORD"
         sslmode: "disable"
         pool: "postgresSessions"
+        queryCapabilities: { leaves: ["compare", "member", "hasElement", "contains", "isNull"], combinators: ["all", "any", "not"], compareOps: ["==", "!=", "<", "<=", ">", ">="], orderableFields: { kind: "every-field" }, window: true, exactTotal: true, idsOnly: true, nearest: true, indexes: "runtime", schema: true }
       }
     }
   }
@@ -958,6 +959,13 @@ orbital Nudges = Suggest.orbitals.AgentSuggestionsOrbital {
 orbital Graph = KGraph.orbitals.KnowledgeGraphOrbital {
   entities {
     Learner: Learner
+  }
+  traits {
+    ConceptIndex {
+      config {
+        canonicalNearest: true
+      }
+    }
   }
 }
 

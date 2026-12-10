@@ -79,7 +79,13 @@ orbital KflowSearch {
   trait SearchLanguage = Chrome.traits.KflowLanguagePicker {}
   trait SearchThemeMenu = Chrome.traits.KflowThemeMenu {}
   trait SearchBox = Chrome.traits.KflowQuickSearch {}
-  trait SearchBoxFeed = Chrome.traits.KflowSearchFeed {}
+  trait SearchBoxFeed = Chrome.traits.KflowSearchFeed {
+    listens {
+      SearchBox.QUICK_SEARCH_LOAD -> QUICK_SEARCH_LOAD
+      *.KNOWLEDGE_SEARCH_RESULT -> SEARCH_FEED_LOADED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+      *.KNOWLEDGE_FAILED -> SEARCH_FEED_FAILED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+    }
+  }
   trait SearchRoute = Chrome.traits.KflowChromeRoute {}
 
   trait SearchResults = SearchAll.traits.GlobalSearch -> KflowSearchQuery {
@@ -155,7 +161,7 @@ orbital KflowSearch {
     }
 
     listens {
-      *.MODULE_SEARCH_REQUESTED -> MODULE_SEARCH_REQUESTED when (or (== ?moduleKey "paths") (== ?moduleKey "concepts"))
+      SearchResults.MODULE_SEARCH_REQUESTED -> MODULE_SEARCH_REQUESTED when (or (== ?moduleKey "paths") (== ?moduleKey "concepts"))
       *.KNOWLEDGE_SEARCH_RESULT -> PATHS_FOUND when (= ?key (str/concat @config.prefix "|SearchAnswers|paths"))
       *.KNOWLEDGE_SEARCH_RESULT -> CONCEPTS_FOUND when (= ?key (str/concat @config.prefix "|SearchAnswers|concepts"))
       *.KNOWLEDGE_FAILED -> PATHS_FAILED when (= ?key (str/concat @config.prefix "|SearchAnswers|paths"))

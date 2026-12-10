@@ -64,7 +64,13 @@ orbital KflowOnboarding {
   trait StartLanguage = Chrome.traits.KflowLanguagePicker {}
   trait StartThemeMenu = Chrome.traits.KflowThemeMenu {}
   trait StartSearch = Chrome.traits.KflowQuickSearch {}
-  trait StartSearchFeed = Chrome.traits.KflowSearchFeed {}
+  trait StartSearchFeed = Chrome.traits.KflowSearchFeed {
+    listens {
+      StartSearch.QUICK_SEARCH_LOAD -> QUICK_SEARCH_LOAD
+      *.KNOWLEDGE_SEARCH_RESULT -> SEARCH_FEED_LOADED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+      *.KNOWLEDGE_FAILED -> SEARCH_FEED_FAILED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+    }
+  }
 
   trait StartRoute = Chrome.traits.KflowChromeRoute {
   }

@@ -79,7 +79,13 @@ orbital KflowConnection {
   trait ConnectionLanguage = Chrome.traits.KflowLanguagePicker {}
   trait ConnectionThemeMenu = Chrome.traits.KflowThemeMenu {}
   trait ConnectionSearch = Chrome.traits.KflowQuickSearch {}
-  trait ConnectionSearchFeed = Chrome.traits.KflowSearchFeed {}
+  trait ConnectionSearchFeed = Chrome.traits.KflowSearchFeed {
+    listens {
+      ConnectionSearch.QUICK_SEARCH_LOAD -> QUICK_SEARCH_LOAD
+      *.KNOWLEDGE_SEARCH_RESULT -> SEARCH_FEED_LOADED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+      *.KNOWLEDGE_FAILED -> SEARCH_FEED_FAILED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+    }
+  }
 
   trait ConnectionRoute = Chrome.traits.KflowChromeRoute {
   }

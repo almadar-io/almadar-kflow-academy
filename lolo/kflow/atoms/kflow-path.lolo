@@ -110,7 +110,13 @@ orbital KflowPath {
   trait PathLanguage = Chrome.traits.KflowLanguagePicker {}
   trait PathThemeMenu = Chrome.traits.KflowThemeMenu {}
   trait PathSearch = Chrome.traits.KflowQuickSearch {}
-  trait PathSearchFeed = Chrome.traits.KflowSearchFeed {}
+  trait PathSearchFeed = Chrome.traits.KflowSearchFeed {
+    listens {
+      PathSearch.QUICK_SEARCH_LOAD -> QUICK_SEARCH_LOAD
+      *.KNOWLEDGE_SEARCH_RESULT -> SEARCH_FEED_LOADED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+      *.KNOWLEDGE_FAILED -> SEARCH_FEED_FAILED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+    }
+  }
 
   trait PathRoute = Chrome.traits.KflowChromeRoute {
   }

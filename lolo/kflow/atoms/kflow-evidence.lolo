@@ -134,7 +134,13 @@ orbital KflowEvidence {
   trait ResearchLanguage = Chrome.traits.KflowLanguagePicker {}
   trait ResearchThemeMenu = Chrome.traits.KflowThemeMenu {}
   trait ResearchSearch = Chrome.traits.KflowQuickSearch {}
-  trait ResearchSearchFeed = Chrome.traits.KflowSearchFeed {}
+  trait ResearchSearchFeed = Chrome.traits.KflowSearchFeed {
+    listens {
+      ResearchSearch.QUICK_SEARCH_LOAD -> QUICK_SEARCH_LOAD
+      *.KNOWLEDGE_SEARCH_RESULT -> SEARCH_FEED_LOADED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+      *.KNOWLEDGE_FAILED -> SEARCH_FEED_FAILED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+    }
+  }
   trait ResearchRoute = Chrome.traits.KflowChromeRoute {}
 
   trait EvidenceDrawer -> EvidenceView {
