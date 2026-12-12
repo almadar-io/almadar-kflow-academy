@@ -105,11 +105,10 @@ These are fixed in the program, and change only by editing it (see [Change it](#
 
 Everything KFlow does is written in `.lolo` under [`lolo/`](lolo):
 
-- `lolo/kflow/` holds the app's pages: the landing page, the dashboard, a path, a lesson, import, settings and the companion.
-- `lolo/knowledge/` holds the knowledge base: the graph of concepts, goals, expanding a level, explaining a concept, practice, answers and the feed.
+- `lolo/kflow/organisms/` holds the app: `kflow.lolo` composes `std-kflow` from `@almadar-io/behaviors` (the one copy of KFlow's pages, atoms and knowledge base, also served at kflow.almadar.io) and `kflow-auth.lolo` is the sign-in issuer.
 - `lolo/learning/` holds the interactive instruments lessons embed (a pendulum, a Galton board, a unit circle and more).
 
-`kflow.lolo` composes `std-kflow.lolo` (the KFlow hosted at kflow.almadar.io) and points every model call at your server. After an edit, check it, rebuild `dist/` and restart. The rebuild needs about 3 GB of free memory.
+`kflow.lolo` composes `std-kflow` and points every model call at your server. After an edit, check it, rebuild `dist/` and restart. The rebuild needs about 3 GB of free memory.
 
 ```bash
 npm install
@@ -119,7 +118,7 @@ docker build -t registry.almadar.io/almadar/kflow:edge .
 docker compose up -d
 ```
 
-The tests for the atoms are in [`lolo/spec/`](lolo/spec). Run them with `npx orb goldens lolo/spec`.
+The tests for KFlow's atoms live beside the atoms in `@almadar-io/behaviors` (`spec/kflow`, `spec/knowledge`); `lolo/spec` keeps the instruments' tests.
 
 Learn the language at [orb.almadar.io](https://orb.almadar.io).
 

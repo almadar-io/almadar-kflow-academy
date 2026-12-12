@@ -22,7 +22,7 @@ app kflow [
 
 ;; @capabilities "learning app, knowledge map, local model, self-hosted"
 
-uses Kflow from "kflow/std-kflow"
+uses Kflow from "almadar-behaviors/std-kflow"
 
 orbital Rows = Kflow.orbitals.Rows {
   traits {
@@ -44,35 +44,11 @@ orbital Api = Kflow.orbitals.Api {
   }
 }
 
-orbital LandingEN = Kflow.orbitals.LandingEN {
-  traits {
-    LandingENKflowLandingAnalytics {
-      config {
-        endpoint: ""
-      }
-    }
-  }
-}
+orbital StoryEN = Kflow.orbitals.StoryEN {}
 
-orbital LandingAR = Kflow.orbitals.LandingAR {
-  traits {
-    LandingARKflowLandingAnalytics {
-      config {
-        endpoint: ""
-      }
-    }
-  }
-}
+orbital StoryAR = Kflow.orbitals.StoryAR {}
 
-orbital LandingSL = Kflow.orbitals.LandingSL {
-  traits {
-    LandingSLKflowLandingAnalytics {
-      config {
-        endpoint: ""
-      }
-    }
-  }
-}
+orbital StorySL = Kflow.orbitals.StorySL {}
 
 orbital DashboardEN = Kflow.orbitals.DashboardEN {
   traits {
@@ -1041,5 +1017,11 @@ orbital Import = Kflow.orbitals.Import {
     Learner: Learner
   }
 }
+
+orbital Value = Kflow.orbitals.Value {}
+
+orbital Sharing = Kflow.orbitals.Sharing {}
+
+orbital ResearchEN = Kflow.orbitals.ResearchEN {}
 
 orbital NotFound = Kflow.orbitals.NotFound {}
