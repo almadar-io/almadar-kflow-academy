@@ -989,10 +989,10 @@ orbital KflowLesson {
       LessonNote.NOTE_SAVED -> NOTE_SAVED
       NoteDeleteConfirm.NOTE_DELETE_CONFIRMED -> NOTE_DELETE_CONFIRMED
       QuestionDeleteConfirm.QUESTION_DELETE_CONFIRMED -> QUESTION_DELETE_CONFIRMED
-      VizPredict.LEARN_ROUND_COMPLETE -> VIZ_ROUND_COMPLETE
-      VizClassify.LEARN_ROUND_COMPLETE -> VIZ_ROUND_COMPLETE
-      VizEstimate.LEARN_ROUND_COMPLETE -> VIZ_ROUND_COMPLETE
-      VizArrangement.LEARN_ROUND_COMPLETE -> VIZ_ROUND_COMPLETE
+      VizPredictModel.LEARN_ROUND_COMPLETE -> VIZ_ROUND_COMPLETE
+      VizClassifyModel.LEARN_ROUND_COMPLETE -> VIZ_ROUND_COMPLETE
+      VizEstimateModel.LEARN_ROUND_COMPLETE -> VIZ_ROUND_COMPLETE
+      VizArrangementModel.LEARN_ROUND_COMPLETE -> VIZ_ROUND_COMPLETE
       VIZ_ROUND_COMPLETE {
         score : number
         total : number
@@ -1882,9 +1882,12 @@ orbital KflowLesson {
     }
   }
 
-  trait VizPredict = Predict.traits.PredictSim {
+  trait VizPredictModel = Predict.traits.PredictModel {
     listens {
       LessonViz.VIZ_ROSTER_PREDICT -> ROSTER_LOADED
+      VizPredict.PREDICT_PICKED -> PREDICT
+      VizPredict.NEXT_PRESSED -> NEXT
+      VizPredict.RETRY_PRESSED -> RETRY
     }
 
     config {
@@ -1893,9 +1896,19 @@ orbital KflowLesson {
     }
   }
 
-  trait VizClassify = Classify.traits.LearnClassifySim {
+  trait VizPredict = Predict.traits.PredictSim {
+    listens {
+      VizPredictModel.PREDICT_SCENE -> PREDICT_SCENE
+    }
+  }
+
+  trait VizClassifyModel = Classify.traits.LearnClassifyModel {
     listens {
       LessonViz.VIZ_ROSTER_CLASSIFY -> ROSTER_LOADED
+      VizClassify.CATEGORY_PICKED -> PICK
+      VizClassify.ADVANCE_PRESSED -> ADVANCE
+      VizClassify.RETRY_PRESSED -> RETRY
+      VizClassify.TOGGLE_RUN_PRESSED -> TOGGLE_RUN
     }
 
     config {
@@ -1904,9 +1917,19 @@ orbital KflowLesson {
     }
   }
 
-  trait VizStepper = Stepper.traits.LearnStepperSim {
+  trait VizClassify = Classify.traits.LearnClassifySim {
+    listens {
+      VizClassifyModel.CLASSIFY_SCENE -> CLASSIFY_SCENE
+    }
+  }
+
+  trait VizStepperModel = Stepper.traits.LearnStepperModel {
     listens {
       LessonViz.VIZ_ROSTER_STEPPER -> ROSTER_LOADED
+      VizStepper.NEXT_PRESSED -> NEXT
+      VizStepper.PREV_PRESSED -> PREV
+      VizStepper.FILTER_PICKED -> FILTER_CATEGORY
+      VizStepper.RESET_PRESSED -> RESET_STEPPER
     }
 
     config {
@@ -1915,9 +1938,17 @@ orbital KflowLesson {
     }
   }
 
-  trait VizDiagram = Diagram.traits.LearnDiagramSim {
+  trait VizStepper = Stepper.traits.LearnStepperSim {
+    listens {
+      VizStepperModel.LEARN_STEPPER_SCENE -> LEARN_STEPPER_SCENE
+    }
+  }
+
+  trait VizDiagramModel = Diagram.traits.LearnDiagramModel {
     listens {
       LessonViz.VIZ_ROSTER_DIAGRAM -> ROSTER_LOADED
+      VizDiagram.PART_PICKED -> SELECT_PART
+      VizDiagram.CLEAR_PRESSED -> CLEAR_PART
     }
 
     config {
@@ -1926,9 +1957,19 @@ orbital KflowLesson {
     }
   }
 
-  trait VizEstimate = Estimate.traits.EstimateSim {
+  trait VizDiagram = Diagram.traits.LearnDiagramSim {
+    listens {
+      VizDiagramModel.LEARN_DIAGRAM_SCENE -> LEARN_DIAGRAM_SCENE
+    }
+  }
+
+  trait VizEstimateModel = Estimate.traits.EstimateModel {
     listens {
       LessonViz.VIZ_ROSTER_ESTIMATE -> ROSTER_LOADED
+      VizEstimate.ESTIMATE_SET -> SET_ESTIMATE
+      VizEstimate.LOCK_IN_PRESSED -> LOCK_IN
+      VizEstimate.NEXT_PRESSED -> NEXT
+      VizEstimate.RETRY_PRESSED -> RETRY
     }
 
     config {
@@ -1937,9 +1978,17 @@ orbital KflowLesson {
     }
   }
 
-  trait VizScenario = Scenario.traits.ScenarioSim {
+  trait VizEstimate = Estimate.traits.EstimateSim {
+    listens {
+      VizEstimateModel.ESTIMATE_SCENE -> ESTIMATE_SCENE
+    }
+  }
+
+  trait VizScenarioModel = Scenario.traits.ScenarioModel {
     listens {
       LessonViz.VIZ_ROSTER_SCENARIO -> ROSTER_LOADED
+      VizScenario.CHOOSE_PICKED -> CHOOSE
+      VizScenario.RESTART_PRESSED -> RESTART
     }
 
     config {
@@ -1948,9 +1997,19 @@ orbital KflowLesson {
     }
   }
 
-  trait VizArrangement = Arrangement.traits.LearnArrangementSim {
+  trait VizScenario = Scenario.traits.ScenarioSim {
+    listens {
+      VizScenarioModel.SCENARIO_SCENE -> SCENARIO_SCENE
+    }
+  }
+
+  trait VizArrangementModel = Arrangement.traits.LearnArrangementModel {
     listens {
       LessonViz.VIZ_ROSTER_ARRANGEMENT -> ROSTER_LOADED
+      VizArrangement.PLACE_PICKED -> PLACE
+      VizArrangement.UNDO_PRESSED -> UNDO
+      VizArrangement.CHECK_PRESSED -> CHECK
+      VizArrangement.RETRY_PRESSED -> RETRY
     }
 
     config {
@@ -1959,14 +2018,29 @@ orbital KflowLesson {
     }
   }
 
-  trait VizTrace = TracePlayer.traits.TracePlayerSim {
+  trait VizArrangement = Arrangement.traits.LearnArrangementSim {
+    listens {
+      VizArrangementModel.ARRANGEMENT_SCENE -> ARRANGEMENT_SCENE
+    }
+  }
+
+  trait VizTraceModel = TracePlayer.traits.TracePlayerModel {
     listens {
       LessonViz.VIZ_ROSTER_TRACE_PLAYER -> ROSTER_LOADED
+      VizTrace.TOGGLE_RUN_PRESSED -> TOGGLE_RUN
+      VizTrace.SPEED_PICKED -> SPEED_SET
+      VizTrace.RESTART_PRESSED -> RESTART
     }
 
     config {
       rosterSource: "event"
       matchMode: "std-learn-trace-player"
+    }
+  }
+
+  trait VizTrace = TracePlayer.traits.TracePlayerSim {
+    listens {
+      VizTraceModel.TRACE_SCENE -> TRACE_SCENE
     }
   }
 
@@ -2088,5 +2162,5 @@ orbital KflowLesson {
     }
   }
 
-  page "/paths/:graphId/concepts/:routeKey" as KflowLessonPage -> LessonLayout, LessonBody, LessonParse, LessonRecent, LessonRoute, LessonAsk, LessonNote, LessonViz, LessonVizGen, LessonVizGenTools, LessonVizGenLlm, LessonVizGenChatRequest, LessonVizGenChatRequestDelay, LessonVizGenChatRequestDeadline, LessonVizGenChatHttp, LessonVizGenChatHttpFrame, NoteDeleteConfirm, QuestionDeleteConfirm, VizPredict, VizClassify, VizStepper, VizDiagram, VizEstimate, VizScenario, VizArrangement, VizTrace, LessonLanguage, LessonThemeMenu, LessonSearch, LessonSearchFeed
+  page "/paths/:graphId/concepts/:routeKey" as KflowLessonPage -> LessonLayout, LessonBody, LessonParse, LessonRecent, LessonRoute, LessonAsk, LessonNote, LessonViz, LessonVizGen, LessonVizGenTools, LessonVizGenLlm, LessonVizGenChatRequest, LessonVizGenChatRequestDelay, LessonVizGenChatRequestDeadline, LessonVizGenChatHttp, LessonVizGenChatHttpFrame, NoteDeleteConfirm, QuestionDeleteConfirm, VizPredictModel, VizPredict, VizClassifyModel, VizClassify, VizStepperModel, VizStepper, VizDiagramModel, VizDiagram, VizEstimateModel, VizEstimate, VizScenarioModel, VizScenario, VizArrangementModel, VizArrangement, VizTraceModel, VizTrace, LessonLanguage, LessonThemeMenu, LessonSearch, LessonSearchFeed
 }

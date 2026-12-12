@@ -1079,26 +1079,11 @@ orbital KflowImportOrbital {
     }
   }
 
-  trait ImportProposal = Proposal.traits.AgentProposalWorkflow {
+  trait ImportProposalModel = Proposal.traits.AgentProposalModel {
     config {
       slot: drawer
       withInputForm: false
-      heading: (i18n/t "import.ai")
-      headingIcon: sparkles
       framing: "Map these documents into learning-path items."
-      patternForItems: data-list
-      inputText: (i18n/t "import.proposal.input")
-      startButton: (i18n/t "import.proposal.start")
-      workingText: (i18n/t "import.proposal.working")
-      summaryTitle: (i18n/t "import.proposal.summary")
-      itemsTitle: (i18n/t "import.proposal.items")
-      feedbackText: (i18n/t "import.proposal.feedback")
-      approveButton: (i18n/t "import.proposal.approve")
-      reviseButton: (i18n/t "import.proposal.revise")
-      discardButton: (i18n/t "import.proposal.discard")
-      cancelButton: (i18n/t "import.proposal.cancel")
-      retryButton: (i18n/t "import.proposal.retry")
-      fieldsForItems: [{ name: targetEntity, label: "Type", variant: badge }, { name: title, label: "Title", variant: h4 }, { name: parentRef, label: "Under", variant: caption }]
     }
     listens {
       ImportAi.PROPOSAL_REQUESTED -> PROPOSAL_REQUESTED
@@ -1117,17 +1102,51 @@ orbital KflowImportOrbital {
       DISCARD
       RETRY
       START_TYPED
+      ImportProposal.INPUT_CHANGED_PICKED -> INPUT_CHANGED
+      ImportProposal.FEEDBACK_CHANGED_PICKED -> FEEDBACK_CHANGED
+      ImportProposal.ITEM_PICKED -> ITEM_PICK
+      ImportProposal.CANCEL_PRESSED -> CANCEL
+      ImportProposal.CLOSE_PRESSED -> CLOSE
+      ImportProposal.APPROVE_PRESSED -> APPROVE
+      ImportProposal.REVISE_PRESSED -> REVISE
+      ImportProposal.DISCARD_PRESSED -> DISCARD
+      ImportProposal.RETRY_PRESSED -> RETRY
+      ImportProposal.START_PRESSED -> START_TYPED
+    }
+  }
+
+  trait ImportProposal = Proposal.traits.AgentProposalWorkflow {
+    config {
+      slot: drawer
+      heading: (i18n/t "import.ai")
+      headingIcon: sparkles
+      patternForItems: data-list
+      inputText: (i18n/t "import.proposal.input")
+      startButton: (i18n/t "import.proposal.start")
+      workingText: (i18n/t "import.proposal.working")
+      summaryTitle: (i18n/t "import.proposal.summary")
+      itemsTitle: (i18n/t "import.proposal.items")
+      feedbackText: (i18n/t "import.proposal.feedback")
+      approveButton: (i18n/t "import.proposal.approve")
+      reviseButton: (i18n/t "import.proposal.revise")
+      discardButton: (i18n/t "import.proposal.discard")
+      cancelButton: (i18n/t "import.proposal.cancel")
+      retryButton: (i18n/t "import.proposal.retry")
+      fieldsForItems: [{ name: targetEntity, label: "Type", variant: badge }, { name: title, label: "Title", variant: h4 }, { name: parentRef, label: "Under", variant: caption }]
+    }
+    listens {
+      ImportProposalModel.AGENT_PROPOSAL_SCENE -> AGENT_PROPOSAL_SCENE
     }
   }
   trait ImportProposalLoop = Proposal.traits.AgentProposalLoop {
     config {
-      tools: [{ event: ImportProposal.PROPOSE, fireAndForget: true, roles: ["learner"] }]
+      tools: [{ event: ImportProposalModel.PROPOSE, fireAndForget: true, roles: ["learner"] }]
       instructions: "You turn the learner's documents into items for a KFlow learning path. Read the documents and the target given as background, then call the proposal tool exactly once with a short summary and the list of items. Every item is a flat map of strings: ref (unique, short, stable, e.g. c1, l1, f1), targetEntity (exactly one of Concept, Lesson, FlashCard, LearningGoal), title, parentRef (the ref of the item it sits under, or empty for a top-level item), content (the text of the item: for a Concept a one-sentence definition, for a Lesson the lesson body in markdown, for a LearningGoal what the learner wants to achieve, for a FlashCard the answer), and for a FlashCard also front (the question) and back (the answer). Structure: when the target is a new path, begin with one LearningGoal for the whole path; make each major topic of the documents a Concept whose parentRef is the goal, each sub-topic a Concept whose parentRef is its topic; give a Concept a Lesson (parentRef = that concept) only when the documents explain it in more than a sentence; give a FlashCard (parentRef = the concept it tests) for each definition, fact or question worth recalling. When the target is an existing path, do not create a LearningGoal; attach new Concepts at the top level and reuse nothing you cannot see. Use only what the documents say; never invent facts. Keep titles short, one idea per item, and follow the learner's instruction when one is given. Do not call the tool again unless asked to revise. Write the items in the same language as the documents."
       maxSteps: 4
     }
     listens {
-      ImportProposal.PROPOSAL_RUN_REQUESTED -> CONVERSE
-      ImportProposal.PROPOSAL_CANCELLED -> CANCEL
+      ImportProposalModel.PROPOSAL_RUN_REQUESTED -> CONVERSE
+      ImportProposalModel.PROPOSAL_CANCELLED -> CANCEL
       ImportProposalLlm.LLM_TOOLS_REQUESTED -> ToolsRequested
       ImportProposalLlm.LLM_TOOLS_STEP -> ToolsStep
       ImportProposalLlm.LLM_CALL_TOOLS_RESULT -> ToolsReplied
@@ -1222,5 +1241,5 @@ orbital KflowImportOrbital {
   }
 
   page "/import" as ImportPage -> ImportLayout, ImportBody, ImportRecent, ImportRoute, ImportLanguage, ImportThemeMenu, ImportSearch, ImportSearchFeed
-  page "/import/ai" as ImportAiPage -> ImportAiLayout, ImportAi, ImportProposal, ImportProposalLoop, ImportProposalLlm, ImportProposalChatRequest, ImportProposalChatRequestDelay, ImportProposalChatRequestDeadline, ImportProposalChatHttp, ImportProposalChatHttpFrame, ImportRecent, ImportRoute, ImportLanguage, ImportThemeMenu, ImportSearch, ImportSearchFeed
+  page "/import/ai" as ImportAiPage -> ImportAiLayout, ImportAi, ImportProposalModel, ImportProposal, ImportProposalLoop, ImportProposalLlm, ImportProposalChatRequest, ImportProposalChatRequestDelay, ImportProposalChatRequestDeadline, ImportProposalChatHttp, ImportProposalChatHttpFrame, ImportRecent, ImportRoute, ImportLanguage, ImportThemeMenu, ImportSearch, ImportSearchFeed
 }

@@ -88,14 +88,10 @@ orbital KflowSearch {
   }
   trait SearchRoute = Chrome.traits.KflowChromeRoute {}
 
-  trait SearchResults = SearchAll.traits.GlobalSearch -> KflowSearchQuery {
+  trait SearchResultsModel = SearchAll.traits.GlobalSearchModel -> KflowSearchQuery {
     config {
       modules: "paths,concepts"
       saveHistory: false
-      placeholder: (i18n/t "search.placeholder")
-      helperText: ""
-      moduleLabels: { paths: (i18n/t "search.paths"), concepts: (i18n/t "search.concepts") }
-      badgeLabels: { path: (i18n/t "search.path"), concept: (i18n/t "search.concept") }
     }
     listens {
       SEARCH {
@@ -123,7 +119,37 @@ orbital KflowSearch {
         remaining : number!
       }
       *.SEARCH_RESULTS -> SEARCH_RESULTS
+      SearchResults.SEARCH_SUBMITTED -> SEARCH
+      SearchResults.HIT_PICKED -> HIT_OPENED
       SearchFromAddress.ROUTE_QUERY -> SEARCH
+    }
+  }
+
+  trait SearchResults = SearchAll.traits.GlobalSearch {
+    config {
+      placeholder: (i18n/t "search.placeholder")
+      helperText: ""
+      moduleLabels: { paths: (i18n/t "search.paths"), concepts: (i18n/t "search.concepts") }
+      badgeLabels: { path: (i18n/t "search.path"), concept: (i18n/t "search.concept") }
+    }
+    listens {
+      SearchResultsModel.GLOBAL_SEARCH_SCENE -> GLOBAL_SEARCH_SCENE
+      SEARCH {
+        queryText : string
+        typeFilter : string
+        scopeClientId : string
+        scopePersonId : string
+        scopeFrom : string
+        scopeTo : string
+        value : string
+        searchTerm : string
+      }
+      HIT_OPENED {
+        moduleKey : string
+        id : string
+        href : string
+        kind : string
+      }
     }
   }
 
@@ -161,12 +187,12 @@ orbital KflowSearch {
     }
 
     listens {
-      SearchResults.MODULE_SEARCH_REQUESTED -> MODULE_SEARCH_REQUESTED when (or (== ?moduleKey "paths") (== ?moduleKey "concepts"))
+      SearchResultsModel.MODULE_SEARCH_REQUESTED -> MODULE_SEARCH_REQUESTED when (or (== ?moduleKey "paths") (== ?moduleKey "concepts"))
       *.KNOWLEDGE_SEARCH_RESULT -> PATHS_FOUND when (= ?key (str/concat @config.prefix "|SearchAnswers|paths"))
       *.KNOWLEDGE_SEARCH_RESULT -> CONCEPTS_FOUND when (= ?key (str/concat @config.prefix "|SearchAnswers|concepts"))
       *.KNOWLEDGE_FAILED -> PATHS_FAILED when (= ?key (str/concat @config.prefix "|SearchAnswers|paths"))
       *.KNOWLEDGE_FAILED -> CONCEPTS_FAILED when (= ?key (str/concat @config.prefix "|SearchAnswers|concepts"))
-      SearchResults.SEARCH_HIT_OPENED -> HIT_CHOSEN
+      SearchResultsModel.SEARCH_HIT_OPENED -> HIT_CHOSEN
       MODULE_SEARCH_REQUESTED {
         moduleKey : string!
         queryText : string!
@@ -220,5 +246,5 @@ orbital KflowSearch {
     }
   }
 
-  page "/search/:q" as KflowSearchPage -> SearchLayout, SearchResults, SearchFromAddress, SearchAnswers, SearchRecent, SearchRoute, SearchLanguage, SearchThemeMenu, SearchBox, SearchBoxFeed
+  page "/search/:q" as KflowSearchPage -> SearchLayout, SearchResultsModel, SearchResults, SearchFromAddress, SearchAnswers, SearchRecent, SearchRoute, SearchLanguage, SearchThemeMenu, SearchBox, SearchBoxFeed
 }
