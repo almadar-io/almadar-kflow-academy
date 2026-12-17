@@ -51,6 +51,7 @@ orbital StoryAR = Kflow.orbitals.StoryAR {}
 orbital StorySL = Kflow.orbitals.StorySL {}
 
 orbital DashboardEN = Kflow.orbitals.DashboardEN {
+  config { legacyMap: true }
   traits {
     DashboardENOriginatorLlm {
       config {
@@ -78,6 +79,7 @@ orbital DashboardEN = Kflow.orbitals.DashboardEN {
 }
 
 orbital DashboardAR = Kflow.orbitals.DashboardAR {
+  config { legacyMap: true }
   traits {
     DashboardAROriginatorLlm {
       config {
@@ -105,6 +107,7 @@ orbital DashboardAR = Kflow.orbitals.DashboardAR {
 }
 
 orbital DashboardSL = Kflow.orbitals.DashboardSL {
+  config { legacyMap: true }
   traits {
     DashboardSLOriginatorLlm {
       config {
@@ -478,11 +481,26 @@ orbital ConnectionSL = Kflow.orbitals.ConnectionSL {}
 
 orbital Learner = Kflow.orbitals.Learner {}
 
-orbital KflowCompanionEN = Kflow.orbitals.KflowCompanionEN {}
+orbital KflowCompanionEN = Kflow.orbitals.KflowCompanionEN {
+  entities {
+    LearnerKflowSuggestion: LearnerKflowSuggestion
+    LearnerKflowAssistantRun: LearnerKflowAssistantRun
+  }
+}
 
-orbital KflowCompanionAR = Kflow.orbitals.KflowCompanionAR {}
+orbital KflowCompanionAR = Kflow.orbitals.KflowCompanionAR {
+  entities {
+    LearnerKflowSuggestion: LearnerKflowSuggestion
+    LearnerKflowAssistantRun: LearnerKflowAssistantRun
+  }
+}
 
-orbital KflowCompanionSL = Kflow.orbitals.KflowCompanionSL {}
+orbital KflowCompanionSL = Kflow.orbitals.KflowCompanionSL {
+  entities {
+    LearnerKflowSuggestion: LearnerKflowSuggestion
+    LearnerKflowAssistantRun: LearnerKflowAssistantRun
+  }
+}
 
 orbital KflowAssistant = Kflow.orbitals.KflowAssistant {
   entities {
@@ -816,7 +834,12 @@ orbital Answer = Kflow.orbitals.Answer {
 
 orbital Context = Kflow.orbitals.Context {}
 
+orbital KflowLook = Kflow.orbitals.KflowLook {}
+
 orbital Relink = Kflow.orbitals.Relink {
+  entities {
+    Learner: Learner
+  }
   traits {
     RelinkRelinker {
       config {
@@ -1018,10 +1041,23 @@ orbital Import = Kflow.orbitals.Import {
   }
 }
 
-orbital Value = Kflow.orbitals.Value {}
+orbital Value = Kflow.orbitals.Value {
+  entities {
+    Learner: Learner
+    ConceptClaim: ResearchENKflowClaim
+  }
+}
 
-orbital Sharing = Kflow.orbitals.Sharing {}
+orbital Sharing = Kflow.orbitals.Sharing {
+  entities {
+    Learner: Learner
+  }
+}
 
-orbital ResearchEN = Kflow.orbitals.ResearchEN {}
+orbital ResearchEN = Kflow.orbitals.ResearchEN {
+  entities {
+    Learner: Learner
+  }
+}
 
 orbital NotFound = Kflow.orbitals.NotFound {}
