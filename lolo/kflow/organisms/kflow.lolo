@@ -53,6 +53,7 @@ orbital StorySL = Kflow.orbitals.StorySL {}
 orbital DashboardEN = Kflow.orbitals.DashboardEN {
   config { legacyMap: true }
   traits {
+    DashboardENMapFlow { config { map: false } }
     DashboardENOriginatorLlm {
       config {
         provider: lmstudio
@@ -81,6 +82,7 @@ orbital DashboardEN = Kflow.orbitals.DashboardEN {
 orbital DashboardAR = Kflow.orbitals.DashboardAR {
   config { legacyMap: true }
   traits {
+    DashboardARMapFlow { config { map: false } }
     DashboardAROriginatorLlm {
       config {
         provider: lmstudio
@@ -109,6 +111,7 @@ orbital DashboardAR = Kflow.orbitals.DashboardAR {
 orbital DashboardSL = Kflow.orbitals.DashboardSL {
   config { legacyMap: true }
   traits {
+    DashboardSLMapFlow { config { map: false } }
     DashboardSLOriginatorLlm {
       config {
         provider: lmstudio
