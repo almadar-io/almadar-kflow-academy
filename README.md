@@ -124,4 +124,4 @@ Learn the language at [orb.almadar.io](https://orb.almadar.io).
 
 ## License
 
-[FSL-1.1-ALv2](LICENSE): use it, change it and run it for anything except a competing commercial product; each release becomes Apache 2.0 two years later.
+[MIT](LICENSE).

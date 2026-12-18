@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "KFlow: name what you want to understand and learn it as a map, with lessons that make you think. A .lolo program served by Orb, running on your own models.",
   "type": "module",
-  "license": "FSL-1.1-ALv2",
+  "license": "MIT",
   "homepage": "https://kflow.almadar.io",
   "files": [
     "lolo",
