@@ -4,7 +4,7 @@
 services:
   kflow:
     image: registry.almadar.io/almadar/kflow:edge
-    command: ["orb", "serve", "dist/app.orb", "--no-mock"]
+    command: ["orb", "serve", "dist/app.orb"]
     init: true
     restart: unless-stopped
     ports:
@@ -32,7 +32,7 @@ services:
   kflow-auth:
     image: registry.almadar.io/almadar/kflow:edge
     working_dir: /app/node_modules/@almadar/kflow
-    command: ["orb", "serve", "lolo/kflow/organisms/kflow-auth.lolo", "--no-mock"]
+    command: ["orb", "serve", "lolo/kflow/organisms/kflow-auth.lolo"]
     volumes:
       - ./lolo/kflow/organisms/kflow-auth.lolo:/app/node_modules/@almadar/kflow/lolo/kflow/organisms/kflow-auth.lolo:ro
     init: true

@@ -3,4 +3,4 @@
 set -eu
 cd "$(dirname "$0")/.."
 ORB="$(node scripts/orb-binary.mjs)"
-exec "$ORB" serve dist/app.orb --no-mock
+exec "$ORB" serve dist/app.orb
