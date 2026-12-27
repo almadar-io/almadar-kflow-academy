@@ -124,4 +124,4 @@ Learn the language at [orb.almadar.io](https://orb.almadar.io).
 
 ## License
 
-[MIT](LICENSE).
+[Apache 2.0](LICENSE).
