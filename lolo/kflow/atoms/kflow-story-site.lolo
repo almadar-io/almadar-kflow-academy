@@ -1,0 +1,95 @@
+app kflow-story-site [
+  version: "1.0.0",
+  description: "kflow-story-site — KFlow's public story landing in its three languages: kflow-story-home at / (English), /ar and /sl, each with its own goal maps and the links back to the signed-in home. std-kflow and std-kflow-rasm compose these orbitals so the anonymous visitor of either lands on the same story.",
+  locales: [en, ar, sl],
+  egress: ["https://analytics.almadar.io"]
+]
+
+uses StoryEn from "kflow/kflow-story-home"
+uses StoryAr from "kflow/kflow-story-home"
+uses StorySl from "kflow/kflow-story-home"
+uses NotFound from "std/behaviors/std-not-found"
+
+orbital StoryEN = StoryEn.orbitals.KflowStoryHome {
+  expects page "/home"
+  traits {
+    Nav {
+      config {
+        homeHref: "/home"
+        enHref: "/"
+        arHref: "/ar"
+        slHref: "/sl"
+      }
+    }
+    SignedIn {
+      config {
+        homeHref: "/home"
+      }
+    }
+  }
+  pages { "/story": "/" }
+}
+
+orbital StoryAR = StoryAr.orbitals.KflowStoryHome {
+  expects page "/ar/home"
+  traits {
+    LangPick {
+      config {
+        value: "ar"
+      }
+    }
+    Story {
+      config {
+        goals: [{ id: "spanish", nodes: [{ id: "g", name: "الإسبانية للسفر", kind: "primary" }, { id: "a1", name: "التحيات", kind: "accent" }, { id: "a2", name: "الأرقام والأسعار", kind: "accent" }, { id: "b1", name: "طلب الطعام" }, { id: "b2", name: "السؤال عن الطريق" }, { id: "c1", name: "الأحاديث القصيرة", kind: "quiet" }, { id: "c2", name: "الزمن الماضي", kind: "quiet" }], edges: [{ id: "ga1", source: "g", target: "a1" }, { id: "ga2", source: "g", target: "a2" }, { id: "a1b1", source: "a1", target: "b1" }, { id: "a2b2", source: "a2", target: "b2" }, { id: "b1c1", source: "b1", target: "c1" }, { id: "b2c2", source: "b2", target: "c2" }] }, { id: "python", nodes: [{ id: "g", name: "تعلّم بايثون", kind: "primary" }, { id: "a1", name: "المتغيّرات", kind: "accent" }, { id: "a2", name: "النصوص", kind: "accent" }, { id: "b1", name: "الشروط والحلقات" }, { id: "b2", name: "الدوال" }, { id: "c1", name: "قراءة الملفات", kind: "quiet" }, { id: "c2", name: "مشروعك الأول", kind: "quiet" }], edges: [{ id: "ga1", source: "g", target: "a1" }, { id: "ga2", source: "g", target: "a2" }, { id: "a1b1", source: "a1", target: "b1" }, { id: "a2b2", source: "a2", target: "b2" }, { id: "b1c1", source: "b1", target: "c1" }, { id: "b2c2", source: "b2", target: "c2" }] }, { id: "body", nodes: [{ id: "g", name: "كيف يعمل الجسم", kind: "primary" }, { id: "a1", name: "الخلايا", kind: "accent" }, { id: "a2", name: "الأعضاء", kind: "accent" }, { id: "b1", name: "القلب والدم" }, { id: "b2", name: "التنفّس" }, { id: "c1", name: "الدماغ والأعصاب", kind: "quiet" }, { id: "c2", name: "جهاز المناعة", kind: "quiet" }], edges: [{ id: "ga1", source: "g", target: "a1" }, { id: "ga2", source: "g", target: "a2" }, { id: "a1b1", source: "a1", target: "b1" }, { id: "a2b2", source: "a2", target: "b2" }, { id: "b1c1", source: "b1", target: "c1" }, { id: "b2c2", source: "b2", target: "c2" }] }, { id: "rome", nodes: [{ id: "g", name: "صعود روما وسقوطها", kind: "primary" }, { id: "a1", name: "التأسيس والملوك", kind: "accent" }, { id: "a2", name: "الجمهورية", kind: "accent" }, { id: "b1", name: "يوليوس قيصر" }, { id: "b2", name: "أغسطس" }, { id: "c1", name: "الطرق والهندسة", kind: "quiet" }, { id: "c2", name: "سقوط الغرب", kind: "quiet" }], edges: [{ id: "ga1", source: "g", target: "a1" }, { id: "ga2", source: "g", target: "a2" }, { id: "a1b1", source: "a1", target: "b1" }, { id: "a2b2", source: "a2", target: "b2" }, { id: "b1c1", source: "b1", target: "c1" }, { id: "b2c2", source: "b2", target: "c2" }] }]
+      }
+    }
+    Nav {
+      config {
+        homeHref: "/ar/home"
+        enHref: "/"
+        arHref: "/ar"
+        slHref: "/sl"
+      }
+    }
+    SignedIn {
+      config {
+        homeHref: "/ar/home"
+      }
+    }
+  }
+  pages { "/story": "/ar" }
+}
+
+orbital NotFound = NotFound.orbitals.NotFoundOrbital {
+  config { primaryHref: "/" }
+}
+
+orbital StorySL = StorySl.orbitals.KflowStoryHome {
+  expects page "/sl/home"
+  traits {
+    LangPick {
+      config {
+        value: "sl"
+      }
+    }
+    Story {
+      config {
+        goals: [{ id: "spanish", nodes: [{ id: "g", name: "Španščina za potovanja", kind: "primary" }, { id: "a1", name: "Pozdravi", kind: "accent" }, { id: "a2", name: "Števila in cene", kind: "accent" }, { id: "b1", name: "Naročanje hrane" }, { id: "b2", name: "Spraševanje za pot" }, { id: "c1", name: "Klepet", kind: "quiet" }, { id: "c2", name: "Preteklik", kind: "quiet" }], edges: [{ id: "ga1", source: "g", target: "a1" }, { id: "ga2", source: "g", target: "a2" }, { id: "a1b1", source: "a1", target: "b1" }, { id: "a2b2", source: "a2", target: "b2" }, { id: "b1c1", source: "b1", target: "c1" }, { id: "b2c2", source: "b2", target: "c2" }] }, { id: "python", nodes: [{ id: "g", name: "Nauči se Python", kind: "primary" }, { id: "a1", name: "Spremenljivke", kind: "accent" }, { id: "a2", name: "Nizi", kind: "accent" }, { id: "b1", name: "Pogoji in zanke" }, { id: "b2", name: "Funkcije" }, { id: "c1", name: "Branje datotek", kind: "quiet" }, { id: "c2", name: "Tvoj prvi projekt", kind: "quiet" }], edges: [{ id: "ga1", source: "g", target: "a1" }, { id: "ga2", source: "g", target: "a2" }, { id: "a1b1", source: "a1", target: "b1" }, { id: "a2b2", source: "a2", target: "b2" }, { id: "b1c1", source: "b1", target: "c1" }, { id: "b2c2", source: "b2", target: "c2" }] }, { id: "body", nodes: [{ id: "g", name: "Kako deluje telo", kind: "primary" }, { id: "a1", name: "Celice", kind: "accent" }, { id: "a2", name: "Organi", kind: "accent" }, { id: "b1", name: "Srce in kri" }, { id: "b2", name: "Dihanje" }, { id: "c1", name: "Možgani in živci", kind: "quiet" }, { id: "c2", name: "Imunski sistem", kind: "quiet" }], edges: [{ id: "ga1", source: "g", target: "a1" }, { id: "ga2", source: "g", target: "a2" }, { id: "a1b1", source: "a1", target: "b1" }, { id: "a2b2", source: "a2", target: "b2" }, { id: "b1c1", source: "b1", target: "c1" }, { id: "b2c2", source: "b2", target: "c2" }] }, { id: "rome", nodes: [{ id: "g", name: "Vzpon in padec Rima", kind: "primary" }, { id: "a1", name: "Ustanovitev in kralji", kind: "accent" }, { id: "a2", name: "Republika", kind: "accent" }, { id: "b1", name: "Julij Cezar" }, { id: "b2", name: "Avgust" }, { id: "c1", name: "Ceste in gradnja", kind: "quiet" }, { id: "c2", name: "Padec zahoda", kind: "quiet" }], edges: [{ id: "ga1", source: "g", target: "a1" }, { id: "ga2", source: "g", target: "a2" }, { id: "a1b1", source: "a1", target: "b1" }, { id: "a2b2", source: "a2", target: "b2" }, { id: "b1c1", source: "b1", target: "c1" }, { id: "b2c2", source: "b2", target: "c2" }] }]
+      }
+    }
+    Nav {
+      config {
+        homeHref: "/sl/home"
+        enHref: "/"
+        arHref: "/ar"
+        slHref: "/sl"
+      }
+    }
+    SignedIn {
+      config {
+        homeHref: "/sl/home"
+      }
+    }
+  }
+  pages { "/story": "/sl" }
+}

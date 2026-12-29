@@ -1,0 +1,7 @@
+{
+  "connection.back": "Nazaj",
+  "connection.sendFailed": "Sporočilo ni poslano.",
+  "connection.loadFailed": "Tega pogovora ni bilo mogoče naložiti.",
+  "connection.refreshFailed": "Pogovora ni bilo mogoče osvežiti.",
+  "connection.retry": "Poskusi znova"
+}

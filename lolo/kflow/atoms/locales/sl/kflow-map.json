@@ -1,0 +1,13 @@
+{
+  "map.failed": "Zemljevida znanja ni bilo mogoče prebrati",
+  "map.writeFailed": "Zemljevida znanja ni bilo mogoče spremeniti",
+  "map.cycle": "Ta povezava bi naredila pojem odvisen od samega sebe",
+  "map.alreadyLinked": "Ta pojma sta že povezana",
+  "map.mergeTitle": "Združim ta dva?",
+  "map.mergeMessage": "Postaneta eno, predlagane povezave pa kažejo, kaj se združi. Razveljaviš lahko.",
+  "map.cancel": "Prekliči",
+  "map.merge": "Združi",
+  "map.detailProgress": "Naučeno: {value}",
+  "map.detailNext": "Naslednje: {value}",
+  "map.detailPrereqs": "Predpogoji: {value}"
+}

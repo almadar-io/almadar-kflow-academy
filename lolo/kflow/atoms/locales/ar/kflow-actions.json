@@ -1,0 +1,15 @@
+{
+  "organize.pathAsk": "اسأل المرافق",
+  "organize.pathMerge": "دمج",
+  "organize.pathCheck": "فحص الادعاءات",
+  "organize.pathSend": "إرسال",
+  "organize.pathArchive": "أرشفة",
+  "organize.pathRestore": "استعادة",
+  "organize.conceptAsk": "اسأل المرافق",
+  "organize.conceptMerge": "دمج",
+  "organize.conceptCheck": "فحص الادعاءات",
+  "organize.conceptSend": "إرسال",
+  "organize.pathMergeTip": "هذه المسارات مترابطة: تتشارك مفاهيم أو تربط بينها. هل تريد دمجها في مسار واحد مُعاد إنشاؤه؟",
+  "organize.pathOpen": "فتح المسار",
+  "organize.conceptOpen": "فتح الدرس"
+}

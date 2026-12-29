@@ -1,0 +1,575 @@
+app kflow-settings [
+  version: "1.0.0",
+  description: "kflow-settings — the learner's account and preferences: their name and email, and which AI model expands a path into levels and which explains a concept, saved to the learner's account and applied the moment a choice is made.",
+  locales: [en, ar, sl]
+]
+
+
+type SiteLanguage = { code : string!, label : string!, href : string! }
+type KflowNavEntry = { key : "home" | "create" | "import" | "companion" | "settings" | "course" | "mentor" | "courses"!, href : string!, icon : string! }
+
+type KflowModelChoice = { value : string!, label : string! }
+
+orbital KflowSettings {
+  uses Chrome from "kflow/kflow-chrome" {
+    config {
+      pathPrefix: @config.pathPrefix
+      pagePath: @config.pagePath
+      languages: @config.languages
+      nav: @config.nav
+    }
+  }
+
+  config {
+    pathPrefix : string = ""
+      @label "Language path prefix"
+      @description "Empty for English, /ar or /sl for the other languages; every in-app link and navigation is prefixed with it."
+    pagePath : string = "/settings"
+      @label "Current page"
+      @description "This page's path without the language prefix; marks the active navigation entry."
+    languages : [SiteLanguage] = [{ code: "en", label: "English", href: "/settings" }, { code: "ar", label: "العربية", href: "/ar/settings" }, { code: "sl", label: "Slovenščina", href: "/sl/settings" }]
+      @label "This page in each language"
+      @description "This page under each language prefix, listed in the app shell's language picker."
+    nav : [KflowNavEntry] = [{ key: "home", href: "/home", icon: "house" }, { key: "create", href: "/start", icon: "plus" }, { key: "import", href: "/import", icon: "upload" }, { key: "companion", href: "/companion", icon: "sparkles" }, { key: "settings", href: "/settings", icon: "settings" }]
+      @label "Menu"
+      @description "The app shell's menu entries, handed to kflow-chrome's nav; KFlow's own five by default."
+    models : [KflowModelChoice] = [{ value: "deepseek-v4-flash", label: "DeepSeek V4 Flash" }]
+      @label "Model choices"
+      @description "The models a learner may pick for expanding a path and for explaining a concept: each value is a model key the knowledge atoms offer (their modelOptions), each label the name shown."
+  }
+
+  expects page "/companion"
+  entity SettingsView [runtime] {
+    id : string!
+    expandModel : string = ""
+    explainModel : string = ""
+    pendingExpand : string = ""
+    pendingExplain : string = ""
+    overnightChecks : boolean = true
+    pendingOvernight : boolean = true
+    phase : string = "loading"
+    accountName : string = ""
+    accountEmail : string = ""
+    modelChoices : [KflowModelChoice] = []
+  }
+
+  trait SettingsLayout = Chrome.traits.KflowAppLayout {
+    config {
+      contentTrait: @trait.SettingsBody
+      sidebarTrait: @trait.SettingsRecent
+      headerTrait: @trait.SettingsSearch
+      headerTraits: [@trait.SettingsThemeMenu]
+    }
+  }
+
+  trait SettingsRecent = Chrome.traits.KflowRecent {}
+  trait SettingsLanguage = Chrome.traits.KflowLanguagePicker {}
+  trait SettingsThemeMenu = Chrome.traits.KflowThemeMenu {}
+  trait SettingsSearch = Chrome.traits.KflowQuickSearch {
+    listens {
+      SettingsSearchModel.QUICK_SEARCH_SCENE -> QUICK_SEARCH_SCENE
+    }
+  }
+  trait SettingsSearchModel = Chrome.traits.KflowQuickSearchModel {
+    listens {
+      SettingsSearch.QUICK_SEARCH_TYPED_PRESSED -> QUICK_SEARCH_TYPED
+      SettingsSearch.QUICK_SEARCH_PICK_PRESSED -> QUICK_SEARCH_PICKED
+      SettingsSearch.QUICK_SEARCH_SUBMIT_PRESSED -> QUICK_SEARCH_SUBMITTED
+      *.QUICK_SEARCH_ROWS -> QUICK_SEARCH_ROWS
+    }
+  }
+  trait SettingsSearchFeed = Chrome.traits.KflowSearchFeed {
+    listens {
+      SettingsSearchModel.QUICK_SEARCH_LOAD -> QUICK_SEARCH_LOAD
+      *.KNOWLEDGE_SEARCH_RESULT -> SEARCH_FEED_LOADED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+      *.KNOWLEDGE_FAILED -> SEARCH_FEED_FAILED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+    }
+  }
+
+  trait SettingsRoute = Chrome.traits.KflowChromeRoute {
+  }
+
+
+  expects entity Learner [identity] {
+    id : string!
+    name : string
+    email : email
+    role : "learner" | "admin"
+  }
+
+  type SettingsSceneView = {
+    phase : string!
+    expandModel : string!
+    explainModel : string!
+    overnightChecks : boolean!
+    accountName : string!
+    accountEmail : string!
+    modelChoices : [KflowModelChoice]!
+  }
+
+  entity SettingsBodyView [runtime] {
+    id : string!
+    scene : SettingsSceneView = { phase: "loading", expandModel: "", explainModel: "", overnightChecks: true, accountName: "", accountEmail: "", modelChoices: [] }
+  }
+
+  trait SettingsBodyModel -> @rebindable SettingsView [client] {
+    @description "The learner's saved preferences: loads them, saves each choice, and announces the scene the settings view draws."
+    initial: loading
+
+    state loading {
+      INIT -> loading
+        (set @entity.phase "loading")
+        (set @entity.modelChoices @config.modelChoices)
+        (set @entity.accountName (default @user.name ""))
+        (set @entity.accountEmail (default @user.email ""))
+        (emit KNOWLEDGE_GET_PREFERENCES { key: (as (str/concat @config.callScope "|" @config.callName "|PREFS_LOADED") CallKey) })
+        (emit SETTINGS_SCENE { scene: @entity })
+      PREFS_LOADED -> ready
+        (set @entity.expandModel ?expandModel)
+        (set @entity.explainModel ?explainModel)
+        (set @entity.overnightChecks ?overnightChecks)
+        (set @entity.phase "ready")
+        (emit SETTINGS_SCENE { scene: @entity })
+      PREFS_FAILED -> failed
+        (set @entity.phase "failed")
+        (emit SETTINGS_SCENE { scene: @entity })
+    }
+
+    state failed {
+      INIT -> loading
+        (set @entity.phase "loading")
+        (set @entity.modelChoices @config.modelChoices)
+        (set @entity.accountName (default @user.name ""))
+        (set @entity.accountEmail (default @user.email ""))
+        (emit KNOWLEDGE_GET_PREFERENCES { key: (as (str/concat @config.callScope "|" @config.callName "|PREFS_LOADED") CallKey) })
+        (emit SETTINGS_SCENE { scene: @entity })
+      RETRY -> loading
+        (set @entity.phase "loading")
+        (emit KNOWLEDGE_GET_PREFERENCES { key: (as (str/concat @config.callScope "|" @config.callName "|PREFS_LOADED") CallKey) })
+        (emit SETTINGS_SCENE { scene: @entity })
+    }
+
+    state ready {
+      INIT -> loading
+        (set @entity.phase "loading")
+        (set @entity.modelChoices @config.modelChoices)
+        (set @entity.accountName (default @user.name ""))
+        (set @entity.accountEmail (default @user.email ""))
+        (emit KNOWLEDGE_GET_PREFERENCES { key: (as (str/concat @config.callScope "|" @config.callName "|PREFS_LOADED") CallKey) })
+        (emit SETTINGS_SCENE { scene: @entity })
+      SET_EXPAND -> ready
+        (set @entity.pendingExpand ?value)
+        (emit KNOWLEDGE_SET_PREFERENCES { expandModel: ?value, key: (as (str/concat @config.callScope "|" @config.callName "|EXPAND_SAVED") CallKey) })
+      EXPAND_SAVED -> ready
+        (set @entity.expandModel @entity.pendingExpand)
+        (notify success (i18n/t "saved"))
+        (emit SETTINGS_SCENE { scene: @entity })
+      SET_EXPLAIN -> ready
+        (set @entity.pendingExplain ?value)
+        (emit KNOWLEDGE_SET_PREFERENCES { explainModel: ?value, key: (as (str/concat @config.callScope "|" @config.callName "|EXPLAIN_SAVED") CallKey) })
+      EXPLAIN_SAVED -> ready
+        (set @entity.explainModel @entity.pendingExplain)
+        (notify success (i18n/t "saved"))
+        (emit SETTINGS_SCENE { scene: @entity })
+      SET_OVERNIGHT -> ready
+        (set @entity.pendingOvernight ?checked)
+        (emit KNOWLEDGE_SET_PREFERENCES { overnightChecks: ?checked, key: (as (str/concat @config.callScope "|" @config.callName "|OVERNIGHT_SAVED") CallKey) })
+      OVERNIGHT_SAVED -> ready
+        (set @entity.overnightChecks @entity.pendingOvernight)
+        (notify success (i18n/t "saved"))
+        (emit SETTINGS_SCENE { scene: @entity })
+      SAVE_FAILED -> ready
+        (notify error (i18n/t "saveError"))
+        (emit SETTINGS_SCENE { scene: @entity })
+    }
+
+    emits {
+      KNOWLEDGE_GET_PREFERENCES -> external { key : CallKey }
+      KNOWLEDGE_SET_PREFERENCES -> external { expandModel : string, explainModel : string, overnightChecks : boolean, key : CallKey }
+      SETTINGS_SCENE -> external { scene : SettingsSceneView! }
+        @description "The settings changed: the phase, the saved choices, the account and the model choices for a view to draw."
+        @tier "presentation"
+    }
+    listens {
+      *.KNOWLEDGE_SET_PREFERENCES_RESULT -> EXPLAIN_SAVED when (= ?key (str/concat @config.callScope "|" @config.callName "|EXPLAIN_SAVED"))
+      *.KNOWLEDGE_FAILED -> SAVE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|EXPLAIN_SAVED"))
+      *.KNOWLEDGE_SET_PREFERENCES_RESULT -> OVERNIGHT_SAVED when (= ?key (str/concat @config.callScope "|" @config.callName "|OVERNIGHT_SAVED"))
+      *.KNOWLEDGE_FAILED -> SAVE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|OVERNIGHT_SAVED"))
+      *.KNOWLEDGE_SET_PREFERENCES_RESULT -> EXPAND_SAVED when (= ?key (str/concat @config.callScope "|" @config.callName "|EXPAND_SAVED"))
+      *.KNOWLEDGE_FAILED -> SAVE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|EXPAND_SAVED"))
+      *.KNOWLEDGE_GET_PREFERENCES_RESULT -> PREFS_LOADED when (= ?key (str/concat @config.callScope "|" @config.callName "|PREFS_LOADED"))
+      *.KNOWLEDGE_FAILED -> PREFS_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PREFS_LOADED"))
+      SettingsBody.EXPAND_PICKED -> SET_EXPAND
+      SettingsBody.EXPLAIN_PICKED -> SET_EXPLAIN
+      SettingsBody.OVERNIGHT_PICKED -> SET_OVERNIGHT
+      SettingsBody.RETRY_PRESSED -> RETRY
+      SET_EXPAND {
+        value : string!
+      }
+        @description "The learner picked the model that expands paths."
+        @tier "internal"
+      SET_EXPLAIN {
+        value : string!
+      }
+        @description "The learner picked the model that explains concepts."
+        @tier "internal"
+      SET_OVERNIGHT {
+        checked : boolean!
+      }
+        @description "The learner switched the overnight checks on or off."
+        @tier "internal"
+      RETRY {
+      }
+        @description "The learner asked to load the preferences again."
+        @tier "internal"
+      OVERNIGHT_SAVED {
+        saved : boolean
+      }
+        @description "The overnight checks choice was saved."
+        @tier "internal"
+      EXPAND_SAVED {
+        saved : boolean
+      }
+        @description "The expand model choice was saved."
+        @tier "internal"
+      EXPLAIN_SAVED {
+        saved : boolean
+      }
+        @description "The explain model choice was saved."
+        @tier "internal"
+      PREFS_FAILED {
+        error : string
+      }
+        @description "The preferences could not be loaded."
+        @tier "internal"
+      PREFS_LOADED {
+        expandModel : string!
+        explainModel : string!
+        overnightChecks : boolean!
+      }
+        @description "The learner's saved preferences arrived."
+        @tier "internal"
+      SAVE_FAILED {
+        error : string
+      }
+        @description "A preference could not be saved; the control reverts."
+        @tier "internal"
+    }
+    config {
+      modelChoices : [KflowModelChoice] = @config.models
+        @label "Model choices"
+        @description "The models offered in both model pickers."
+        @tier "policy"
+      callName : string = "SettingsBody"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+  }
+
+  trait SettingsBody -> SettingsBodyView [client] {
+    @description "The web view of kflow-settings: draws the scene SettingsBodyModel announces (loading, ready or failed) and hands the learner's choices back to it."
+    initial: shown
+
+    state shown {
+      INIT -> shown
+      SETTINGS_SCENE -> shown
+        (set @entity.scene ?scene)
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: lg, children: [
+{ type: typography, content: (i18n/t "title"), variant: h1, weight: bold },
+(if (== @entity.scene.phase "failed") { type: stack, direction: vertical, gap: sm, children: [{ type: alert, variant: error, message: (i18n/t "loadError") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "retry"), action: RETRY, variant: secondary, size: sm }] }] } { type: divider }),
+(if (== @entity.scene.phase "failed") null { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "aiModels"), variant: h3 },
+{ type: typography, content: (i18n/t "aiModelsHint"), variant: caption, color: muted },
+(if (== @entity.scene.phase "ready") { type: stack, direction: vertical, gap: xs, children: [
+{ type: select, label: (i18n/t "expandModel"), options: @entity.scene.modelChoices, value: @entity.scene.expandModel, action: SET_EXPAND },
+{ type: typography, content: (i18n/t "expandModelHint"), variant: caption, color: muted }
+] } { type: skeleton, variant: form, rows: 2 }),
+(if (== @entity.scene.phase "ready") { type: stack, direction: vertical, gap: xs, children: [
+{ type: select, label: (i18n/t "explainModel"), options: @entity.scene.modelChoices, value: @entity.scene.explainModel, action: SET_EXPLAIN },
+{ type: typography, content: (i18n/t "explainModelHint"), variant: caption, color: muted }
+] } null)
+] }),
+(if (== @entity.scene.phase "failed") null { type: divider }),
+(if (== @entity.scene.phase "failed") null { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "overnight"), variant: h3 },
+{ type: typography, content: (i18n/t "overnightHint"), variant: caption, color: muted },
+(if (== @entity.scene.phase "ready") { type: switch, label: (i18n/t "overnightChecks"), checked: @entity.scene.overnightChecks, action: SET_OVERNIGHT } { type: skeleton, variant: form, rows: 1 })
+] }),
+(if (== @entity.scene.phase "failed") null { type: divider }),
+(if (== @entity.scene.phase "failed") null { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "language"), variant: h3 },
+{ type: typography, content: (i18n/t "languageHint"), variant: caption, color: muted },
+@trait.SettingsLanguage
+] }),
+(if (== @entity.scene.phase "failed") null { type: divider }),
+(if (== @entity.scene.phase "failed") null { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "account"), variant: h3 },
+{ type: typography, content: (i18n/t "accountHint"), variant: caption, color: muted },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: @entity.scene.accountName, variant: body, weight: bold }, { type: typography, content: @entity.scene.accountEmail, variant: caption, color: muted }] }
+] }),
+(if (== @entity.scene.phase "failed") null { type: divider }),
+@trait.SettingsRelink
+        ] }] })
+      SET_EXPAND -> shown
+        (emit EXPAND_PICKED { value: ?value })
+      SET_EXPLAIN -> shown
+        (emit EXPLAIN_PICKED { value: ?value })
+      SET_OVERNIGHT -> shown
+        (emit OVERNIGHT_PICKED { checked: ?checked })
+      RETRY -> shown
+        (emit RETRY_PRESSED {})
+    }
+
+    listens {
+      SettingsBodyModel.SETTINGS_SCENE -> SETTINGS_SCENE
+      SETTINGS_SCENE {
+        scene : SettingsSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      SET_EXPAND {
+        value : string!
+      }
+        @description "The expand-model picker changed."
+        @tier "presentation"
+      SET_EXPLAIN {
+        value : string!
+      }
+        @description "The explain-model picker changed."
+        @tier "presentation"
+      SET_OVERNIGHT {
+        checked : boolean!
+      }
+        @description "The overnight checks switch changed."
+        @tier "presentation"
+      RETRY {
+      }
+        @description "Retry was pressed."
+        @tier "presentation"
+    }
+
+    emits {
+      EXPAND_PICKED -> external {
+        value : string!
+      }
+        @description "The learner picked the expand model; SettingsBodyModel saves it."
+        @tier "presentation"
+      EXPLAIN_PICKED -> external {
+        value : string!
+      }
+        @description "The learner picked the explain model; SettingsBodyModel saves it."
+        @tier "presentation"
+      OVERNIGHT_PICKED -> external {
+        checked : boolean!
+      }
+        @description "The learner switched the overnight checks; SettingsBodyModel saves it."
+        @tier "presentation"
+      RETRY_PRESSED -> external {
+      }
+        @description "The learner asked to load the preferences again."
+        @tier "presentation"
+    }
+  }
+
+  entity RelinkView [runtime] {
+    id : string!
+    links : [string] = []
+    merges : [string] = []
+    related : [string] = []
+    cross : [string] = []
+    progress : [string] = []
+    note : string = ""
+    error : string = ""
+  }
+
+  trait SettingsRelink -> RelinkView [client] {
+    @description "Lets the learner bring their earlier paths up to the linking rules: a preview lists the parent links, merges, same-idea links, cross-path prerequisites and progress moves the relink would write; nothing is written until the learner applies it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkPreview"), action: RELINK_PREVIEW, variant: secondary, size: sm }] }
+] })
+      RELINK_PREVIEW -> previewing
+        (emit KNOWLEDGE_RELINK { preview: true, key: (as (str/concat @config.callScope "|SettingsRelink|PREVIEW") CallKey) })
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: skeleton, variant: text, rows: 3 }
+] })
+    }
+
+    state previewing {
+      INIT -> idle
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkPreview"), action: RELINK_PREVIEW, variant: secondary, size: sm }] }
+] })
+      RELINK_DONE -> previewed when (= (+ (array/len ?links) (array/len ?merges) (array/len ?related) (array/len ?cross) (array/len ?progress)) 0)
+        (set @entity.links ?links)
+        (set @entity.merges ?merges)
+        (set @entity.related ?related)
+        (set @entity.cross ?cross)
+        (set @entity.progress ?progress)
+        (set @entity.note (default ?note ""))
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: typography, content: @entity.note, variant: caption, color: muted },
+{ type: alert, variant: success, message: (i18n/t "relinkNothing") },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkCancel"), action: RELINK_RESET, variant: ghost, size: sm }] }
+] })
+      RELINK_DONE -> previewed
+        (set @entity.links ?links)
+        (set @entity.merges ?merges)
+        (set @entity.related ?related)
+        (set @entity.cross ?cross)
+        (set @entity.progress ?progress)
+        (set @entity.note (default ?note ""))
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: typography, content: @entity.note, variant: caption, color: muted },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkLinks") " (" (str/concat (array/len @entity.links)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.links (fn x { type: typography, content: @x, variant: caption })) }] },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkMerges") " (" (str/concat (array/len @entity.merges)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.merges (fn x { type: typography, content: @x, variant: caption })) }] },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkRelated") " (" (str/concat (array/len @entity.related)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.related (fn x { type: typography, content: @x, variant: caption })) }] },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkCross") " (" (str/concat (array/len @entity.cross)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.cross (fn x { type: typography, content: @x, variant: caption })) }] },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkProgress") " (" (str/concat (array/len @entity.progress)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.progress (fn x { type: typography, content: @x, variant: caption })) }] },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkApply"), action: RELINK_APPLY, variant: primary, size: sm }, { type: button, label: (i18n/t "relinkCancel"), action: RELINK_RESET, variant: ghost, size: sm }] }
+] })
+      RELINK_FAILED -> failed
+        (set @entity.error (default ?error ""))
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: alert, variant: error, message: @entity.error },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "retry"), action: RELINK_RESET, variant: secondary, size: sm }] }
+] })
+    }
+
+    state previewed {
+      INIT -> idle
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkPreview"), action: RELINK_PREVIEW, variant: secondary, size: sm }] }
+] })
+      RELINK_APPLY -> applying
+        (emit KNOWLEDGE_RELINK { preview: false, key: (as (str/concat @config.callScope "|SettingsRelink|APPLY") CallKey) })
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: skeleton, variant: text, rows: 3 }
+] })
+      RELINK_RESET -> idle
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkPreview"), action: RELINK_PREVIEW, variant: secondary, size: sm }] }
+] })
+    }
+
+    state applying {
+      INIT -> idle
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkPreview"), action: RELINK_PREVIEW, variant: secondary, size: sm }] }
+] })
+      RELINK_APPLIED -> done
+        (set @entity.links ?links)
+        (set @entity.merges ?merges)
+        (set @entity.related ?related)
+        (set @entity.cross ?cross)
+        (set @entity.progress ?progress)
+        (set @entity.note (default ?note ""))
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: typography, content: @entity.note, variant: caption, color: muted },
+{ type: alert, variant: success, message: (i18n/t "relinkDone") },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkLinks") " (" (str/concat (array/len @entity.links)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.links (fn x { type: typography, content: @x, variant: caption })) }] },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkMerges") " (" (str/concat (array/len @entity.merges)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.merges (fn x { type: typography, content: @x, variant: caption })) }] },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkRelated") " (" (str/concat (array/len @entity.related)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.related (fn x { type: typography, content: @x, variant: caption })) }] },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkCross") " (" (str/concat (array/len @entity.cross)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.cross (fn x { type: typography, content: @x, variant: caption })) }] },
+{ type: stack, direction: vertical, gap: xs, children: [{ type: typography, content: (str/concat (i18n/t "relinkProgress") " (" (str/concat (array/len @entity.progress)) ")"), variant: body, weight: bold }, { type: stack, direction: vertical, gap: xs, children: (array/map @entity.progress (fn x { type: typography, content: @x, variant: caption })) }] }
+] })
+      RELINK_FAILED -> failed
+        (set @entity.error (default ?error ""))
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: alert, variant: error, message: @entity.error },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "retry"), action: RELINK_RESET, variant: secondary, size: sm }] }
+] })
+    }
+
+    state done {
+      INIT -> idle
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkPreview"), action: RELINK_PREVIEW, variant: secondary, size: sm }] }
+] })
+    }
+
+    state failed {
+      INIT -> idle
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkPreview"), action: RELINK_PREVIEW, variant: secondary, size: sm }] }
+] })
+      RELINK_RESET -> idle
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+{ type: typography, content: (i18n/t "relink"), variant: h3 },
+{ type: typography, content: (i18n/t "relinkHint"), variant: caption, color: muted },
+{ type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "relinkPreview"), action: RELINK_PREVIEW, variant: secondary, size: sm }] }
+] })
+    }
+
+    emits {
+      KNOWLEDGE_RELINK -> external { preview : boolean, key : CallKey! }
+      RELINK_PREVIEW
+        @description "The learner asked what a relink would change."
+        @tier "internal"
+      RELINK_APPLY
+        @description "The learner applied the previewed relink."
+        @tier "internal"
+      RELINK_RESET
+        @description "The learner dismissed the preview or the error."
+        @tier "internal"
+    }
+
+    listens {
+      *.KNOWLEDGE_RELINK_RESULT -> RELINK_DONE when (= ?key (str/concat @config.callScope "|SettingsRelink|PREVIEW"))
+      *.KNOWLEDGE_RELINK_RESULT -> RELINK_APPLIED when (= ?key (str/concat @config.callScope "|SettingsRelink|APPLY"))
+      *.KNOWLEDGE_FAILED -> RELINK_FAILED when (or (= ?key (str/concat @config.callScope "|SettingsRelink|PREVIEW")) (= ?key (str/concat @config.callScope "|SettingsRelink|APPLY")))
+      RELINK_DONE { links : [string]!, merges : [string]!, related : [string]!, cross : [string]!, progress : [string]!, note : string }
+        @tier "internal"
+      RELINK_APPLIED { links : [string]!, merges : [string]!, related : [string]!, cross : [string]!, progress : [string]!, note : string }
+        @tier "internal"
+      RELINK_FAILED { error : string }
+        @tier "internal"
+    }
+
+    config {
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's relink requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+  }
+
+
+  page "/settings" as KflowSettingsPage -> SettingsLayout, SettingsBodyModel, SettingsBody, SettingsRelink, SettingsRecent, SettingsRoute, SettingsLanguage, SettingsThemeMenu, SettingsSearch, SettingsSearchModel, SettingsSearchFeed [access: public]
+}

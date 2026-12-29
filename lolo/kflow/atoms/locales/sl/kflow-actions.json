@@ -1,0 +1,15 @@
+{
+  "organize.pathAsk": "Vprašaj spremljevalca",
+  "organize.pathMerge": "Združi",
+  "organize.pathCheck": "Preveri trditve",
+  "organize.pathSend": "Pošlji",
+  "organize.pathArchive": "Arhiviraj",
+  "organize.pathRestore": "Obnovi",
+  "organize.conceptAsk": "Vprašaj spremljevalca",
+  "organize.conceptMerge": "Združi",
+  "organize.conceptCheck": "Preveri trditve",
+  "organize.conceptSend": "Pošlji",
+  "organize.pathMergeTip": "Te poti so povezane: delijo si ali povezujejo pojme. Jih združim v eno novo pot?",
+  "organize.pathOpen": "Odpri pot",
+  "organize.conceptOpen": "Odpri lekcijo"
+}

@@ -1,0 +1,290 @@
+app kflow-rasm-nav [
+  version: "1.0.0",
+  description: "kflow-rasm-nav — KFlow's app navigation as Rasm traits a page orbital composes: five destinations from config (key, route, icon name), drawn as a bottom tab bar under the tablet breakpoint and as a rail at the start edge from tablet up, mirrored under rtl. The `current` knob names the destination of the page that composes it; the model marks it selected with RASM_PRESS_SET and a press on any destination navigates to its route. The icon field is carried for the icon lane and is not painted yet: each destination shows its text label (a fixed catalog key per slot).",
+  locales: [en, ar, sl]
+]
+;; @capabilities "app navigation, tab bar, navigation rail"
+uses Shell from "std/behaviors/std-rasm-system-kflow"
+uses StackAtom from "std/behaviors/std-rasm-stack"
+uses PressAtom from "std/behaviors/std-rasm-pressable"
+uses DockAtom from "std/behaviors/std-rasm-dock"
+
+type KflowRasmDestination = { key : string!, route : string!, icon : string! }
+
+orbital KflowRasmNavOrbital = Shell.orbitals.RasmPage {
+  entity KflowRasmNavView
+  config {
+    fixed: ["nav"]
+    sections: [{ id: "nav", size: "fill" }]
+  }
+
+  trait KflowRasmNavBar = StackAtom.traits.RasmStack {
+    config {
+      id: "nav"
+      z: 30
+      axis: "vertical"
+      look: "stack/bar/idle"
+      gap: 8
+      padding: 12
+      variantBy: "breakpoint"
+      children: [{ id: "navTab0", size: "fixed", main: 56 }, { id: "navTab1", size: "fixed", main: 56 }, { id: "navTab2", size: "fixed", main: 56 }, { id: "navTab3", size: "fixed", main: 56 }, { id: "navTab4", size: "fixed", main: 56 }]
+      variants: { phone: { axis: "horizontal", gap: 4, padding: 8, look: "stack/bar/idle", children: [{ id: "navTab0", size: "fill" }, { id: "navTab1", size: "fill" }, { id: "navTab2", size: "fill" }, { id: "navTab3", size: "fill" }, { id: "navTab4", size: "fill" }] } }
+    }
+    listens {
+      KflowRasmNavBottomDock.RASM_PLACE -> RASM_PLACE
+      KflowRasmNavRailDock.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait KflowRasmNavBottomDock = DockAtom.traits.RasmDock {
+    config {
+      child: "nav"
+      edge: bottom
+      align: stretch
+      height: 72
+      margin: 0
+      idleOn: ["desktop", "wide"]
+    }
+    listens {
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+    }
+  }
+
+  trait KflowRasmNavRailDock = DockAtom.traits.RasmDock {
+    config {
+      child: "nav"
+      edge: top
+      align: start
+      width: 112
+      height: 0
+      margin: 0
+      idleOn: ["phone", "tablet"]
+    }
+    listens {
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+    }
+  }
+
+  trait KflowRasmNavTab0 = PressAtom.traits.RasmPressable {
+    config {
+      id: "navTab0"
+      label: "nav.home"
+      intent: "secondary"
+      disableBy: "data"
+      action: KFLOW_NAV_PRESSED_0
+      order: 1
+      z: 31
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      KflowRasmNavBar.RASM_PLACE -> RASM_PLACE
+      KflowRasmNav.RASM_PRESS_SET -> RASM_PRESS_SET
+    }
+  }
+  trait KflowRasmNavTab1 = PressAtom.traits.RasmPressable {
+    config {
+      id: "navTab1"
+      label: "nav.paths"
+      intent: "secondary"
+      disableBy: "data"
+      action: KFLOW_NAV_PRESSED_1
+      order: 2
+      z: 31
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      KflowRasmNavBar.RASM_PLACE -> RASM_PLACE
+      KflowRasmNav.RASM_PRESS_SET -> RASM_PRESS_SET
+    }
+  }
+  trait KflowRasmNavTab2 = PressAtom.traits.RasmPressable {
+    config {
+      id: "navTab2"
+      label: "nav.ask"
+      intent: "secondary"
+      disableBy: "data"
+      action: KFLOW_NAV_PRESSED_2
+      order: 3
+      z: 31
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      KflowRasmNavBar.RASM_PLACE -> RASM_PLACE
+      KflowRasmNav.RASM_PRESS_SET -> RASM_PRESS_SET
+    }
+  }
+  trait KflowRasmNavTab3 = PressAtom.traits.RasmPressable {
+    config {
+      id: "navTab3"
+      label: "nav.bell"
+      intent: "secondary"
+      disableBy: "data"
+      action: KFLOW_NAV_PRESSED_3
+      order: 4
+      z: 31
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      KflowRasmNavBar.RASM_PLACE -> RASM_PLACE
+      KflowRasmNav.RASM_PRESS_SET -> RASM_PRESS_SET
+    }
+  }
+  trait KflowRasmNavTab4 = PressAtom.traits.RasmPressable {
+    config {
+      id: "navTab4"
+      label: "nav.me"
+      intent: "secondary"
+      disableBy: "data"
+      action: KFLOW_NAV_PRESSED_4
+      order: 5
+      z: 31
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      KflowRasmNavBar.RASM_PLACE -> RASM_PLACE
+      KflowRasmNav.RASM_PRESS_SET -> RASM_PRESS_SET
+    }
+  }
+
+  trait KflowRasmNav -> KflowRasmNavView [client] {
+    @description "Marks the current destination selected on every tab and navigates to a destination's route when its tab is pressed."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_BOOT -> ready
+        (emit RASM_PRESS_SET { id: "navTab0", selected: (= (let ((d (array/nth @config.destinations 0))) @d.key) @config.current) })
+        (emit RASM_PRESS_SET { id: "navTab1", selected: (= (let ((d (array/nth @config.destinations 1))) @d.key) @config.current) })
+        (emit RASM_PRESS_SET { id: "navTab2", selected: (= (let ((d (array/nth @config.destinations 2))) @d.key) @config.current) })
+        (emit RASM_PRESS_SET { id: "navTab3", selected: (= (let ((d (array/nth @config.destinations 3))) @d.key) @config.current) })
+        (emit RASM_PRESS_SET { id: "navTab4", selected: (= (let ((d (array/nth @config.destinations 4))) @d.key) @config.current) })
+      KFLOW_NAV_PRESSED_0 -> ready
+        (navigate (let ((d (array/nth @config.destinations 0))) @d.route))
+      KFLOW_NAV_PRESSED_1 -> ready
+        (navigate (let ((d (array/nth @config.destinations 1))) @d.route))
+      KFLOW_NAV_PRESSED_2 -> ready
+        (emit KFLOW_NAV_ASK {})
+      KFLOW_NAV_PRESSED_3 -> ready
+        (emit KFLOW_NAV_BELL {})
+      KFLOW_BELL_COUNT -> ready
+        (emit RASM_PRESS_SET { id: "navTab3", badge: (if (> ?count 0) (str/concat "" ?count (if ?more "+" "")) "") })
+      KFLOW_NAV_PRESSED_4 -> ready
+        (navigate (let ((d (array/nth @config.destinations 4))) @d.route))
+    }
+
+    emits {
+      KFLOW_NAV_ASK -> external { }
+        @description "The Ask tab was pressed: the page's companion opens the conversation."
+        @tier "presentation"
+      KFLOW_NAV_BELL -> external { }
+        @description "The bell tab was pressed: the page's companion opens the suggestions inbox."
+        @tier "presentation"
+      RASM_PRESS_SET -> external {
+        id : string!
+        selected : boolean
+        badge : string
+      }
+        @description "Mark one tab selected or not; the tab with that id repaints."
+        @tier "presentation"
+    }
+
+    config {
+      destinations : [KflowRasmDestination] = [{ key: "home", route: "/home", icon: "house" }, { key: "paths", route: "/paths", icon: "map" }, { key: "ask", route: "/ask", icon: "sparkles" }, { key: "bell", route: "/bell", icon: "bell" }, { key: "me", route: "/settings", icon: "user" }]
+        @label "Destinations"
+        @description "The five places the navigation offers, in order: the key the `current` knob names, the route a press navigates to and the icon name for the icon lane. The tabs' text labels are the catalog keys nav.home, nav.paths, nav.ask, nav.bell and nav.me, in that order."
+        @tier "domain"
+      current : string = "home"
+        @label "Current destination"
+        @description "The key of the destination of the page that composes the navigation; it is drawn selected."
+        @tier "domain"
+    }
+
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      KflowRasmNavTab0.KFLOW_NAV_PRESSED_0 -> KFLOW_NAV_PRESSED_0
+      KflowRasmNavTab1.KFLOW_NAV_PRESSED_1 -> KFLOW_NAV_PRESSED_1
+      KflowRasmNavTab2.KFLOW_NAV_PRESSED_2 -> KFLOW_NAV_PRESSED_2
+      KflowRasmNavTab3.KFLOW_NAV_PRESSED_3 -> KFLOW_NAV_PRESSED_3
+      KflowRasmNavTab4.KFLOW_NAV_PRESSED_4 -> KFLOW_NAV_PRESSED_4
+      *.KFLOW_BELL_COUNT -> KFLOW_BELL_COUNT
+      RASM_BOOT { }
+        @description "The surface mounted: mark the current destination selected."
+      KFLOW_NAV_PRESSED_0 { }
+        @description "The first tab was pressed."
+      KFLOW_NAV_PRESSED_1 { }
+        @description "The second tab was pressed."
+      KFLOW_NAV_PRESSED_2 { }
+        @description "The third tab was pressed."
+      KFLOW_NAV_PRESSED_3 { }
+        @description "The fourth tab was pressed."
+      KFLOW_NAV_PRESSED_4 { }
+        @description "The fifth tab was pressed."
+      KFLOW_BELL_COUNT { count : number!  more : boolean! }
+        @description "How many suggestions are pending (more: further pages exist): shown as the badge on the bell tab."
+    }
+  }
+
+  traits {
+    Focus { config { order: ["navTab0", "navTab1", "navTab2", "navTab3", "navTab4"] } }
+  }
+
+  listens {
+    KflowRasmNavBar.RASM_PLACE -> Surface.RASM_PLACE
+    KflowRasmNavBar.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    KflowRasmNavBar.RASM_EXTENT -> Page.RASM_EXTENT
+    KflowRasmNavBottomDock.RASM_PLACE -> Surface.RASM_PLACE
+    KflowRasmNavRailDock.RASM_PLACE -> Surface.RASM_PLACE
+    KflowRasmNavBar.RASM_PAINT -> Surface.RASM_PAINT
+    KflowRasmNavTab0.RASM_PAINT -> Surface.RASM_PAINT
+    KflowRasmNavTab1.RASM_PAINT -> Surface.RASM_PAINT
+    KflowRasmNavTab2.RASM_PAINT -> Surface.RASM_PAINT
+    KflowRasmNavTab3.RASM_PAINT -> Surface.RASM_PAINT
+    KflowRasmNavTab4.RASM_PAINT -> Surface.RASM_PAINT
+  }
+
+  pages { "/page": "/nav" -> Theme, Trend, Layers, Surface, Focus, Page, KflowRasmNavBar, KflowRasmNavBottomDock, KflowRasmNavRailDock, KflowRasmNavTab0, KflowRasmNavTab1, KflowRasmNavTab2, KflowRasmNavTab3, KflowRasmNavTab4, KflowRasmNav }
+}

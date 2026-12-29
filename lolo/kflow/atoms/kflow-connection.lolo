@@ -1,0 +1,438 @@
+app kflow-connection [
+  version: "1.0.0",
+  description: "kflow-connection — one anonymous discussion with a peer: the topic it is about, topic badges (one active), the message thread with flagged messages marked and the moderation reason shown, a composer, read-only once archived, and refreshed every 15 seconds while the page is open.",
+  locales: [en, ar, sl]
+]
+;; Consumers: place this page's atom as-is (route `/connections/:id`); the route opens that connection as a people chat in the companion and goes home. KflowPeopleBridge answers the companion's ASSISTANT_PEOPLE_OPENED / ASSISTANT_PEOPLE_SEND.
+
+type ConnectionBadge = { id: string!, label: string!, kind: "subtopic" | "friction", active: boolean }
+;; The social service omits a false flag: an absent active, fromViewer or flagged reads as false, and an absent moderationReason shows no reason.
+type AgentPeopleMessage = { mine : boolean!, author : string!, content : string!, sentAt : instant! }
+type ThreadMessage = { id: string!, fromViewer: boolean, content: string, createdAt: instant, flagged: boolean, moderationReason: string }
+
+type ConnectionDiscussionSceneView = { phase : string!, error : string }
+type PeopleBridgeSceneView = { notice : string! }
+
+type KflowNavEntry = { key : "home" | "create" | "import" | "companion" | "settings" | "course" | "mentor" | "courses"!, href : string!, icon : string! }
+
+orbital KflowConnection {
+  uses Chrome from "kflow/kflow-chrome" {
+    config {
+      pathPrefix: @config.pathPrefix
+      pagePath: @config.pagePath
+      nav: @config.nav
+    }
+  }
+
+  config {
+    pathPrefix : string = ""
+      @label "Language path prefix"
+      @description "Empty for English, /ar or /sl for the other languages; every in-app link and navigation is prefixed with it."
+    pagePath : string = "/connections/:id"
+      @label "Current page"
+      @description "The page's path."
+    nav : [KflowNavEntry] = [{ key: "home", href: "/home", icon: "house" }, { key: "create", href: "/start", icon: "plus" }, { key: "import", href: "/import", icon: "upload" }, { key: "companion", href: "/companion", icon: "sparkles" }, { key: "settings", href: "/settings", icon: "settings" }]
+      @label "Menu"
+      @description "The app shell's menu entries, handed to kflow-chrome's nav; KFlow's own five by default."
+  }
+
+  uses DetailShell from "std/behaviors/std-detail-layout"
+
+  expects page "/settings"
+  expects page "/companion"
+  entity ConnectionThread [runtime] {
+    id : string!
+    connectionId : string = ""
+    peerHandle : string = ""
+    originKind : string = ""
+    originLabel : string = ""
+    badges : [ConnectionBadge] = []
+    messages : [ThreadMessage] = []
+    activeBadgeId : string = ""
+    quote : string = ""
+    quoteSeq : number = 0
+    polling : boolean = false
+    elapsed : number = 0
+    lastCount : number = 0
+    phase : string = "loading"
+    error : string = ""
+    notice : string = ""
+  }
+
+  entity ConnectionDiscussionView [runtime] {
+    id : string!
+    scene : ConnectionDiscussionSceneView = { phase: "", error: "" }
+  }
+
+  entity PeopleBridgeView [runtime] {
+    id : string!
+    scene : PeopleBridgeSceneView = { notice: "" }
+  }
+
+  trait ConnectionLayout = Chrome.traits.KflowAppLayout {
+    config {
+      contentTrait: @trait.ConnectionDetailLayout
+      sidebarTrait: @trait.ConnectionRecent
+      headerTrait: @trait.ConnectionSearch
+      headerTraits: [@trait.ConnectionThemeMenu]
+    }
+  }
+
+  trait ConnectionDetailLayout = DetailShell.traits.DetailLayout {
+    config {
+      contentTrait: @trait.ConnectionDiscussion
+      backLabel: (i18n/t "connection.back")
+    }
+  }
+
+  trait ConnectionRecent = Chrome.traits.KflowRecent {}
+  trait ConnectionThemeMenu = Chrome.traits.KflowThemeMenu {}
+  trait ConnectionSearch = Chrome.traits.KflowQuickSearch {
+    listens {
+      ConnectionSearchModel.QUICK_SEARCH_SCENE -> QUICK_SEARCH_SCENE
+    }
+  }
+  trait ConnectionSearchModel = Chrome.traits.KflowQuickSearchModel {
+    listens {
+      ConnectionSearch.QUICK_SEARCH_TYPED_PRESSED -> QUICK_SEARCH_TYPED
+      ConnectionSearch.QUICK_SEARCH_PICK_PRESSED -> QUICK_SEARCH_PICKED
+      ConnectionSearch.QUICK_SEARCH_SUBMIT_PRESSED -> QUICK_SEARCH_SUBMITTED
+      *.QUICK_SEARCH_ROWS -> QUICK_SEARCH_ROWS
+    }
+  }
+  trait ConnectionSearchFeed = Chrome.traits.KflowSearchFeed {
+    listens {
+      ConnectionSearchModel.QUICK_SEARCH_LOAD -> QUICK_SEARCH_LOAD
+      *.KNOWLEDGE_SEARCH_RESULT -> SEARCH_FEED_LOADED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+      *.KNOWLEDGE_FAILED -> SEARCH_FEED_FAILED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+    }
+  }
+
+  trait ConnectionRoute = Chrome.traits.KflowChromeRoute {
+  }
+
+  trait ConnectionDiscussionModel -> ConnectionThread [client] {
+    @description "The discussion loader with no drawing: it opens the route's connection in the companion and announces the loading or failed scene as CONNECTION_DISCUSSION_SCENE."
+    initial: loading
+
+    state loading {
+      INIT -> loading
+        (set @entity.connectionId (default ?id ""))
+        (set @entity.phase "loading")
+        (emit CONNECTION_DISCUSSION_SCENE { scene: @entity })
+        (when (validate/required @entity.connectionId)
+          (emit KNOWLEDGE_CONNECTION { connectionId: @entity.connectionId, key: (as (str/concat @config.callScope "|" @config.callName "|THREAD_LOADED") CallKey) }))
+      THREAD_LOADED -> loading
+        (set @entity.peerHandle ?peerHandle)
+        (set @entity.originLabel (default ?originLabel ""))
+        (emit ASSISTANT_PEOPLE_CHAT { connectionId: @entity.connectionId, title: @entity.peerHandle, subtitle: @entity.originLabel })
+        (emit ASSISTANT_OPEN)
+        (navigate (if (== @config.prefix "") "/home" (str/concat @config.prefix "/home")))
+      THREAD_FAILED -> failed
+        (set @entity.phase "failed")
+        (set @entity.error (default ?error ""))
+        (emit CONNECTION_DISCUSSION_SCENE { scene: @entity })
+    }
+
+    state failed {
+      INIT -> loading
+        (set @entity.connectionId (default ?id ""))
+        (set @entity.phase "loading")
+        (emit CONNECTION_DISCUSSION_SCENE { scene: @entity })
+        (when (validate/required @entity.connectionId)
+          (emit KNOWLEDGE_CONNECTION { connectionId: @entity.connectionId, key: (as (str/concat @config.callScope "|" @config.callName "|THREAD_LOADED") CallKey) }))
+      RETRY -> loading
+        (set @entity.phase "loading")
+        (emit CONNECTION_DISCUSSION_SCENE { scene: @entity })
+        (emit KNOWLEDGE_CONNECTION { connectionId: @entity.connectionId, key: (as (str/concat @config.callScope "|" @config.callName "|THREAD_LOADED") CallKey) })
+    }
+
+    emits {
+      RETRY -> external {
+      }
+        @description "The learner asked to reload a discussion that failed to load."
+        @tier "internal"
+      KNOWLEDGE_CONNECTION -> external { connectionId : string!, key : CallKey }
+      ASSISTANT_PEOPLE_CHAT -> external {
+        connectionId : string!
+        title : string!
+        subtitle : string
+        avatar : string
+      }
+        @description "Open the conversation with this peer in the companion's one conversation list."
+        @tier "domain"
+      CONNECTION_DISCUSSION_SCENE -> external {
+        scene : ConnectionDiscussionSceneView!
+      }
+        @description "The discussion is loading or failed to load, for a view to draw."
+        @tier "presentation"
+      ASSISTANT_OPEN -> external
+        @description "Open the companion's panel."
+        @tier "internal"
+    }
+
+    listens {
+      ConnectionDiscussion.RETRY_PRESSED -> RETRY
+      RETRY
+        @description "The learner asked to reload a discussion that failed to load."
+        @tier "internal"
+      INIT {
+        id : string
+      }
+        @description "Opens the connection named by the route's id in the companion."
+      *.KNOWLEDGE_CONNECTION_RESULT -> THREAD_LOADED when (= ?key (str/concat @config.callScope "|" @config.callName "|THREAD_LOADED"))
+      *.KNOWLEDGE_FAILED -> THREAD_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|THREAD_LOADED"))
+      THREAD_FAILED {
+        error : string
+      }
+        @description "The discussion could not be loaded."
+        @tier "internal"
+      THREAD_LOADED {
+        status : string!
+        peerHandle : string!
+        originKind : string!
+        originLabel : string!
+        badges : [ConnectionBadge]!
+        messages : [ThreadMessage]!
+      }
+        @description "The discussion arrived."
+        @tier "internal"
+    }
+    config {
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @description "The language prefix of the home page the route returns to."
+        @tier "presentation"
+      callName : string = "ConnectionDiscussion"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+  }
+
+
+  trait ConnectionDiscussion -> ConnectionDiscussionView [client] {
+    @description "The web view of the discussion loader: draws the skeleton while loading and the retry empty state on failure, and hands the retry press back to the model."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      CONNECTION_DISCUSSION_SCENE -> idle when (== ?scene.phase "loading")
+        (set @entity.scene ?scene)
+        (render-ui main { type: container, size: md, children: [
+          { type: stack, direction: vertical, gap: md, children: [
+            { type: page-header, title: "", isLoading: true },
+            { type: skeleton, variant: text, rows: 6 }
+          ] }
+        ] })
+      CONNECTION_DISCUSSION_SCENE -> idle when (== ?scene.phase "failed")
+        (set @entity.scene ?scene)
+        (render-ui main { type: container, size: md, children: [
+          { type: empty-state, icon: alert-triangle, title: (i18n/t "connection.loadFailed"), message: @entity.scene.error, actionLabel: (i18n/t "connection.retry"), actionEvent: RETRY }
+        ] })
+      RETRY -> idle
+        (emit RETRY_PRESSED {})
+    }
+
+    listens {
+      ConnectionDiscussionModel.CONNECTION_DISCUSSION_SCENE -> CONNECTION_DISCUSSION_SCENE
+      CONNECTION_DISCUSSION_SCENE {
+        scene : ConnectionDiscussionSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      RETRY
+        @description "The retry button was pressed."
+        @tier "presentation"
+    }
+
+    emits {
+      RETRY_PRESSED -> external {
+      }
+        @description "The learner asked to reload the discussion; the model asks again."
+        @tier "presentation"
+    }
+  }
+
+  trait KflowPeopleBridgeModel -> ConnectionThread [client] {
+    @description "The companion's people-chat bridge with no drawing: it loads, polls and sends the thread and announces a failure notice as PEOPLE_BRIDGE_SCENE."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      ASSISTANT_PEOPLE_OPENED -> idle
+        (set @entity.connectionId ?connectionId)
+        (set @entity.polling true)
+        (set @entity.elapsed 0)
+        (emit KNOWLEDGE_CONNECTION { connectionId: ?connectionId, key: (as (str/concat @config.callScope "|" @config.callName "|PEOPLE_LOADED") CallKey) })
+      PEOPLE_LOADED -> idle
+        (set @entity.peerHandle ?peerHandle)
+        (set @entity.badges ?badges)
+        (set @entity.activeBadgeId (let ((hd (array/first ?badges)) (act (array/first (array/filter ?badges (fn b (default (object/get @b active) false)))))) (let ((headId (if (== @hd null) "" (default (object/get @hd id) "")))) (if (== @act null) @headId (default (object/get @act id) @headId)))))
+        (set @entity.lastCount (array/len (default ?messages [])))
+        (emit ASSISTANT_PEOPLE_MESSAGES { connectionId: @entity.connectionId, messages: (array/map (default ?messages []) (fn m { mine: (default (object/get @m fromViewer) false), author: (if (default (object/get @m fromViewer) false) "" @entity.peerHandle), content: (default (object/get @m content) ""), sentAt: (default (object/get @m createdAt) @now) })) })
+      PEOPLE_POLLED -> idle when (!= (array/len (default ?messages [])) @entity.lastCount)
+        (set @entity.peerHandle ?peerHandle)
+        (set @entity.lastCount (array/len (default ?messages [])))
+        (emit ASSISTANT_PEOPLE_MESSAGES { connectionId: @entity.connectionId, messages: (array/map (default ?messages []) (fn m { mine: (default (object/get @m fromViewer) false), author: (if (default (object/get @m fromViewer) false) "" @entity.peerHandle), content: (default (object/get @m content) ""), sentAt: (default (object/get @m createdAt) @now) })) })
+      CHAT_OPENED -> idle when (and @entity.polling (!= (default ?connectionId "") @entity.connectionId))
+        (set @entity.polling false)
+        (set @entity.elapsed 0)
+      BRIDGE_TICK -> idle when (and @entity.polling (>= (+ @entity.elapsed 1) @config.pollSeconds))
+        (set @entity.elapsed 0)
+        (emit KNOWLEDGE_CONNECTION { connectionId: @entity.connectionId, key: (as (str/concat @config.callScope "|" @config.callName "|PEOPLE_POLLED") CallKey) })
+      BRIDGE_TICK -> idle when (and @entity.polling (< (+ @entity.elapsed 1) @config.pollSeconds))
+        (set @entity.elapsed (+ @entity.elapsed 1))
+      PEOPLE_FAILED -> idle
+        (set @entity.notice "refreshFailed")
+        (emit PEOPLE_BRIDGE_SCENE { scene: @entity })
+      ASSISTANT_PEOPLE_SEND -> idle when (!= (default ?message "") "")
+        (set @entity.connectionId ?connectionId)
+        (emit KNOWLEDGE_SEND_MESSAGE { connectionId: ?connectionId, content: ?message, activeBadgeId: @entity.activeBadgeId, key: (as (str/concat @config.callScope "|" @config.callName "|PEOPLE_SENT") CallKey) })
+      PEOPLE_SENT -> idle
+        (emit KNOWLEDGE_CONNECTION { connectionId: @entity.connectionId, key: (as (str/concat @config.callScope "|" @config.callName "|PEOPLE_LOADED") CallKey) })
+      PEOPLE_SEND_FAILED -> idle
+        (set @entity.notice "sendFailed")
+        (emit PEOPLE_BRIDGE_SCENE { scene: @entity })
+    }
+
+    ticks {
+      bridgeTick every 1s
+        when @entity.polling
+        (emit BRIDGE_TICK { })
+    }
+
+    emits {
+      BRIDGE_TICK -> external {
+      }
+        @description "One second passed while a people chat is open; the bridge re-reads the thread every pollSeconds."
+        @tier "internal"
+      KNOWLEDGE_CONNECTION -> external { connectionId : string!, key : CallKey }
+      KNOWLEDGE_SEND_MESSAGE -> external { connectionId : string!, content : string!, activeBadgeId : string, key : CallKey }
+      PEOPLE_BRIDGE_SCENE -> external {
+        scene : PeopleBridgeSceneView!
+      }
+        @description "A refresh or send failed: the notice for a view to show."
+        @tier "presentation"
+      ASSISTANT_PEOPLE_MESSAGES -> external {
+        connectionId : string!
+        messages : [AgentPeopleMessage]!
+      }
+        @description "The messages of one conversation with a peer, handed to the companion's conversation list."
+        @tier "domain"
+    }
+
+    listens {
+      *.ASSISTANT_PEOPLE_OPENED -> ASSISTANT_PEOPLE_OPENED
+      *.ASSISTANT_PEOPLE_SEND -> ASSISTANT_PEOPLE_SEND
+      *.KNOWLEDGE_CONNECTION_RESULT -> PEOPLE_LOADED when (= ?key (str/concat @config.callScope "|" @config.callName "|PEOPLE_LOADED"))
+      *.ASSISTANT_CHAT_OPENED -> CHAT_OPENED
+      *.KNOWLEDGE_CONNECTION_RESULT -> PEOPLE_POLLED when (= ?key (str/concat @config.callScope "|" @config.callName "|PEOPLE_POLLED"))
+      CHAT_OPENED {
+        chatId : string
+        kind : string
+        title : string
+        subtitle : string
+        avatar : string
+        connectionId : string
+      }
+        @description "The companion opened a conversation; a poll of a people chat stops when it is another one."
+        @tier "internal"
+      PEOPLE_POLLED {
+        status : string!
+        peerHandle : string!
+        originKind : string
+        originLabel : string
+        badges : [ConnectionBadge]!
+        messages : [ThreadMessage]
+      }
+        @description "A background re-read of the open people thread arrived."
+        @tier "internal"
+      *.KNOWLEDGE_FAILED -> PEOPLE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PEOPLE_LOADED"))
+      *.KNOWLEDGE_SEND_MESSAGE_RESULT -> PEOPLE_SENT when (= ?key (str/concat @config.callScope "|" @config.callName "|PEOPLE_SENT"))
+      *.KNOWLEDGE_FAILED -> PEOPLE_SEND_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PEOPLE_SENT"))
+      ASSISTANT_PEOPLE_OPENED {
+        connectionId : string!
+      }
+        @description "The companion opened a conversation with a person; its thread is loaded and handed back."
+        @tier "domain"
+      ASSISTANT_PEOPLE_SEND {
+        connectionId : string!
+        message : string!
+      }
+        @description "The person wrote in a conversation with a peer; the message is stored and the thread refreshed."
+        @tier "domain"
+      PEOPLE_LOADED {
+        status : string!
+        peerHandle : string!
+        originKind : string
+        originLabel : string
+        badges : [ConnectionBadge]!
+        messages : [ThreadMessage]
+      }
+        @description "The peer thread arrived."
+        @tier "internal"
+      PEOPLE_FAILED {
+        error : string
+      }
+        @description "The peer thread could not be loaded."
+        @tier "internal"
+      PEOPLE_SENT {
+        messageId : string
+      }
+        @description "The message was stored."
+        @tier "internal"
+      PEOPLE_SEND_FAILED {
+        error : string
+      }
+        @description "The message could not be stored."
+        @tier "internal"
+    }
+
+    config {
+      pollSeconds : number = 15
+        @label "Refresh seconds"
+        @description "How often an open people chat re-reads its thread to show the other person's new messages."
+        @tier "policy"
+      callName : string = "KflowPeopleBridge"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+  }
+
+
+  trait KflowPeopleBridge -> PeopleBridgeView [client] {
+    @description "The web view of the people-chat bridge: shows the refresh or send failure as a toast."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      PEOPLE_BRIDGE_SCENE -> idle when (== ?scene.notice "refreshFailed")
+        (set @entity.scene ?scene)
+        (render-ui toast { type: alert, variant: warning, message: (i18n/t "connection.refreshFailed") })
+      PEOPLE_BRIDGE_SCENE -> idle when (== ?scene.notice "sendFailed")
+        (set @entity.scene ?scene)
+        (render-ui toast { type: alert, variant: error, message: (i18n/t "connection.sendFailed") })
+    }
+
+    listens {
+      KflowPeopleBridgeModel.PEOPLE_BRIDGE_SCENE -> PEOPLE_BRIDGE_SCENE
+      PEOPLE_BRIDGE_SCENE {
+        scene : PeopleBridgeSceneView!
+      }
+        @description "The notice to show."
+        @tier "presentation"
+    }
+  }
+
+  page "/connections/:id" as KflowConnectionPage -> ConnectionLayout, ConnectionDetailLayout, ConnectionDiscussionModel, ConnectionDiscussion, ConnectionRecent, ConnectionRoute, KflowPeopleBridgeModel, KflowPeopleBridge, ConnectionThemeMenu, ConnectionSearch, ConnectionSearchModel, ConnectionSearchFeed [access: public]
+}

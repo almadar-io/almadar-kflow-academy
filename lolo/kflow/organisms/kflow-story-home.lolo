@@ -1,0 +1,3003 @@
+app kflow-story-home [
+  version: "3.0.0",
+  description: "kflow-story-home: KFlow's public home in the KFlow design system, a study notebook brought to life: ink indigo on warm paper, highlighter marks on every label, glowing pill buttons that squish, cards drawn as puzzle pieces, and one branching map of ideas whose pieces snap in and whose links pulse as the visitor tries each step. It carries the film's message: every month AI knows more and you know less, so learn it yourself. The hero picks a goal and draws its map. Beside the map, four step cards show how every lesson works, one small play each: connect loose facts, answer a warm-up first, climb Bloom's ladder, ask about a sentence and follow its link; each finished step lights its piece on the map, and the badge lights at the end. One more row joins two goals into one map. Linky, KFlow's node-critter mascot, waits only in the indigo sign-up band at the end: it has grown one link for every play the visitor tried, and perks up when the visitor reaches for the sign-up button. Every call to action opens the signed-in home, whose gate signs an anonymous viewer in; a viewer who is already signed in goes straight there. A small menu holds the language and sign-in.",
+  locales: [en, ar, sl],
+  egress: ["https://analytics.almadar.io"]
+]
+
+uses Shell from "std/behaviors/std-rasm-system-kflow"
+uses GridAtom from "std/behaviors/std-rasm-grid"
+uses StackAtom from "std/behaviors/std-rasm-stack"
+uses TextAtom from "std/behaviors/std-rasm-text"
+uses PressAtom from "std/behaviors/std-rasm-pressable"
+uses ChoiceAtom from "std/behaviors/std-rasm-choice"
+uses AnchorAtom from "std/behaviors/std-rasm-anchor"
+uses OverlayAtom from "std/behaviors/std-rasm-overlay"
+uses PinAtom from "std/behaviors/std-rasm-pin"
+uses PresenceAtom from "std/behaviors/std-rasm-presence"
+uses DiagramAtom from "std/behaviors/std-rasm-diagram"
+uses LayoutAtom from "std/behaviors/std-graph-layout"
+uses LoaderAtom from "std/behaviors/std-rasm-loader"
+uses Analytics from "std/behaviors/std-analytics"
+uses LinkyAtom from "kflow/kflow-linky"
+uses GuideAtom from "kflow/kflow-story-guide"
+uses NotFound from "std/behaviors/std-not-found"
+
+orbital KflowStoryHome = Shell.orbitals.RasmPage {
+  config {
+    fixed: ["menuBtn", "menu", "menuList", "menuTitle", "langPick", "signInBtn"]
+    sections: [{ id: "hero", size: "measure" }, { id: "pathSec", size: "measure" }, { id: "mapSec", size: "measure" }, { id: "signup", size: "measure" }, { id: "footer", size: "measure" }]
+  }
+
+  trait Hero = GridAtom.traits.RasmGrid {
+    config {
+      id: "hero"
+      rules: "none"
+      border: false
+      contain: true
+      paddingXBy: "gutter"
+      paddingBy: "section"
+      gapBy: "group"
+      rowGapBy: "group"
+      columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }]
+      rows: [{ size: "measure" }, { size: "fr", main: 0, min: 24 }]
+      children: [{ id: "heroText", col: 0, row: 0, colSpan: 6, align: "center" }, { id: "heroCard", col: 7, row: 0, colSpan: 5 }]
+      variantBy: "breakpoint"
+      variants: { phone: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure" }, { size: "measure" }, { size: "fr", main: 0, min: 24 }], children: [{ id: "heroText", col: 0, row: 0, colSpan: 6 }, { id: "heroCard", col: 0, row: 1, colSpan: 6 }] }, tablet: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure" }, { size: "measure" }, { size: "fr", main: 0, min: 24 }], children: [{ id: "heroText", col: 0, row: 0, colSpan: 6 }, { id: "heroCard", col: 0, row: 1, colSpan: 6 }] }, desktop: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure" }, { size: "fr", main: 0, min: 24 }], children: [{ id: "heroText", col: 0, row: 0, colSpan: 6, align: "center" }, { id: "heroCard", col: 7, row: 0, colSpan: 5 }] }, wide: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure" }, { size: "fr", main: 0, min: 24 }], children: [{ id: "heroText", col: 0, row: 0, colSpan: 6, align: "center" }, { id: "heroCard", col: 7, row: 0, colSpan: 5 }] } }
+    }
+    listens {
+      HeroText.RASM_EXTENT -> RASM_EXTENT
+      HeroCard.RASM_EXTENT -> RASM_EXTENT
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Page.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Theme.RASM_SPACE -> RASM_SPACE
+    }
+  }
+
+  trait HeroText = StackAtom.traits.RasmStack {
+    config {
+      id: "heroText"
+      axis: "vertical"
+      gap: 22
+      padding: 0
+      look: ""
+      z: 2
+      children: [{ id: "heroEyeRow", size: "fixed", main: 38 }, { id: "heroTitle", size: "measure" }, { id: "heroLede", size: "measure" }, { id: "heroBtns", size: "fixed", main: 60 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Hero.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait HeroEyeRow = StackAtom.traits.RasmStack {
+    config {
+      id: "heroEyeRow"
+      axis: "layer"
+      gap: 0
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "heroEyeMark", size: "fill" }, { id: "heroEyeHold", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      HeroText.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait HeroEyeMark = StackAtom.traits.RasmStack {
+    config {
+      id: "heroEyeMark"
+      axis: "horizontal"
+      gap: 0
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "heroEyePlate", size: "measure", measureId: "heroEye" }, { id: "heroEyeTip", size: "fixed", main: 14 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      HeroEyeRow.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait HeroEyePlate = StackAtom.traits.RasmStack {
+    config {
+      id: "heroEyePlate"
+      axis: "vertical"
+      gap: 0
+      padding: 0
+      look: "stack/marker/idle"
+      z: 3
+      children: []
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      HeroEyeMark.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait HeroEyeTip = StackAtom.traits.RasmStack {
+    config {
+      id: "heroEyeTip"
+      axis: "vertical"
+      gap: 0
+      padding: 0
+      look: "stack/marker/end"
+      z: 3
+      children: []
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      HeroEyeMark.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait HeroEyeHold = StackAtom.traits.RasmStack {
+    config {
+      id: "heroEyeHold"
+      axis: "horizontal"
+      gap: 0
+      padding: 7
+      look: ""
+      z: 4
+      children: [{ id: "heroEye", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      HeroEyeRow.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait HeroEye = TextAtom.traits.RasmText {
+    config {
+      id: "heroEye"
+      text: "hero.eyebrow"
+      intent: "eyebrow"
+      z: 5
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      HeroEyeHold.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait HeroTitle = TextAtom.traits.RasmText {
+    config {
+      id: "heroTitle"
+      text: "hero.title"
+      intent: "display"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      HeroText.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait HeroLede = TextAtom.traits.RasmText {
+    config {
+      id: "heroLede"
+      text: "hero.lede"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      HeroText.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait HeroBtns = StackAtom.traits.RasmStack {
+    config {
+      id: "heroBtns"
+      axis: "horizontal"
+      gap: 14
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "heroGo", size: "fill" }, { id: "heroIn", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      HeroText.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait HeroGo = PressAtom.traits.RasmPressable {
+    config {
+      id: "heroGo"
+      label: "hero.go"
+      intent: "primary"
+      action: KF_START
+      order: 10
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      HeroBtns.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait HeroIn = PressAtom.traits.RasmPressable {
+    config {
+      id: "heroIn"
+      label: "hero.in"
+      intent: "secondary"
+      action: KF_SIGN_IN
+      order: 11
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      HeroBtns.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait HeroCard = StackAtom.traits.RasmStack {
+    config {
+      id: "heroCard"
+      axis: "vertical"
+      gap: 14
+      padding: 22
+      look: "stack/card/idle"
+      z: 2
+      children: [{ id: "heroPick", size: "measure" }, { id: "goalRow", size: "fixed", main: 54 }, { id: "d2", size: "fixed", main: 340 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Hero.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait HeroPick = TextAtom.traits.RasmText {
+    config {
+      id: "heroPick"
+      text: "hero.pick"
+      intent: "card"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      HeroCard.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait GoalRow = StackAtom.traits.RasmStack {
+    config {
+      id: "goalRow"
+      axis: "horizontal"
+      gap: 10
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "goalSpanish", size: "fill" }, { id: "goalPython", size: "fill" }, { id: "goalBody", size: "fill" }, { id: "goalRome", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      HeroCard.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait GoalSpanish = PressAtom.traits.RasmPressable {
+    config {
+      id: "goalSpanish"
+      label: "goal.spanish"
+      intent: "secondary"
+      action: KF_GOAL_SPANISH
+      order: 20
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      GoalRow.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait GoalPython = PressAtom.traits.RasmPressable {
+    config {
+      id: "goalPython"
+      label: "goal.python"
+      intent: "primary"
+      action: KF_GOAL_PYTHON
+      order: 21
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      GoalRow.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait GoalBody = PressAtom.traits.RasmPressable {
+    config {
+      id: "goalBody"
+      label: "goal.body"
+      intent: "secondary"
+      action: KF_GOAL_BODY
+      order: 22
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      GoalRow.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait GoalRome = PressAtom.traits.RasmPressable {
+    config {
+      id: "goalRome"
+      label: "goal.rome"
+      intent: "secondary"
+      action: KF_GOAL_ROME
+      order: 23
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      GoalRow.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait D2 = DiagramAtom.traits.RasmDiagram {
+    config {
+      id: "d2"
+      z: 3
+      nodes: [{ id: "g", kind: "primary", label: "d2.g" }, { id: "a1", kind: "accent", label: "d2.a1" }, { id: "a2", kind: "accent", label: "d2.a2" }, { id: "b1", label: "d2.b1" }, { id: "b2", label: "d2.b2" }, { id: "c1", kind: "quiet", label: "d2.c1" }, { id: "c2", kind: "quiet", label: "d2.c2" }]
+      edges: [{ id: "ga1", source: "g", target: "a1" }, { id: "ga2", source: "g", target: "a2" }, { id: "a1b1", source: "a1", target: "b1" }, { id: "a2b2", source: "a2", target: "b2" }, { id: "b1c1", source: "b1", target: "c1" }, { id: "b2c2", source: "b2", target: "c2" }]
+      steps: [["g"], ["ga1", "ga2", "a1", "a2"], ["a1b1", "a2b2", "b1", "b2"], ["b1c1", "b2c2", "c1", "c2"]]
+      playOn: []
+      form: "flow"
+      stepMs: 600
+      maxScale: 1.25
+    }
+    listens {
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      Surface.RASM_MOTION -> RASM_MOTION
+      Theme.RASM_THEME -> RASM_THEME
+      HeroCard.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      LD2.LAYOUT_READY -> LAYOUT_READY
+      LD2.LAYOUT_REJECTED -> LAYOUT_REJECTED
+      Enter.RASM_ENTER -> RASM_ENTER
+      Story.RASM_ENTER -> RASM_ENTER
+      Story.DIAGRAM_GRAPH -> DIAGRAM_GRAPH
+      Story.DIAGRAM_LIGHT -> DIAGRAM_LIGHT
+    }
+  }
+
+  trait LD2 = LayoutAtom.traits.GraphLayout {
+    config {
+      direction: down
+      routing: direct
+      nodeGap: 22
+      rankGap: 34
+      edgeGap: 6
+      padding: 10
+      portGap: 6
+    }
+    listens {
+      D2.LAYOUT_REQUEST -> LAYOUT_REQUEST
+    }
+  }
+
+  trait PathSec = GridAtom.traits.RasmGrid {
+    config {
+      id: "pathSec"
+      rules: "none"
+      border: false
+      contain: true
+      look: "grid/soft/idle"
+      paddingXBy: "gutter"
+      paddingBy: "section"
+      gapBy: "group"
+      rowGapBy: "group"
+      columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }]
+      rows: [{ size: "measure" }, { size: "measure" }, { size: "measure" }, { size: "measure" }, { size: "measure" }]
+      children: [{ id: "pathHead", col: 2, row: 0, colSpan: 8 }, { id: "pathMap", col: 0, row: 1, colSpan: 5, rowSpan: 4 }, { id: "play1", col: 6, row: 1, colSpan: 6 }, { id: "play2", col: 6, row: 2, colSpan: 6 }, { id: "play3", col: 6, row: 3, colSpan: 6 }, { id: "play4", col: 6, row: 4, colSpan: 6 }]
+      variantBy: "breakpoint"
+      variants: { phone: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure" }, { size: "fixed", main: 560 }, { size: "measure" }, { size: "measure" }, { size: "measure" }, { size: "measure" }], children: [{ id: "pathHead", col: 0, row: 0, colSpan: 6 }, { id: "pathMap", col: 0, row: 1, colSpan: 6 }, { id: "play1", col: 0, row: 2, colSpan: 6 }, { id: "play2", col: 0, row: 3, colSpan: 6 }, { id: "play3", col: 0, row: 4, colSpan: 6 }, { id: "play4", col: 0, row: 5, colSpan: 6 }] }, tablet: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure" }, { size: "fixed", main: 560 }, { size: "measure" }, { size: "measure" }, { size: "measure" }, { size: "measure" }], children: [{ id: "pathHead", col: 0, row: 0, colSpan: 6 }, { id: "pathMap", col: 0, row: 1, colSpan: 6 }, { id: "play1", col: 0, row: 2, colSpan: 6 }, { id: "play2", col: 0, row: 3, colSpan: 6 }, { id: "play3", col: 0, row: 4, colSpan: 6 }, { id: "play4", col: 0, row: 5, colSpan: 6 }] }, desktop: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure" }, { size: "measure" }, { size: "measure" }, { size: "measure" }, { size: "measure" }], children: [{ id: "pathHead", col: 2, row: 0, colSpan: 8 }, { id: "pathMap", col: 0, row: 1, colSpan: 5, rowSpan: 4 }, { id: "play1", col: 6, row: 1, colSpan: 6 }, { id: "play2", col: 6, row: 2, colSpan: 6 }, { id: "play3", col: 6, row: 3, colSpan: 6 }, { id: "play4", col: 6, row: 4, colSpan: 6 }] }, wide: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure" }, { size: "measure" }, { size: "measure" }, { size: "measure" }, { size: "measure" }], children: [{ id: "pathHead", col: 2, row: 0, colSpan: 8 }, { id: "pathMap", col: 0, row: 1, colSpan: 5, rowSpan: 4 }, { id: "play1", col: 6, row: 1, colSpan: 6 }, { id: "play2", col: 6, row: 2, colSpan: 6 }, { id: "play3", col: 6, row: 3, colSpan: 6 }, { id: "play4", col: 6, row: 4, colSpan: 6 }] } }
+    }
+    listens {
+      PathHead.RASM_EXTENT -> RASM_EXTENT
+      Play1.RASM_EXTENT -> RASM_EXTENT
+      Play2.RASM_EXTENT -> RASM_EXTENT
+      Play3.RASM_EXTENT -> RASM_EXTENT
+      Play4.RASM_EXTENT -> RASM_EXTENT
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Page.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Theme.RASM_SPACE -> RASM_SPACE
+    }
+  }
+
+  trait PathHead = StackAtom.traits.RasmStack {
+    config {
+      id: "pathHead"
+      axis: "vertical"
+      gap: 14
+      padding: 0
+      look: ""
+      z: 2
+      children: [{ id: "pathEyeRow", size: "fixed", main: 38 }, { id: "pathTitle", size: "measure" }, { id: "pathBody", size: "measure" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      PathSec.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait PathEyeRow = StackAtom.traits.RasmStack {
+    config {
+      id: "pathEyeRow"
+      axis: "layer"
+      gap: 0
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "pathEyeMark", size: "fill" }, { id: "pathEyeHold", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      PathHead.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait PathEyeMark = StackAtom.traits.RasmStack {
+    config {
+      id: "pathEyeMark"
+      axis: "horizontal"
+      gap: 0
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "pathEyePlate", size: "measure", measureId: "pathEye" }, { id: "pathEyeTip", size: "fixed", main: 14 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      PathEyeRow.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait PathEyePlate = StackAtom.traits.RasmStack {
+    config {
+      id: "pathEyePlate"
+      axis: "vertical"
+      gap: 0
+      padding: 0
+      look: "stack/marker/idle"
+      z: 3
+      children: []
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      PathEyeMark.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait PathEyeTip = StackAtom.traits.RasmStack {
+    config {
+      id: "pathEyeTip"
+      axis: "vertical"
+      gap: 0
+      padding: 0
+      look: "stack/marker/end"
+      z: 3
+      children: []
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      PathEyeMark.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait PathEyeHold = StackAtom.traits.RasmStack {
+    config {
+      id: "pathEyeHold"
+      axis: "horizontal"
+      gap: 0
+      padding: 7
+      look: ""
+      z: 4
+      children: [{ id: "pathEye", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      PathEyeRow.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait PathEye = TextAtom.traits.RasmText {
+    config {
+      id: "pathEye"
+      text: "path.eyebrow"
+      intent: "eyebrow"
+      z: 5
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      PathEyeHold.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait PathTitle = TextAtom.traits.RasmText {
+    config {
+      id: "pathTitle"
+      text: "path.title"
+      intent: "title"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      PathHead.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait PathBody = TextAtom.traits.RasmText {
+    config {
+      id: "pathBody"
+      text: "path.body"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      PathHead.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait PathMap = StackAtom.traits.RasmStack {
+    config {
+      id: "pathMap"
+      axis: "vertical"
+      gap: 14
+      padding: 22
+      look: "stack/panel/idle"
+      z: 2
+      children: [{ id: "pathHint", size: "measure" }, { id: "dPath", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      PathSec.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait PathHint = TextAtom.traits.RasmText {
+    config {
+      id: "pathHint"
+      text: "map.hint"
+      intent: "card"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      PathMap.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait DPath = DiagramAtom.traits.RasmDiagram {
+    config {
+      id: "dPath"
+      z: 3
+      nodes: [{ id: "goal", label: "map.n.goal", kind: "primary" }, { id: "c1Play", label: "map.n.connect" }, { id: "answer", label: "map.n.answer" }, { id: "climb", label: "map.n.climb" }, { id: "ask", label: "map.n.ask" }, { id: "badge", label: "map.n.badge", kind: "accent" }]
+      edges: [{ id: "q1", source: "goal", target: "c1Play" }, { id: "q2", source: "c1Play", target: "answer" }, { id: "q3", source: "c1Play", target: "climb" }, { id: "q4", source: "answer", target: "ask" }, { id: "q5", source: "climb", target: "ask" }, { id: "q6", source: "ask", target: "badge" }]
+      steps: []
+      playOn: ["pathNever"]
+      form: "flow"
+      stepMs: 600
+      maxScale: 2
+    }
+    listens {
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      Surface.RASM_MOTION -> RASM_MOTION
+      Theme.RASM_THEME -> RASM_THEME
+      PathMap.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      LDPath.LAYOUT_READY -> LAYOUT_READY
+      LDPath.LAYOUT_REJECTED -> LAYOUT_REJECTED
+      Enter.RASM_ENTER -> RASM_ENTER
+      Story.RASM_ENTER -> RASM_ENTER
+      Story.DIAGRAM_GRAPH -> DIAGRAM_GRAPH
+      Story.DIAGRAM_LIGHT -> DIAGRAM_LIGHT
+    }
+  }
+
+  trait LDPath = LayoutAtom.traits.GraphLayout {
+    config {
+      direction: down
+      routing: direct
+      nodeGap: 22
+      rankGap: 34
+      edgeGap: 6
+      padding: 10
+      portGap: 6
+    }
+    listens {
+      DPath.LAYOUT_REQUEST -> LAYOUT_REQUEST
+    }
+  }
+
+  trait Play1 = StackAtom.traits.RasmStack {
+    config {
+      id: "play1"
+      axis: "vertical"
+      gap: 14
+      padding: 22
+      look: "stack/card/idle"
+      z: 2
+      children: [{ id: "play1EyeRow", size: "fixed", main: 38 }, { id: "p1Title", size: "measure" }, { id: "d1", size: "fixed", main: 240 }, { id: "p1Go", size: "fixed", main: 54 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      PathSec.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play1EyeRow = StackAtom.traits.RasmStack {
+    config {
+      id: "play1EyeRow"
+      axis: "layer"
+      gap: 0
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "play1EyeMark", size: "fill" }, { id: "play1EyeHold", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play1.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play1EyeMark = StackAtom.traits.RasmStack {
+    config {
+      id: "play1EyeMark"
+      axis: "horizontal"
+      gap: 0
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "play1EyePlate", size: "measure", measureId: "play1Eye" }, { id: "play1EyeTip", size: "fixed", main: 14 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play1EyeRow.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play1EyePlate = StackAtom.traits.RasmStack {
+    config {
+      id: "play1EyePlate"
+      axis: "vertical"
+      gap: 0
+      padding: 0
+      look: "stack/marker/idle"
+      z: 3
+      children: []
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play1EyeMark.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play1EyeTip = StackAtom.traits.RasmStack {
+    config {
+      id: "play1EyeTip"
+      axis: "vertical"
+      gap: 0
+      padding: 0
+      look: "stack/marker/end"
+      z: 3
+      children: []
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play1EyeMark.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play1EyeHold = StackAtom.traits.RasmStack {
+    config {
+      id: "play1EyeHold"
+      axis: "horizontal"
+      gap: 0
+      padding: 7
+      look: ""
+      z: 4
+      children: [{ id: "play1Eye", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play1EyeRow.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play1Eye = TextAtom.traits.RasmText {
+    config {
+      id: "play1Eye"
+      text: "play.1"
+      intent: "eyebrow"
+      z: 5
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      Play1EyeHold.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait P1Title = TextAtom.traits.RasmText {
+    config {
+      id: "p1Title"
+      text: "p1.title"
+      intent: "card"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      Play1.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait D1 = DiagramAtom.traits.RasmDiagram {
+    config {
+      id: "d1"
+      z: 3
+      nodes: [{ id: "f1", label: "d1.f1" }, { id: "f2", label: "d1.f2" }, { id: "f6", label: "d1.f6" }, { id: "f3", label: "d1.f3", kind: "primary" }, { id: "f4", label: "d1.f4", kind: "accent" }, { id: "f5", label: "d1.f5", kind: "accent" }]
+      edges: [{ id: "e1", source: "f1", target: "f3" }, { id: "e2", source: "f2", target: "f3" }, { id: "e3", source: "f6", target: "f3" }, { id: "e4", source: "f3", target: "f4" }, { id: "e5", source: "f3", target: "f5" }]
+      steps: [["f1", "f2", "f6"], ["e1", "e2", "e3", "f3"], ["e4", "e5", "f4", "f5"]]
+      playOn: ["c1Play"]
+      form: "flow"
+      stepMs: 600
+      maxScale: 1.25
+    }
+    listens {
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      Surface.RASM_MOTION -> RASM_MOTION
+      Theme.RASM_THEME -> RASM_THEME
+      Play1.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      LD1.LAYOUT_READY -> LAYOUT_READY
+      LD1.LAYOUT_REJECTED -> LAYOUT_REJECTED
+      Enter.RASM_ENTER -> RASM_ENTER
+      Story.RASM_ENTER -> RASM_ENTER
+      Story.DIAGRAM_GRAPH -> DIAGRAM_GRAPH
+      Story.DIAGRAM_LIGHT -> DIAGRAM_LIGHT
+    }
+  }
+
+  trait LD1 = LayoutAtom.traits.GraphLayout {
+    config {
+      direction: down
+      routing: direct
+      nodeGap: 22
+      rankGap: 34
+      edgeGap: 6
+      padding: 10
+      portGap: 6
+    }
+    listens {
+      D1.LAYOUT_REQUEST -> LAYOUT_REQUEST
+    }
+  }
+
+  trait P1Go = PressAtom.traits.RasmPressable {
+    config {
+      id: "p1Go"
+      label: "p1.go"
+      intent: "primary"
+      action: KF_C1_CONNECT
+      order: 41
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      Play1.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait Play2 = StackAtom.traits.RasmStack {
+    config {
+      id: "play2"
+      axis: "vertical"
+      gap: 14
+      padding: 22
+      look: "stack/card/idle"
+      z: 2
+      children: [{ id: "play2EyeRow", size: "fixed", main: 38 }, { id: "p2Q", size: "measure" }, { id: "p2Row", size: "fixed", main: 54 }, { id: "p2Fb", size: "measure" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      PathSec.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play2EyeRow = StackAtom.traits.RasmStack {
+    config {
+      id: "play2EyeRow"
+      axis: "layer"
+      gap: 0
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "play2EyeMark", size: "fill" }, { id: "play2EyeHold", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play2.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play2EyeMark = StackAtom.traits.RasmStack {
+    config {
+      id: "play2EyeMark"
+      axis: "horizontal"
+      gap: 0
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "play2EyePlate", size: "measure", measureId: "play2Eye" }, { id: "play2EyeTip", size: "fixed", main: 14 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play2EyeRow.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play2EyePlate = StackAtom.traits.RasmStack {
+    config {
+      id: "play2EyePlate"
+      axis: "vertical"
+      gap: 0
+      padding: 0
+      look: "stack/marker/idle"
+      z: 3
+      children: []
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play2EyeMark.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play2EyeTip = StackAtom.traits.RasmStack {
+    config {
+      id: "play2EyeTip"
+      axis: "vertical"
+      gap: 0
+      padding: 0
+      look: "stack/marker/end"
+      z: 3
+      children: []
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play2EyeMark.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play2EyeHold = StackAtom.traits.RasmStack {
+    config {
+      id: "play2EyeHold"
+      axis: "horizontal"
+      gap: 0
+      padding: 7
+      look: ""
+      z: 4
+      children: [{ id: "play2Eye", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play2EyeRow.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play2Eye = TextAtom.traits.RasmText {
+    config {
+      id: "play2Eye"
+      text: "play.2"
+      intent: "eyebrow"
+      z: 5
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      Play2EyeHold.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait P2Q = TextAtom.traits.RasmText {
+    config {
+      id: "p2Q"
+      text: "p2.q"
+      intent: "card"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      Play2.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait P2Row = StackAtom.traits.RasmStack {
+    config {
+      id: "p2Row"
+      axis: "horizontal"
+      gap: 10
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "p2A1", size: "fill" }, { id: "p2A2", size: "fill" }, { id: "p2A3", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play2.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait P2A1 = PressAtom.traits.RasmPressable {
+    config {
+      id: "p2A1"
+      label: "p2.a1"
+      intent: "secondary"
+      action: KF_C4_RIGHT
+      order: 51
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      P2Row.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait P2A2 = PressAtom.traits.RasmPressable {
+    config {
+      id: "p2A2"
+      label: "p2.a2"
+      intent: "secondary"
+      action: KF_C4_WRONG_A
+      order: 52
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      P2Row.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait P2A3 = PressAtom.traits.RasmPressable {
+    config {
+      id: "p2A3"
+      label: "p2.a3"
+      intent: "secondary"
+      action: KF_C4_WRONG_B
+      order: 53
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      P2Row.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait P2Fb = TextAtom.traits.RasmText {
+    config {
+      id: "p2Fb"
+      text: "p2.fb"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      Play2.RASM_PLACE -> RASM_PLACE
+      Story.RASM_TEXT_KEY -> RASM_TEXT_KEY
+    }
+  }
+
+  trait Play3 = StackAtom.traits.RasmStack {
+    config {
+      id: "play3"
+      axis: "vertical"
+      gap: 14
+      padding: 22
+      look: "stack/card/idle"
+      z: 2
+      children: [{ id: "play3EyeRow", size: "fixed", main: 38 }, { id: "d5", size: "fixed", main: 280 }, { id: "p3Q", size: "measure" }, { id: "p3Go", size: "fixed", main: 54 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      PathSec.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play3EyeRow = StackAtom.traits.RasmStack {
+    config {
+      id: "play3EyeRow"
+      axis: "layer"
+      gap: 0
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "play3EyeMark", size: "fill" }, { id: "play3EyeHold", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play3.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play3EyeMark = StackAtom.traits.RasmStack {
+    config {
+      id: "play3EyeMark"
+      axis: "horizontal"
+      gap: 0
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "play3EyePlate", size: "measure", measureId: "play3Eye" }, { id: "play3EyeTip", size: "fixed", main: 14 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play3EyeRow.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play3EyePlate = StackAtom.traits.RasmStack {
+    config {
+      id: "play3EyePlate"
+      axis: "vertical"
+      gap: 0
+      padding: 0
+      look: "stack/marker/idle"
+      z: 3
+      children: []
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play3EyeMark.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play3EyeTip = StackAtom.traits.RasmStack {
+    config {
+      id: "play3EyeTip"
+      axis: "vertical"
+      gap: 0
+      padding: 0
+      look: "stack/marker/end"
+      z: 3
+      children: []
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play3EyeMark.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play3EyeHold = StackAtom.traits.RasmStack {
+    config {
+      id: "play3EyeHold"
+      axis: "horizontal"
+      gap: 0
+      padding: 7
+      look: ""
+      z: 4
+      children: [{ id: "play3Eye", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play3EyeRow.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play3Eye = TextAtom.traits.RasmText {
+    config {
+      id: "play3Eye"
+      text: "play.3"
+      intent: "eyebrow"
+      z: 5
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      Play3EyeHold.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait D5 = DiagramAtom.traits.RasmDiagram {
+    config {
+      id: "d5"
+      z: 3
+      nodes: [{ id: "r1", label: "d5.r1" }, { id: "r2", label: "d5.r2" }, { id: "r3", label: "d5.r3" }, { id: "r4", label: "d5.r4" }, { id: "r5", label: "d5.r5", kind: "primary" }]
+      edges: [{ id: "e12", source: "r1", target: "r2" }, { id: "e23", source: "r2", target: "r3" }, { id: "e34", source: "r3", target: "r4" }, { id: "e45", source: "r4", target: "r5" }]
+      steps: []
+      playOn: ["c5Never"]
+      form: "flow"
+      stepMs: 600
+      maxScale: 1.25
+    }
+    listens {
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      Surface.RASM_MOTION -> RASM_MOTION
+      Theme.RASM_THEME -> RASM_THEME
+      Play3.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      LD5.LAYOUT_READY -> LAYOUT_READY
+      LD5.LAYOUT_REJECTED -> LAYOUT_REJECTED
+      Enter.RASM_ENTER -> RASM_ENTER
+      Story.RASM_ENTER -> RASM_ENTER
+      Story.DIAGRAM_GRAPH -> DIAGRAM_GRAPH
+      Story.DIAGRAM_LIGHT -> DIAGRAM_LIGHT
+    }
+  }
+
+  trait LD5 = LayoutAtom.traits.GraphLayout {
+    config {
+      direction: up
+      routing: direct
+      nodeGap: 22
+      rankGap: 34
+      edgeGap: 6
+      padding: 10
+      portGap: 6
+    }
+    listens {
+      D5.LAYOUT_REQUEST -> LAYOUT_REQUEST
+    }
+  }
+
+  trait P3Q = TextAtom.traits.RasmText {
+    config {
+      id: "p3Q"
+      text: "p3.start"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      Play3.RASM_PLACE -> RASM_PLACE
+      Story.RASM_TEXT_KEY -> RASM_TEXT_KEY
+    }
+  }
+
+  trait P3Go = PressAtom.traits.RasmPressable {
+    config {
+      id: "p3Go"
+      label: "p3.go"
+      intent: "primary"
+      action: KF_C5_CLIMB
+      order: 61
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      Play3.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait Play4 = StackAtom.traits.RasmStack {
+    config {
+      id: "play4"
+      axis: "vertical"
+      gap: 14
+      padding: 22
+      look: "stack/card/idle"
+      z: 2
+      children: [{ id: "play4EyeRow", size: "fixed", main: 38 }, { id: "p4Sent", size: "measure" }, { id: "p4Go", size: "fixed", main: 54 }, { id: "p4Ans", size: "measure" }, { id: "d6", size: "fixed", main: 170 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      PathSec.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play4EyeRow = StackAtom.traits.RasmStack {
+    config {
+      id: "play4EyeRow"
+      axis: "layer"
+      gap: 0
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "play4EyeMark", size: "fill" }, { id: "play4EyeHold", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play4.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play4EyeMark = StackAtom.traits.RasmStack {
+    config {
+      id: "play4EyeMark"
+      axis: "horizontal"
+      gap: 0
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "play4EyePlate", size: "measure", measureId: "play4Eye" }, { id: "play4EyeTip", size: "fixed", main: 14 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play4EyeRow.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play4EyePlate = StackAtom.traits.RasmStack {
+    config {
+      id: "play4EyePlate"
+      axis: "vertical"
+      gap: 0
+      padding: 0
+      look: "stack/marker/idle"
+      z: 3
+      children: []
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play4EyeMark.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play4EyeTip = StackAtom.traits.RasmStack {
+    config {
+      id: "play4EyeTip"
+      axis: "vertical"
+      gap: 0
+      padding: 0
+      look: "stack/marker/end"
+      z: 3
+      children: []
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play4EyeMark.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play4EyeHold = StackAtom.traits.RasmStack {
+    config {
+      id: "play4EyeHold"
+      axis: "horizontal"
+      gap: 0
+      padding: 7
+      look: ""
+      z: 4
+      children: [{ id: "play4Eye", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Play4EyeRow.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait Play4Eye = TextAtom.traits.RasmText {
+    config {
+      id: "play4Eye"
+      text: "play.4"
+      intent: "eyebrow"
+      z: 5
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      Play4EyeHold.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait P4Sent = TextAtom.traits.RasmText {
+    config {
+      id: "p4Sent"
+      text: "p4.sentence"
+      intent: "card"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      Play4.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait P4Go = PressAtom.traits.RasmPressable {
+    config {
+      id: "p4Go"
+      label: "p4.go"
+      intent: "primary"
+      action: KF_C6_ASK
+      order: 71
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      Play4.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait P4Ans = TextAtom.traits.RasmText {
+    config {
+      id: "p4Ans"
+      text: "p4.fb"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      Play4.RASM_PLACE -> RASM_PLACE
+      Story.RASM_TEXT_KEY -> RASM_TEXT_KEY
+    }
+  }
+
+  trait D6 = DiagramAtom.traits.RasmDiagram {
+    config {
+      id: "d6"
+      z: 3
+      nodes: [{ id: "s", label: "d6.s" }, { id: "n", label: "d6.n", kind: "accent" }, { id: "ai", label: "d6.ai", kind: "primary" }]
+      edges: [{ id: "e1", source: "s", target: "n" }, { id: "e2", source: "n", target: "ai" }]
+      steps: [["s"], ["e1", "n"], ["e2", "ai"]]
+      playOn: ["c6Play"]
+      form: "flow"
+      stepMs: 600
+      maxScale: 1.25
+    }
+    listens {
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      Surface.RASM_MOTION -> RASM_MOTION
+      Theme.RASM_THEME -> RASM_THEME
+      Play4.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      LD6.LAYOUT_READY -> LAYOUT_READY
+      LD6.LAYOUT_REJECTED -> LAYOUT_REJECTED
+      Enter.RASM_ENTER -> RASM_ENTER
+      Story.RASM_ENTER -> RASM_ENTER
+      Story.DIAGRAM_GRAPH -> DIAGRAM_GRAPH
+      Story.DIAGRAM_LIGHT -> DIAGRAM_LIGHT
+    }
+  }
+
+  trait LD6 = LayoutAtom.traits.GraphLayout {
+    config {
+      direction: right
+      routing: direct
+      nodeGap: 22
+      rankGap: 34
+      edgeGap: 6
+      padding: 10
+      portGap: 6
+    }
+    listens {
+      D6.LAYOUT_REQUEST -> LAYOUT_REQUEST
+    }
+  }
+
+  trait MapSec = GridAtom.traits.RasmGrid {
+    config {
+      id: "mapSec"
+      rules: "none"
+      border: false
+      contain: true
+      paddingXBy: "gutter"
+      paddingBy: "section"
+      gapBy: "group"
+      rowGapBy: "group"
+      columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }]
+      rows: [{ size: "measure" }]
+      children: [{ id: "mapText", col: 0, row: 0, colSpan: 5, align: "center" }, { id: "mapCard", col: 6, row: 0, colSpan: 6 }]
+      variantBy: "breakpoint"
+      variants: { phone: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure" }, { size: "measure" }], children: [{ id: "mapText", col: 0, row: 0, colSpan: 6 }, { id: "mapCard", col: 0, row: 1, colSpan: 6 }] }, tablet: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure" }, { size: "measure" }], children: [{ id: "mapText", col: 0, row: 0, colSpan: 6 }, { id: "mapCard", col: 0, row: 1, colSpan: 6 }] }, desktop: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure" }], children: [{ id: "mapText", col: 0, row: 0, colSpan: 5, align: "center" }, { id: "mapCard", col: 6, row: 0, colSpan: 6 }] }, wide: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure" }], children: [{ id: "mapText", col: 0, row: 0, colSpan: 5, align: "center" }, { id: "mapCard", col: 6, row: 0, colSpan: 6 }] } }
+    }
+    listens {
+      MapText.RASM_EXTENT -> RASM_EXTENT
+      MapCard.RASM_EXTENT -> RASM_EXTENT
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Page.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Theme.RASM_SPACE -> RASM_SPACE
+    }
+  }
+
+  trait MapText = StackAtom.traits.RasmStack {
+    config {
+      id: "mapText"
+      axis: "vertical"
+      gap: 14
+      padding: 0
+      look: ""
+      z: 2
+      children: [{ id: "mapEyeRow", size: "fixed", main: 38 }, { id: "mapTitle", size: "measure" }, { id: "mapBody", size: "measure" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      MapSec.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait MapEyeRow = StackAtom.traits.RasmStack {
+    config {
+      id: "mapEyeRow"
+      axis: "layer"
+      gap: 0
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "mapEyeMark", size: "fill" }, { id: "mapEyeHold", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      MapText.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait MapEyeMark = StackAtom.traits.RasmStack {
+    config {
+      id: "mapEyeMark"
+      axis: "horizontal"
+      gap: 0
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "mapEyePlate", size: "measure", measureId: "mapEye" }, { id: "mapEyeTip", size: "fixed", main: 14 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      MapEyeRow.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait MapEyePlate = StackAtom.traits.RasmStack {
+    config {
+      id: "mapEyePlate"
+      axis: "vertical"
+      gap: 0
+      padding: 0
+      look: "stack/marker/idle"
+      z: 3
+      children: []
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      MapEyeMark.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait MapEyeTip = StackAtom.traits.RasmStack {
+    config {
+      id: "mapEyeTip"
+      axis: "vertical"
+      gap: 0
+      padding: 0
+      look: "stack/marker/end"
+      z: 3
+      children: []
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      MapEyeMark.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait MapEyeHold = StackAtom.traits.RasmStack {
+    config {
+      id: "mapEyeHold"
+      axis: "horizontal"
+      gap: 0
+      padding: 7
+      look: ""
+      z: 4
+      children: [{ id: "mapEye", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      MapEyeRow.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait MapEye = TextAtom.traits.RasmText {
+    config {
+      id: "mapEye"
+      text: "map.eyebrow"
+      intent: "eyebrow"
+      z: 5
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      MapEyeHold.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait MapTitle = TextAtom.traits.RasmText {
+    config {
+      id: "mapTitle"
+      text: "map.title"
+      intent: "title"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      MapText.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait MapBody = TextAtom.traits.RasmText {
+    config {
+      id: "mapBody"
+      text: "map.body"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      MapText.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait MapCard = StackAtom.traits.RasmStack {
+    config {
+      id: "mapCard"
+      axis: "vertical"
+      gap: 14
+      padding: 22
+      look: "stack/card/idle"
+      z: 2
+      children: [{ id: "d3", size: "fixed", main: 300 }, { id: "mapGo", size: "fixed", main: 54 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      MapSec.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait D3 = DiagramAtom.traits.RasmDiagram {
+    config {
+      id: "d3"
+      z: 3
+      nodes: [{ id: "p", label: "d3.p", kind: "primary" }, { id: "p1", label: "d3.p1" }, { id: "p2", label: "d3.p2", kind: "accent" }, { id: "ai", label: "d3.ai", kind: "primary" }, { id: "a1", label: "d3.a1", kind: "accent" }, { id: "a2", label: "d3.a2" }]
+      edges: [{ id: "pp1", source: "p", target: "p1" }, { id: "pp2", source: "p", target: "p2" }, { id: "aa1", source: "ai", target: "a1" }, { id: "aa2", source: "ai", target: "a2" }, { id: "x1", source: "p2", target: "a1" }, { id: "x2", source: "p1", target: "a2" }]
+      steps: [["p", "pp1", "pp2", "p1", "p2"], ["ai", "aa1", "aa2", "a1", "a2"], ["x1", "x2"]]
+      playOn: ["c3Play"]
+      form: "flow"
+      stepMs: 600
+      maxScale: 1.25
+    }
+    listens {
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      Surface.RASM_MOTION -> RASM_MOTION
+      Theme.RASM_THEME -> RASM_THEME
+      MapCard.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      LD3.LAYOUT_READY -> LAYOUT_READY
+      LD3.LAYOUT_REJECTED -> LAYOUT_REJECTED
+      Enter.RASM_ENTER -> RASM_ENTER
+      Story.RASM_ENTER -> RASM_ENTER
+      Story.DIAGRAM_GRAPH -> DIAGRAM_GRAPH
+      Story.DIAGRAM_LIGHT -> DIAGRAM_LIGHT
+    }
+  }
+
+  trait LD3 = LayoutAtom.traits.GraphLayout {
+    config {
+      direction: right
+      routing: direct
+      nodeGap: 22
+      rankGap: 34
+      edgeGap: 6
+      padding: 10
+      portGap: 6
+    }
+    listens {
+      D3.LAYOUT_REQUEST -> LAYOUT_REQUEST
+    }
+  }
+
+  trait MapGo = PressAtom.traits.RasmPressable {
+    config {
+      id: "mapGo"
+      label: "map.go"
+      intent: "primary"
+      action: KF_C3_JOIN
+      order: 81
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      MapCard.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait Signup = GridAtom.traits.RasmGrid {
+    config {
+      id: "signup"
+      rules: "none"
+      border: false
+      contain: true
+      look: "grid/band/idle"
+      paddingXBy: "gutter"
+      paddingBy: "section"
+      gapBy: "group"
+      rowGapBy: "group"
+      columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }]
+      rows: [{ size: "measure", min: 280 }]
+      children: [{ id: "linky", col: 1, row: 0, colSpan: 4 }, { id: "signupText", col: 6, row: 0, colSpan: 6, align: "center" }]
+      variantBy: "breakpoint"
+      variants: { phone: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure", min: 220 }, { size: "measure" }], children: [{ id: "linky", col: 1, row: 0, colSpan: 4 }, { id: "signupText", col: 0, row: 1, colSpan: 6 }] }, tablet: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure", min: 220 }, { size: "measure" }], children: [{ id: "linky", col: 1, row: 0, colSpan: 4 }, { id: "signupText", col: 0, row: 1, colSpan: 6 }] }, desktop: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure", min: 280 }], children: [{ id: "linky", col: 1, row: 0, colSpan: 4 }, { id: "signupText", col: 6, row: 0, colSpan: 6, align: "center" }] }, wide: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure", min: 280 }], children: [{ id: "linky", col: 1, row: 0, colSpan: 4 }, { id: "signupText", col: 6, row: 0, colSpan: 6, align: "center" }] } }
+    }
+    listens {
+      SignupText.RASM_EXTENT -> RASM_EXTENT
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Page.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Theme.RASM_SPACE -> RASM_SPACE
+    }
+  }
+
+  trait Linky = LinkyAtom.traits.LinkyArt {
+    config {
+      id: "linky"
+      z: 4
+      hit: true
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Signup.RASM_PLACE -> RASM_PLACE
+      Story.RASM_MATERIAL_SET -> RASM_MATERIAL_SET
+    }
+  }
+
+  trait SignupText = StackAtom.traits.RasmStack {
+    config {
+      id: "signupText"
+      axis: "vertical"
+      gap: 18
+      padding: 0
+      look: ""
+      z: 2
+      children: [{ id: "signupEyeRow", size: "fixed", main: 38 }, { id: "signupTitle", size: "measure" }, { id: "signupBody", size: "measure" }, { id: "signupBtns", size: "fixed", main: 60 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Signup.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait SignupEyeRow = StackAtom.traits.RasmStack {
+    config {
+      id: "signupEyeRow"
+      axis: "layer"
+      gap: 0
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "signupEyeMark", size: "fill" }, { id: "signupEyeHold", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      SignupText.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait SignupEyeMark = StackAtom.traits.RasmStack {
+    config {
+      id: "signupEyeMark"
+      axis: "horizontal"
+      gap: 0
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "signupEyePlate", size: "measure", measureId: "signupEye" }, { id: "signupEyeTip", size: "fixed", main: 14 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      SignupEyeRow.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait SignupEyePlate = StackAtom.traits.RasmStack {
+    config {
+      id: "signupEyePlate"
+      axis: "vertical"
+      gap: 0
+      padding: 0
+      look: "stack/marker/idle"
+      z: 3
+      children: []
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      SignupEyeMark.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait SignupEyeTip = StackAtom.traits.RasmStack {
+    config {
+      id: "signupEyeTip"
+      axis: "vertical"
+      gap: 0
+      padding: 0
+      look: "stack/marker/end"
+      z: 3
+      children: []
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      SignupEyeMark.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait SignupEyeHold = StackAtom.traits.RasmStack {
+    config {
+      id: "signupEyeHold"
+      axis: "horizontal"
+      gap: 0
+      padding: 7
+      look: ""
+      z: 4
+      children: [{ id: "signupEye", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      SignupEyeRow.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait SignupEye = TextAtom.traits.RasmText {
+    config {
+      id: "signupEye"
+      text: "signup.eyebrow"
+      intent: "eyebrow"
+      look: "text/eyebrow/inverse"
+      z: 5
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      SignupEyeHold.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait SignupTitle = TextAtom.traits.RasmText {
+    config {
+      id: "signupTitle"
+      text: "signup.title"
+      intent: "title"
+      look: "text/title/inverse"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      SignupText.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait SignupBody = TextAtom.traits.RasmText {
+    config {
+      id: "signupBody"
+      text: "signup.body"
+      intent: "body"
+      look: "text/body/inverse"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      SignupText.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait SignupBtns = StackAtom.traits.RasmStack {
+    config {
+      id: "signupBtns"
+      axis: "horizontal"
+      gap: 14
+      padding: 0
+      look: ""
+      z: 3
+      children: [{ id: "signupGo", size: "fill" }, { id: "signupIn", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      SignupText.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait SignupGo = PressAtom.traits.RasmPressable {
+    config {
+      id: "signupGo"
+      label: "signup.go"
+      intent: "primary"
+      family: "inverse"
+      action: KF_START_END
+      order: 100
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      SignupBtns.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait SignupIn = PressAtom.traits.RasmPressable {
+    config {
+      id: "signupIn"
+      label: "signup.in"
+      intent: "primary"
+      family: "onband"
+      action: KF_SIGN_IN_END
+      order: 101
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      SignupBtns.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait Footer = GridAtom.traits.RasmGrid {
+    config {
+      id: "footer"
+      rules: "none"
+      border: false
+      contain: true
+      paddingXBy: "gutter"
+      paddingBy: "section"
+      gapBy: "group"
+      rowGapBy: "group"
+      columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }]
+      rows: [{ size: "measure" }, { size: "measure" }, { size: "fr", main: 0, min: 32 }]
+      children: [{ id: "footBrand", col: 0, row: 0, colSpan: 6 }, { id: "footNote", col: 0, row: 1, colSpan: 8 }]
+      variantBy: "breakpoint"
+      variants: { phone: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure" }, { size: "measure" }, { size: "fr", main: 0, min: 32 }], children: [{ id: "footBrand", col: 0, row: 0, colSpan: 6 }, { id: "footNote", col: 0, row: 1, colSpan: 6 }] }, tablet: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure" }, { size: "measure" }, { size: "fr", main: 0, min: 32 }], children: [{ id: "footBrand", col: 0, row: 0, colSpan: 6 }, { id: "footNote", col: 0, row: 1, colSpan: 6 }] }, desktop: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure" }, { size: "measure" }, { size: "fr", main: 0, min: 32 }], children: [{ id: "footBrand", col: 0, row: 0, colSpan: 6 }, { id: "footNote", col: 0, row: 1, colSpan: 8 }] }, wide: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "measure" }, { size: "measure" }, { size: "fr", main: 0, min: 32 }], children: [{ id: "footBrand", col: 0, row: 0, colSpan: 6 }, { id: "footNote", col: 0, row: 1, colSpan: 8 }] } }
+    }
+    listens {
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Page.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Theme.RASM_SPACE -> RASM_SPACE
+    }
+  }
+
+  trait FootBrand = TextAtom.traits.RasmText {
+    config {
+      id: "footBrand"
+      text: "brand"
+      intent: "title"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      Footer.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait FootNote = TextAtom.traits.RasmText {
+    config {
+      id: "footNote"
+      text: "footer.note"
+      intent: "body"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      Footer.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait MenuPin = PinAtom.traits.RasmPin {
+    config {
+      anchor: "page"
+      child: "menuBtn"
+      width: 52
+      height: 52
+      margin: 14
+    }
+    listens {
+      Surface.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+    }
+  }
+
+  trait MenuBtn = PressAtom.traits.RasmPressable {
+    config {
+      id: "menuBtn"
+      label: "menu.open"
+      intent: "secondary"
+      icon: "M4 7 L20 7 M4 12 L20 12 M4 17 L20 17"
+      iconOnly: true
+      iconSize: 22
+      action: KF_MENU_PRESSED
+      order: 1
+      z: 9
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      MenuPin.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait Menu = OverlayAtom.traits.RasmOverlay {
+    config {
+      id: "menu"
+      labelledBy: "menuTitle"
+      placement: "anchor"
+      anchor: "menuBtn"
+      side: "below"
+      width: 240
+      height: 200
+      padding: 14
+      content: "menuList"
+      contents: ["menuList", "menuTitle", "langPick", "signInBtn"]
+      trap: ["langPick", "signInBtn"]
+      z: 20
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+      MenuBtn.KF_MENU_PRESSED -> RASM_OVERLAY_OPEN with { id: "menu" }
+      Anchor.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait MenuList = StackAtom.traits.RasmStack {
+    config {
+      id: "menuList"
+      axis: "vertical"
+      gap: 10
+      padding: 0
+      look: ""
+      z: 21
+      children: [{ id: "menuTitle", size: "measure" }, { id: "langPick", size: "fixed", main: 64 }, { id: "signInBtn", size: "fixed", main: 50 }]
+    }
+    listens {
+      LangPick.RASM_EXTENT -> RASM_EXTENT
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Menu.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Enter.RASM_ENTER -> RASM_ENTER
+    }
+  }
+
+  trait MenuTitle = TextAtom.traits.RasmText {
+    config {
+      id: "menuTitle"
+      text: "menu.open"
+      intent: "eyebrow"
+      z: 22
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Enter.RASM_ENTER -> RASM_ENTER
+      MenuList.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait LangPick = ChoiceAtom.traits.RasmChoice {
+    config {
+      id: "langPick"
+      label: "lang.label"
+      options: [{ value: "en", label: "lang.en" }, { value: "ar", label: "lang.ar" }, { value: "sl", label: "lang.sl" }]
+      value: "en"
+      changed: KF_LANG_PICKED
+      order: 2
+      z: 22
+    }
+    listens {
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      MenuList.RASM_PLACE -> RASM_PLACE
+      Anchor.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Focus.RASM_STEP -> RASM_STEP
+    }
+  }
+
+  trait SignInBtn = PressAtom.traits.RasmPressable {
+    config {
+      id: "signInBtn"
+      label: "menu.signIn"
+      intent: "primary"
+      action: KF_SIGN_IN_MENU
+      order: 3
+      z: 22
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      MenuList.RASM_PLACE -> RASM_PLACE
+      Enter.RASM_ENTER -> RASM_ENTER
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait Anchor = AnchorAtom.traits.RasmAnchor {
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      MenuPin.RASM_PLACE -> RASM_PLACE
+      MenuList.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      LangPick.RASM_ANCHOR -> RASM_ANCHOR
+      Menu.RASM_ANCHOR -> RASM_ANCHOR
+    }
+  }
+
+  trait Loader = LoaderAtom.traits.RasmLoader {
+    config {
+      quotes: ["loader.1", "loader.2"]
+      messageMs: 3500
+      background: "#FFFFFF"
+      foreground: "#2B2A3A"
+    }
+  }
+
+  trait Enter = PresenceAtom.traits.RasmPresence {
+    config {
+      order: ["menuBtn", "heroEye", "heroTitle", "heroLede", "heroBtns", "heroGo", "heroIn", "heroCard", "heroPick", "goalRow", "d2"]
+      staggerMs: 60
+      onView: [{ anchor: "pathSec", order: ["pathEye", "pathTitle", "pathBody", "pathMap", "pathHint", "dPath", "play1", "play1Eye", "play2", "play2Eye", "play3", "play3Eye", "play4", "play4Eye"] }, { anchor: "mapSec", order: ["mapEye", "mapTitle", "mapBody", "mapCard"] }, { anchor: "signup", order: ["linky", "signupEye", "signupTitle", "signupBody", "signupBtns"] }, { anchor: "footer", order: ["footBrand", "footNote"] }]
+      viewAt: 0.75
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BOOT -> RASM_BOOT
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_PAGE_SCROLLED -> RASM_PAGE_SCROLLED
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Page.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait Story = GuideAtom.traits.Story {
+    config {
+      mascot: "linky"
+      goals: [{ id: "spanish", nodes: [{ id: "g", name: "Spanish for travel", kind: "primary" }, { id: "a1", name: "Greetings", kind: "accent" }, { id: "a2", name: "Numbers and prices", kind: "accent" }, { id: "b1", name: "Ordering food" }, { id: "b2", name: "Asking directions" }, { id: "c1", name: "Small talk", kind: "quiet" }, { id: "c2", name: "The past tense", kind: "quiet" }], edges: [{ id: "ga1", source: "g", target: "a1" }, { id: "ga2", source: "g", target: "a2" }, { id: "a1b1", source: "a1", target: "b1" }, { id: "a2b2", source: "a2", target: "b2" }, { id: "b1c1", source: "b1", target: "c1" }, { id: "b2c2", source: "b2", target: "c2" }] }, { id: "python", nodes: [{ id: "g", name: "Learn Python", kind: "primary" }, { id: "a1", name: "Variables", kind: "accent" }, { id: "a2", name: "Strings", kind: "accent" }, { id: "b1", name: "Conditions and loops" }, { id: "b2", name: "Functions" }, { id: "c1", name: "Reading files", kind: "quiet" }, { id: "c2", name: "Your first project", kind: "quiet" }], edges: [{ id: "ga1", source: "g", target: "a1" }, { id: "ga2", source: "g", target: "a2" }, { id: "a1b1", source: "a1", target: "b1" }, { id: "a2b2", source: "a2", target: "b2" }, { id: "b1c1", source: "b1", target: "c1" }, { id: "b2c2", source: "b2", target: "c2" }] }, { id: "body", nodes: [{ id: "g", name: "How the body works", kind: "primary" }, { id: "a1", name: "Cells", kind: "accent" }, { id: "a2", name: "Organs", kind: "accent" }, { id: "b1", name: "Heart and blood" }, { id: "b2", name: "Breathing" }, { id: "c1", name: "Brain and nerves", kind: "quiet" }, { id: "c2", name: "The immune system", kind: "quiet" }], edges: [{ id: "ga1", source: "g", target: "a1" }, { id: "ga2", source: "g", target: "a2" }, { id: "a1b1", source: "a1", target: "b1" }, { id: "a2b2", source: "a2", target: "b2" }, { id: "b1c1", source: "b1", target: "c1" }, { id: "b2c2", source: "b2", target: "c2" }] }, { id: "rome", nodes: [{ id: "g", name: "Rise and fall of Rome", kind: "primary" }, { id: "a1", name: "Founding and kings", kind: "accent" }, { id: "a2", name: "The Republic", kind: "accent" }, { id: "b1", name: "Julius Caesar" }, { id: "b2", name: "Augustus" }, { id: "c1", name: "Roads and engineering", kind: "quiet" }, { id: "c2", name: "The fall of the West", kind: "quiet" }], edges: [{ id: "ga1", source: "g", target: "a1" }, { id: "ga2", source: "g", target: "a2" }, { id: "a1b1", source: "a1", target: "b1" }, { id: "a2b2", source: "a2", target: "b2" }, { id: "b1c1", source: "b1", target: "c1" }, { id: "b2c2", source: "b2", target: "c2" }] }]
+      goalDiagram: "d2"
+      answerText: "p2Fb"
+      rightKey: "p2.right"
+      wrongKey: "p2.wrong"
+      ladder: [{ ids: ["r1"], key: "p3.q.1" }, { ids: ["e12", "r2"], key: "p3.q.2" }, { ids: ["e23", "r3"], key: "p3.q.3" }, { ids: ["e34", "r4"], key: "p3.q.4" }, { ids: ["e45", "r5"], key: "p3.q.5" }]
+      ladderStartKey: "p3.start"
+      ladderDiagram: "d5"
+      ladderText: "p3Q"
+      askText: "p4Ans"
+      askKey: "p4.answer"
+      askPlay: "c6Play"
+      pathDiagram: "dPath"
+      pathEdges: [{ id: "q1", source: "goal", target: "c1Play" }, { id: "q2", source: "c1Play", target: "answer" }, { id: "q3", source: "c1Play", target: "climb" }, { id: "q4", source: "answer", target: "ask" }, { id: "q5", source: "climb", target: "ask" }, { id: "q6", source: "ask", target: "badge" }]
+      badgeAt: 5
+    }
+    listens {
+      Surface.RASM_BOOT -> STORY_BOOT
+      P1Go.KF_C1_CONNECT -> PLAY with { order: ["c1Play"] }
+      GoalSpanish.KF_GOAL_SPANISH -> GOAL_PICK with { goal: "spanish" }
+      GoalPython.KF_GOAL_PYTHON -> GOAL_PICK with { goal: "python" }
+      GoalBody.KF_GOAL_BODY -> GOAL_PICK with { goal: "body" }
+      GoalRome.KF_GOAL_ROME -> GOAL_PICK with { goal: "rome" }
+      MapGo.KF_C3_JOIN -> PLAY with { order: ["c3Play"] }
+      P2A1.KF_C4_RIGHT -> ANSWER with { right: true }
+      P2A2.KF_C4_WRONG_A -> ANSWER with { right: false }
+      P2A3.KF_C4_WRONG_B -> ANSWER with { right: false }
+      P3Go.KF_C5_CLIMB -> CLIMB
+      P4Go.KF_C6_ASK -> ASK
+      Surface.RASM_POINTER -> INVITE when (and (= ?kind "enter") (= ?id "signupGo"))
+    }
+  }
+
+  trait SignedIn -> KflowStoryHomeRasmPageView {
+    initial: idle
+
+    state idle {
+      INIT -> idle when (!= @user.role "anonymous")
+        (navigate @config.homeHref)
+      INIT -> idle
+    }
+
+    config {
+      homeHref : string!
+        @label "Signed-in home"
+        @description "Where a viewer who is already signed in is sent instead of the public page."
+    }
+  }
+
+  trait SiteAnalytics = Analytics.traits.Analytics {
+    config {
+      endpoint: "https://analytics.almadar.io/api/hooks/analytics"
+      path: "/"
+      domain: "kflow.almadar.io"
+    }
+  }
+
+  trait Nav -> KflowStoryHomeRasmPageView [client] {
+    initial: ready
+
+    state ready {
+      START -> ready
+        (navigate @config.homeHref)
+      LANG -> ready when (= ?value "en")
+        (navigate @config.enHref)
+      LANG -> ready when (= ?value "ar")
+        (navigate @config.arHref)
+      LANG -> ready when (= ?value "sl")
+        (navigate @config.slHref)
+      LANG -> ready
+    }
+
+    listens {
+      START { }
+        @description "Start learning or sign in: open the signed-in home, whose gate signs an anonymous viewer in first."
+      LANG { value : string! }
+        @description "Open this page in the chosen language."
+      HeroGo.KF_START -> START
+      HeroIn.KF_SIGN_IN -> START
+      SignupGo.KF_START_END -> START
+      SignupIn.KF_SIGN_IN_END -> START
+      SignInBtn.KF_SIGN_IN_MENU -> START
+      LangPick.KF_LANG_PICKED -> LANG
+    }
+
+    config {
+      homeHref : string!
+        @label "Home"
+        @description "The signed-in home in this language."
+      enHref : string!
+        @label "English page"
+        @description "This page in English."
+      arHref : string!
+        @label "Arabic page"
+        @description "This page in Arabic."
+      slHref : string!
+        @label "Slovenian page"
+        @description "This page in Slovenian."
+    }
+  }
+
+  traits {
+    Focus { config { order: ["menuBtn", "langPick", "signInBtn", "heroGo", "heroIn", "goalSpanish", "goalPython", "goalBody", "goalRome", "p1Go", "p2A1", "p2A2", "p2A3", "p3Go", "p4Go", "mapGo", "signupGo", "signupIn"] } }
+  }
+
+  listens {
+    Hero.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Hero.RASM_PLACE -> Surface.RASM_PLACE
+    HeroText.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    HeroText.RASM_PLACE -> Surface.RASM_PLACE
+    HeroEyeRow.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    HeroEyeRow.RASM_PLACE -> Surface.RASM_PLACE
+    HeroEyeMark.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    HeroEyeMark.RASM_PLACE -> Surface.RASM_PLACE
+    HeroEyePlate.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    HeroEyePlate.RASM_PLACE -> Surface.RASM_PLACE
+    HeroEyeTip.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    HeroEyeTip.RASM_PLACE -> Surface.RASM_PLACE
+    HeroEyeHold.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    HeroEyeHold.RASM_PLACE -> Surface.RASM_PLACE
+    HeroBtns.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    HeroBtns.RASM_PLACE -> Surface.RASM_PLACE
+    HeroCard.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    HeroCard.RASM_PLACE -> Surface.RASM_PLACE
+    GoalRow.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    GoalRow.RASM_PLACE -> Surface.RASM_PLACE
+    PathSec.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    PathSec.RASM_PLACE -> Surface.RASM_PLACE
+    PathHead.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    PathHead.RASM_PLACE -> Surface.RASM_PLACE
+    PathEyeRow.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    PathEyeRow.RASM_PLACE -> Surface.RASM_PLACE
+    PathEyeMark.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    PathEyeMark.RASM_PLACE -> Surface.RASM_PLACE
+    PathEyePlate.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    PathEyePlate.RASM_PLACE -> Surface.RASM_PLACE
+    PathEyeTip.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    PathEyeTip.RASM_PLACE -> Surface.RASM_PLACE
+    PathEyeHold.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    PathEyeHold.RASM_PLACE -> Surface.RASM_PLACE
+    PathMap.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    PathMap.RASM_PLACE -> Surface.RASM_PLACE
+    Play1.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play1.RASM_PLACE -> Surface.RASM_PLACE
+    Play1EyeRow.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play1EyeRow.RASM_PLACE -> Surface.RASM_PLACE
+    Play1EyeMark.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play1EyeMark.RASM_PLACE -> Surface.RASM_PLACE
+    Play1EyePlate.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play1EyePlate.RASM_PLACE -> Surface.RASM_PLACE
+    Play1EyeTip.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play1EyeTip.RASM_PLACE -> Surface.RASM_PLACE
+    Play1EyeHold.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play1EyeHold.RASM_PLACE -> Surface.RASM_PLACE
+    Play2.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play2.RASM_PLACE -> Surface.RASM_PLACE
+    Play2EyeRow.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play2EyeRow.RASM_PLACE -> Surface.RASM_PLACE
+    Play2EyeMark.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play2EyeMark.RASM_PLACE -> Surface.RASM_PLACE
+    Play2EyePlate.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play2EyePlate.RASM_PLACE -> Surface.RASM_PLACE
+    Play2EyeTip.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play2EyeTip.RASM_PLACE -> Surface.RASM_PLACE
+    Play2EyeHold.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play2EyeHold.RASM_PLACE -> Surface.RASM_PLACE
+    P2Row.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    P2Row.RASM_PLACE -> Surface.RASM_PLACE
+    Play3.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play3.RASM_PLACE -> Surface.RASM_PLACE
+    Play3EyeRow.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play3EyeRow.RASM_PLACE -> Surface.RASM_PLACE
+    Play3EyeMark.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play3EyeMark.RASM_PLACE -> Surface.RASM_PLACE
+    Play3EyePlate.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play3EyePlate.RASM_PLACE -> Surface.RASM_PLACE
+    Play3EyeTip.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play3EyeTip.RASM_PLACE -> Surface.RASM_PLACE
+    Play3EyeHold.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play3EyeHold.RASM_PLACE -> Surface.RASM_PLACE
+    Play4.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play4.RASM_PLACE -> Surface.RASM_PLACE
+    Play4EyeRow.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play4EyeRow.RASM_PLACE -> Surface.RASM_PLACE
+    Play4EyeMark.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play4EyeMark.RASM_PLACE -> Surface.RASM_PLACE
+    Play4EyePlate.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play4EyePlate.RASM_PLACE -> Surface.RASM_PLACE
+    Play4EyeTip.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play4EyeTip.RASM_PLACE -> Surface.RASM_PLACE
+    Play4EyeHold.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Play4EyeHold.RASM_PLACE -> Surface.RASM_PLACE
+    MapSec.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    MapSec.RASM_PLACE -> Surface.RASM_PLACE
+    MapText.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    MapText.RASM_PLACE -> Surface.RASM_PLACE
+    MapEyeRow.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    MapEyeRow.RASM_PLACE -> Surface.RASM_PLACE
+    MapEyeMark.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    MapEyeMark.RASM_PLACE -> Surface.RASM_PLACE
+    MapEyePlate.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    MapEyePlate.RASM_PLACE -> Surface.RASM_PLACE
+    MapEyeTip.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    MapEyeTip.RASM_PLACE -> Surface.RASM_PLACE
+    MapEyeHold.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    MapEyeHold.RASM_PLACE -> Surface.RASM_PLACE
+    MapCard.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    MapCard.RASM_PLACE -> Surface.RASM_PLACE
+    Signup.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Signup.RASM_PLACE -> Surface.RASM_PLACE
+    SignupText.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    SignupText.RASM_PLACE -> Surface.RASM_PLACE
+    SignupEyeRow.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    SignupEyeRow.RASM_PLACE -> Surface.RASM_PLACE
+    SignupEyeMark.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    SignupEyeMark.RASM_PLACE -> Surface.RASM_PLACE
+    SignupEyePlate.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    SignupEyePlate.RASM_PLACE -> Surface.RASM_PLACE
+    SignupEyeTip.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    SignupEyeTip.RASM_PLACE -> Surface.RASM_PLACE
+    SignupEyeHold.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    SignupEyeHold.RASM_PLACE -> Surface.RASM_PLACE
+    SignupBtns.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    SignupBtns.RASM_PLACE -> Surface.RASM_PLACE
+    Footer.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Footer.RASM_PLACE -> Surface.RASM_PLACE
+    MenuList.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    MenuList.RASM_PLACE -> Surface.RASM_PLACE
+    MenuPin.RASM_PLACE -> Surface.RASM_PLACE
+    Menu.RASM_PLACE -> Surface.RASM_PLACE
+    Anchor.RASM_PLACE -> Surface.RASM_PLACE
+    Hero.RASM_PAINT -> Surface.RASM_PAINT
+    HeroText.RASM_PAINT -> Surface.RASM_PAINT
+    HeroEyeRow.RASM_PAINT -> Surface.RASM_PAINT
+    HeroEyeMark.RASM_PAINT -> Surface.RASM_PAINT
+    HeroEyePlate.RASM_PAINT -> Surface.RASM_PAINT
+    HeroEyeTip.RASM_PAINT -> Surface.RASM_PAINT
+    HeroEyeHold.RASM_PAINT -> Surface.RASM_PAINT
+    HeroEye.RASM_PAINT -> Surface.RASM_PAINT
+    HeroTitle.RASM_PAINT -> Surface.RASM_PAINT
+    HeroLede.RASM_PAINT -> Surface.RASM_PAINT
+    HeroBtns.RASM_PAINT -> Surface.RASM_PAINT
+    HeroGo.RASM_PAINT -> Surface.RASM_PAINT
+    HeroIn.RASM_PAINT -> Surface.RASM_PAINT
+    HeroCard.RASM_PAINT -> Surface.RASM_PAINT
+    HeroPick.RASM_PAINT -> Surface.RASM_PAINT
+    GoalRow.RASM_PAINT -> Surface.RASM_PAINT
+    GoalSpanish.RASM_PAINT -> Surface.RASM_PAINT
+    GoalPython.RASM_PAINT -> Surface.RASM_PAINT
+    GoalBody.RASM_PAINT -> Surface.RASM_PAINT
+    GoalRome.RASM_PAINT -> Surface.RASM_PAINT
+    D2.RASM_PAINT -> Surface.RASM_PAINT
+    PathSec.RASM_PAINT -> Surface.RASM_PAINT
+    PathHead.RASM_PAINT -> Surface.RASM_PAINT
+    PathEyeRow.RASM_PAINT -> Surface.RASM_PAINT
+    PathEyeMark.RASM_PAINT -> Surface.RASM_PAINT
+    PathEyePlate.RASM_PAINT -> Surface.RASM_PAINT
+    PathEyeTip.RASM_PAINT -> Surface.RASM_PAINT
+    PathEyeHold.RASM_PAINT -> Surface.RASM_PAINT
+    PathEye.RASM_PAINT -> Surface.RASM_PAINT
+    PathTitle.RASM_PAINT -> Surface.RASM_PAINT
+    PathBody.RASM_PAINT -> Surface.RASM_PAINT
+    PathMap.RASM_PAINT -> Surface.RASM_PAINT
+    PathHint.RASM_PAINT -> Surface.RASM_PAINT
+    DPath.RASM_PAINT -> Surface.RASM_PAINT
+    Play1.RASM_PAINT -> Surface.RASM_PAINT
+    Play1EyeRow.RASM_PAINT -> Surface.RASM_PAINT
+    Play1EyeMark.RASM_PAINT -> Surface.RASM_PAINT
+    Play1EyePlate.RASM_PAINT -> Surface.RASM_PAINT
+    Play1EyeTip.RASM_PAINT -> Surface.RASM_PAINT
+    Play1EyeHold.RASM_PAINT -> Surface.RASM_PAINT
+    Play1Eye.RASM_PAINT -> Surface.RASM_PAINT
+    P1Title.RASM_PAINT -> Surface.RASM_PAINT
+    D1.RASM_PAINT -> Surface.RASM_PAINT
+    P1Go.RASM_PAINT -> Surface.RASM_PAINT
+    Play2.RASM_PAINT -> Surface.RASM_PAINT
+    Play2EyeRow.RASM_PAINT -> Surface.RASM_PAINT
+    Play2EyeMark.RASM_PAINT -> Surface.RASM_PAINT
+    Play2EyePlate.RASM_PAINT -> Surface.RASM_PAINT
+    Play2EyeTip.RASM_PAINT -> Surface.RASM_PAINT
+    Play2EyeHold.RASM_PAINT -> Surface.RASM_PAINT
+    Play2Eye.RASM_PAINT -> Surface.RASM_PAINT
+    P2Q.RASM_PAINT -> Surface.RASM_PAINT
+    P2Row.RASM_PAINT -> Surface.RASM_PAINT
+    P2A1.RASM_PAINT -> Surface.RASM_PAINT
+    P2A2.RASM_PAINT -> Surface.RASM_PAINT
+    P2A3.RASM_PAINT -> Surface.RASM_PAINT
+    P2Fb.RASM_PAINT -> Surface.RASM_PAINT
+    Play3.RASM_PAINT -> Surface.RASM_PAINT
+    Play3EyeRow.RASM_PAINT -> Surface.RASM_PAINT
+    Play3EyeMark.RASM_PAINT -> Surface.RASM_PAINT
+    Play3EyePlate.RASM_PAINT -> Surface.RASM_PAINT
+    Play3EyeTip.RASM_PAINT -> Surface.RASM_PAINT
+    Play3EyeHold.RASM_PAINT -> Surface.RASM_PAINT
+    Play3Eye.RASM_PAINT -> Surface.RASM_PAINT
+    D5.RASM_PAINT -> Surface.RASM_PAINT
+    P3Q.RASM_PAINT -> Surface.RASM_PAINT
+    P3Go.RASM_PAINT -> Surface.RASM_PAINT
+    Play4.RASM_PAINT -> Surface.RASM_PAINT
+    Play4EyeRow.RASM_PAINT -> Surface.RASM_PAINT
+    Play4EyeMark.RASM_PAINT -> Surface.RASM_PAINT
+    Play4EyePlate.RASM_PAINT -> Surface.RASM_PAINT
+    Play4EyeTip.RASM_PAINT -> Surface.RASM_PAINT
+    Play4EyeHold.RASM_PAINT -> Surface.RASM_PAINT
+    Play4Eye.RASM_PAINT -> Surface.RASM_PAINT
+    P4Sent.RASM_PAINT -> Surface.RASM_PAINT
+    P4Go.RASM_PAINT -> Surface.RASM_PAINT
+    P4Ans.RASM_PAINT -> Surface.RASM_PAINT
+    D6.RASM_PAINT -> Surface.RASM_PAINT
+    MapSec.RASM_PAINT -> Surface.RASM_PAINT
+    MapText.RASM_PAINT -> Surface.RASM_PAINT
+    MapEyeRow.RASM_PAINT -> Surface.RASM_PAINT
+    MapEyeMark.RASM_PAINT -> Surface.RASM_PAINT
+    MapEyePlate.RASM_PAINT -> Surface.RASM_PAINT
+    MapEyeTip.RASM_PAINT -> Surface.RASM_PAINT
+    MapEyeHold.RASM_PAINT -> Surface.RASM_PAINT
+    MapEye.RASM_PAINT -> Surface.RASM_PAINT
+    MapTitle.RASM_PAINT -> Surface.RASM_PAINT
+    MapBody.RASM_PAINT -> Surface.RASM_PAINT
+    MapCard.RASM_PAINT -> Surface.RASM_PAINT
+    D3.RASM_PAINT -> Surface.RASM_PAINT
+    MapGo.RASM_PAINT -> Surface.RASM_PAINT
+    Signup.RASM_PAINT -> Surface.RASM_PAINT
+    Linky.RASM_PAINT -> Surface.RASM_PAINT
+    SignupText.RASM_PAINT -> Surface.RASM_PAINT
+    SignupEyeRow.RASM_PAINT -> Surface.RASM_PAINT
+    SignupEyeMark.RASM_PAINT -> Surface.RASM_PAINT
+    SignupEyePlate.RASM_PAINT -> Surface.RASM_PAINT
+    SignupEyeTip.RASM_PAINT -> Surface.RASM_PAINT
+    SignupEyeHold.RASM_PAINT -> Surface.RASM_PAINT
+    SignupEye.RASM_PAINT -> Surface.RASM_PAINT
+    SignupTitle.RASM_PAINT -> Surface.RASM_PAINT
+    SignupBody.RASM_PAINT -> Surface.RASM_PAINT
+    SignupBtns.RASM_PAINT -> Surface.RASM_PAINT
+    SignupGo.RASM_PAINT -> Surface.RASM_PAINT
+    SignupIn.RASM_PAINT -> Surface.RASM_PAINT
+    Footer.RASM_PAINT -> Surface.RASM_PAINT
+    FootBrand.RASM_PAINT -> Surface.RASM_PAINT
+    FootNote.RASM_PAINT -> Surface.RASM_PAINT
+    MenuBtn.RASM_PAINT -> Surface.RASM_PAINT
+    Menu.RASM_PAINT -> Surface.RASM_PAINT
+    MenuList.RASM_PAINT -> Surface.RASM_PAINT
+    MenuTitle.RASM_PAINT -> Surface.RASM_PAINT
+    LangPick.RASM_PAINT -> Surface.RASM_PAINT
+    SignInBtn.RASM_PAINT -> Surface.RASM_PAINT
+    Hero.RASM_EXTENT -> Page.RASM_EXTENT
+    PathSec.RASM_EXTENT -> Page.RASM_EXTENT
+    MapSec.RASM_EXTENT -> Page.RASM_EXTENT
+    Signup.RASM_EXTENT -> Page.RASM_EXTENT
+    Footer.RASM_EXTENT -> Page.RASM_EXTENT
+    GoalRow.RASM_EXTENT -> Surface.RASM_EXTENT
+    HeroBtns.RASM_EXTENT -> Surface.RASM_EXTENT
+    P2Row.RASM_EXTENT -> Surface.RASM_EXTENT
+    SignupBtns.RASM_EXTENT -> Surface.RASM_EXTENT
+    MenuList.RASM_EXTENT -> Surface.RASM_EXTENT
+    HeroEyeRow.RASM_EXTENT -> Surface.RASM_EXTENT
+    PathEyeRow.RASM_EXTENT -> Surface.RASM_EXTENT
+    MapEyeRow.RASM_EXTENT -> Surface.RASM_EXTENT
+    SignupEyeRow.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play1EyeRow.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play2EyeRow.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play3EyeRow.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play4EyeRow.RASM_EXTENT -> Surface.RASM_EXTENT
+    PathMap.RASM_EXTENT -> Surface.RASM_EXTENT
+    HeroEyeMark.RASM_EXTENT -> Surface.RASM_EXTENT
+    HeroEyePlate.RASM_EXTENT -> Surface.RASM_EXTENT
+    HeroEyeTip.RASM_EXTENT -> Surface.RASM_EXTENT
+    HeroEyeHold.RASM_EXTENT -> Surface.RASM_EXTENT
+    PathEyeMark.RASM_EXTENT -> Surface.RASM_EXTENT
+    PathEyePlate.RASM_EXTENT -> Surface.RASM_EXTENT
+    PathEyeTip.RASM_EXTENT -> Surface.RASM_EXTENT
+    PathEyeHold.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play1EyeMark.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play1EyePlate.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play1EyeTip.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play1EyeHold.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play2EyeMark.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play2EyePlate.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play2EyeTip.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play2EyeHold.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play3EyeMark.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play3EyePlate.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play3EyeTip.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play3EyeHold.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play4EyeMark.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play4EyePlate.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play4EyeTip.RASM_EXTENT -> Surface.RASM_EXTENT
+    Play4EyeHold.RASM_EXTENT -> Surface.RASM_EXTENT
+    MapEyeMark.RASM_EXTENT -> Surface.RASM_EXTENT
+    MapEyePlate.RASM_EXTENT -> Surface.RASM_EXTENT
+    MapEyeTip.RASM_EXTENT -> Surface.RASM_EXTENT
+    MapEyeHold.RASM_EXTENT -> Surface.RASM_EXTENT
+    SignupEyeMark.RASM_EXTENT -> Surface.RASM_EXTENT
+    SignupEyePlate.RASM_EXTENT -> Surface.RASM_EXTENT
+    SignupEyeTip.RASM_EXTENT -> Surface.RASM_EXTENT
+    SignupEyeHold.RASM_EXTENT -> Surface.RASM_EXTENT
+    Menu.RASM_VISIBLE -> Surface.RASM_VISIBLE
+    Menu.RASM_FOCUS_TRAP -> Focus.RASM_FOCUS_TRAP
+    Menu.RASM_FOCUS_RELEASE -> Focus.RASM_FOCUS_RELEASE
+  }
+
+  pages { "/page": "/story" -> Theme, Trend, Layers, Surface, Focus, Page, Cycle, Pin, ThemeEnter, ThemeBar, ThemePrev, ThemeNext, ThemeLabel, SoundPin, SoundToggle, Sound, Hero, HeroText, HeroEyeRow, HeroEyeMark, HeroEyePlate, HeroEyeTip, HeroEyeHold, HeroEye, HeroTitle, HeroLede, HeroBtns, HeroGo, HeroIn, HeroCard, HeroPick, GoalRow, GoalSpanish, GoalPython, GoalBody, GoalRome, D2, LD2, PathSec, PathHead, PathEyeRow, PathEyeMark, PathEyePlate, PathEyeTip, PathEyeHold, PathEye, PathTitle, PathBody, PathMap, PathHint, DPath, LDPath, Play1, Play1EyeRow, Play1EyeMark, Play1EyePlate, Play1EyeTip, Play1EyeHold, Play1Eye, P1Title, D1, LD1, P1Go, Play2, Play2EyeRow, Play2EyeMark, Play2EyePlate, Play2EyeTip, Play2EyeHold, Play2Eye, P2Q, P2Row, P2A1, P2A2, P2A3, P2Fb, Play3, Play3EyeRow, Play3EyeMark, Play3EyePlate, Play3EyeTip, Play3EyeHold, Play3Eye, D5, LD5, P3Q, P3Go, Play4, Play4EyeRow, Play4EyeMark, Play4EyePlate, Play4EyeTip, Play4EyeHold, Play4Eye, P4Sent, P4Go, P4Ans, D6, LD6, MapSec, MapText, MapEyeRow, MapEyeMark, MapEyePlate, MapEyeTip, MapEyeHold, MapEye, MapTitle, MapBody, MapCard, D3, LD3, MapGo, Signup, Linky, SignupText, SignupEyeRow, SignupEyeMark, SignupEyePlate, SignupEyeTip, SignupEyeHold, SignupEye, SignupTitle, SignupBody, SignupBtns, SignupGo, SignupIn, Footer, FootBrand, FootNote, MenuPin, MenuBtn, Menu, MenuList, MenuTitle, LangPick, SignInBtn, Anchor, Loader, Enter, Story, SignedIn, SiteAnalytics, Nav [
+    access: public,
+    indexing: index,
+    title: (i18n/t "meta.title"),
+    description: (i18n/t "meta.description")
+  ] }
+}
+
+orbital NotFound = NotFound.orbitals.NotFoundOrbital {
+  config { primaryHref: "/story" }
+}

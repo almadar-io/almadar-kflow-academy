@@ -1,0 +1,329 @@
+app kflow-chrome [
+  version: "1.0.0",
+  description: "kflow-chrome — the signed-in app shell, kept quiet for learners: a menu button opens the navigation (Home, New path, Import, Companion, Settings, the five most recent paths and the language picker), and the top bar carries only the brand, the theme menu (a searchable theme list and a light/dark button, kept for the learner), the suggestions bell and the account menu, around one content trait per page.",
+  locales: [en, ar, sl]
+]
+;; Consumers: `uses Chrome from "kflow/kflow-chrome"`, then `trait XLayout = Chrome.traits.KflowAppLayout { config { contentTrait: @trait.X, sidebarTrait: @trait.XRecent } }`, `trait XRecent = Chrome.traits.KflowRecent`, `trait XChromeRoute = Chrome.traits.KflowChromeRoute`, and list all three on the page after XLayout.
+
+config {
+  appName : string = ""
+    @label "App name"
+    @description "The name beside the logo in the top bar; empty shows KFlow's own name in the page's language."
+  logoSrc : string = "/img/kflow-favicon.svg"
+    @label "Logo"
+    @description "The image beside the name in the top bar: a URL or a data URI. KFlow's mark by default."
+  pathPrefix : string = ""
+    @label "Language path prefix"
+    @description "Empty for English, /ar or /sl for the other languages; every in-app link and navigation is prefixed with it."
+  pagePath : string = "/home"
+    @label "Current page"
+    @description "The page's path without the language prefix; marks the active navigation entry and decides where a top-bar search goes."
+  languages : [SiteLanguage] = [{ code: "en", label: "English", href: "/home" }, { code: "ar", label: "العربية", href: "/ar/home" }, { code: "sl", label: "Slovenščina", href: "/sl/home" }]
+    @label "This page in each language"
+    @description "The same page under each language prefix, listed in the language picker."
+  nav : [KflowNavEntry] = [{ key: "home", href: "/home", icon: "house" }, { key: "create", href: "/start", icon: "plus" }, { key: "import", href: "/import", icon: "upload" }, { key: "companion", href: "/companion", icon: "sparkles" }, { key: "settings", href: "/settings", icon: "settings" }]
+    @label "Menu"
+    @description "The menu's entries in order: each names its label (nav.<key> in this atom's locales), its link without the language prefix (href) and its icon. KFlow shows Home, New path, Import, Companion and Settings; an app built from KFlow pages may show fewer or others."
+}
+
+type SiteLanguage = { code : string!, label : string!, href : string! }
+type KflowSearchRow = { id : string!, label : string, detail : string }
+type KflowSearchPathHit = { id : string!, title : string! }
+type KflowSearchConceptHit = { graphId : string!, routeKey : string!, name : string!, pathTitle : string! }
+type KflowNavEntry = { key : "home" | "create" | "import" | "companion" | "settings" | "course" | "mentor" | "courses" | "author" | "bench" | "source"!, href : string!, icon : string! }
+
+orbital KflowChrome {
+  uses AppShell from "std/behaviors/std-app-layout"
+  uses Picker from "std/behaviors/std-language-picker"
+  uses ThemePicker from "std/behaviors/std-theme-picker"
+  uses QuickSearchBox from "std/behaviors/std-quick-search"
+
+  expects entity Learner [identity] {
+    id : string!
+    name : string
+    email : email
+    role : "learner" | "admin"
+  }
+
+  expects page "/home"
+  expects page "/settings"
+  expects page "/companion"
+  expects page "/start"
+  expects page "/import"
+  entity KflowRecentPath [runtime] {
+    id : string!
+    title : string
+    seedConcept : string
+    conceptCount : number
+  }
+
+  entity KflowChromeView [runtime] {
+    id : string!
+  }
+
+  entity KflowSearchFeedView [runtime] {
+    id : string!
+  }
+
+  entity KflowThemeMenuView [runtime] {
+    id : string!
+    current : string @description "The theme key in effect, as the menu shows it." = ""
+    problem : string @description "Why the last pick was refused or could not be kept; empty when it was not." = ""
+  }
+
+
+  trait KflowAppLayout = AppShell.traits.AppLayout {
+    events {
+      NOTIFY_CLICK: SUGGESTIONS_OPEN_REQUESTED
+    }
+
+    config {
+      contentTrait: @trait.KflowChromePreview
+      sidebarTrait: @trait.KflowRecent
+      appName: (if (= @config.appName "") (i18n/t "app.name") @config.appName)
+      logoSrc: @config.logoSrc
+      viewerName: (default @user.name "")
+      viewerEmail: (default @user.email "")
+      viewerRole: (default @user.role "")
+      currentPath: (str/concat @config.pathPrefix @config.pagePath)
+      navItems: (array/map @config.nav (fn n { label: (if (= (object/get @n key) "home") (i18n/t "nav.home") (if (= (object/get @n key) "create") (i18n/t "nav.create") (if (= (object/get @n key) "import") (i18n/t "nav.import") (if (= (object/get @n key) "companion") (i18n/t "nav.companion") (if (= (object/get @n key) "settings") (i18n/t "nav.settings") (if (= (object/get @n key) "course") (i18n/t "nav.course") (if (= (object/get @n key) "courses") (i18n/t "nav.courses") (if (= (object/get @n key) "author") (i18n/t "nav.author") (if (= (object/get @n key) "bench") (i18n/t "nav.bench") (if (= (object/get @n key) "source") (i18n/t "nav.source") (i18n/t "nav.mentor"))))))))))), href: (str/concat @config.pathPrefix (object/get @n href)), icon: (object/get @n icon) }))
+      layoutMode: "drawer"
+      stickyHeader: false
+      showSearch: false
+      showThemeToggle: false
+      headerTrait: @trait.KflowQuickSearch
+      headerTraits: [@trait.KflowThemeMenu]
+      contentClassName: "w-full max-md:pb-24"
+      notifications: []
+      topBarActions: []
+    }
+  }
+
+  trait KflowChromeRoute -> KflowChromeView [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+    }
+  }
+
+  trait KflowRecent -> KflowRecentPath [client] {
+    @description "The sidebar's recent paths. It asks nothing itself: kflow-recent's one source asks for the whole app and announces the list, and every page's copy paints what it hears."
+    initial: loading
+
+    state loading {
+      INIT -> loading
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [@config.pickerTrait, { type: skeleton, variant: text, rows: 5 }] })
+      RECENT_LOADED -> ready when (> (array/len (default ?items [])) 0)
+        (render-ui main { type: stack, direction: vertical, gap: xs, children: [
+          @config.pickerTrait,
+          { type: typography, content: (i18n/t "recent.heading"), variant: caption, color: muted, weight: bold },
+          { type: stack, direction: vertical, gap: xs, children: (array/map ?items (fn p { type: button, variant: (if (== (str/concat "/paths/" (object/get @p id)) @config.currentPage) secondary ghost), label: (if (!= (object/get @p title) "") (object/get @p title) (i18n/t "recent.untitled")), href: (str/concat @config.prefix "/paths/" (object/get @p id)), className: "w-full justify-start" })) }
+        ] })
+      RECENT_LOADED -> empty
+        (render-ui main { type: stack, direction: vertical, gap: xs, children: [
+          @config.pickerTrait,
+          { type: typography, content: (i18n/t "recent.heading"), variant: caption, color: muted, weight: bold },
+          { type: typography, content: (i18n/t "recent.empty"), variant: caption, color: muted },
+          { type: button, variant: ghost, icon: plus, label: (i18n/t "recent.create"), href: (str/concat @config.prefix "/start") }
+        ] })
+      RECENT_FAILED -> failed
+        (render-ui main { type: stack, direction: vertical, gap: xs, children: [
+          @config.pickerTrait,
+          { type: typography, content: (i18n/t "recent.heading"), variant: caption, color: muted, weight: bold },
+          { type: typography, content: (i18n/t "recent.failed"), variant: caption, color: error },
+          { type: button, variant: ghost, icon: refresh-cw, label: (i18n/t "recent.retry"), action: RECENT_REFRESH }
+        ] })
+    }
+
+    state ready {
+      INIT -> loading
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [@config.pickerTrait, { type: skeleton, variant: text, rows: 5 }] })
+      RECENT_RELOADING -> loading
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [@config.pickerTrait, { type: skeleton, variant: text, rows: 5 }] })
+    }
+
+    state empty {
+      INIT -> loading
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [@config.pickerTrait, { type: skeleton, variant: text, rows: 5 }] })
+      RECENT_RELOADING -> loading
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [@config.pickerTrait, { type: skeleton, variant: text, rows: 5 }] })
+    }
+
+    state failed {
+      INIT -> loading
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [@config.pickerTrait, { type: skeleton, variant: text, rows: 5 }] })
+      RECENT_REFRESH -> loading
+        (emit KFLOW_RECENT_RETRY {})
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [@config.pickerTrait, { type: skeleton, variant: text, rows: 5 }] })
+      RECENT_RELOADING -> loading
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [@config.pickerTrait, { type: skeleton, variant: text, rows: 5 }] })
+    }
+
+    emits {
+      KFLOW_RECENT_RETRY -> external {}
+        @description "The learner asked to load the recent paths again."
+        @tier "internal"
+    }
+
+    listens {
+      *.KFLOW_RECENT_PATHS -> RECENT_LOADED
+      *.KFLOW_RECENT_FAILED -> RECENT_FAILED
+      *.KFLOW_RECENT_RELOADING -> RECENT_RELOADING
+      RECENT_RELOADING
+        @description "The list is being asked again (a path was created or deleted)."
+        @tier "internal"
+      RECENT_FAILED
+        @description "The recent paths could not be loaded."
+        @tier "internal"
+      RECENT_LOADED {
+        items : [KflowRecentPath]!
+        total : number!
+      }
+        @description "The learner's most recent paths arrived."
+        @tier "internal"
+    }
+
+    config {
+      currentPage : string = @config.pagePath
+        @label "Current page"
+        @description "The consuming page's path."
+        @tier "presentation"
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @description "The language prefix every sidebar link stays inside."
+        @tier "presentation"
+      pickerTrait : trait?
+        @label "Language picker trait"
+        @description "Optional language picker trait rendered above the recent paths; none renders no picker. A consumer binds its own instance of KflowLanguagePicker."
+        @tier "presentation"
+    }
+  }
+
+  trait KflowThemeMenu = ThemePicker.traits.ThemePicker -> KflowThemeMenuView {
+    config {
+      keep: true
+      compact: true
+      opener: true
+      allStylesLabel: (i18n/t "theme.styleAll")
+      styles: [{ key: "brand", label: (i18n/t "theme.styleBrand") }, { key: "clean", label: (i18n/t "theme.styleClean") }, { key: "print", label: (i18n/t "theme.stylePrint") }, { key: "heritage", label: (i18n/t "theme.styleHeritage") }, { key: "retro", label: (i18n/t "theme.styleRetro") }, { key: "tech", label: (i18n/t "theme.styleTech") }]
+      label: (i18n/t "theme.label")
+      lightLabel: (i18n/t "theme.toLight")
+      darkLabel: (i18n/t "theme.toDark")
+      families: [{ label: "KFlow", light: "kflow-light", dark: "kflow-dark", style: "brand" }, { label: "Almadar Heritage", light: "almadar-heritage-light", dark: "almadar-heritage-dark", style: "brand" }, { label: "Almadar Website", light: "almadar-website-light", dark: "almadar-website-dark", style: "brand" }, { label: "Almadar", light: "almadar-light", dark: "almadar-light", style: "brand" }, { label: "Aqua Gel", light: "aqua-light", dark: "aqua-dark", style: "retro" }, { label: "Arabesque", light: "arabesque-light", dark: "arabesque-dark", style: "heritage" }, { label: "Art Deco 1925", light: "art-deco-light", dark: "art-deco-dark", style: "heritage" }, { label: "Art Nouveau", light: "art-nouveau-light", dark: "art-nouveau-dark", style: "heritage" }, { label: "Atelier", light: "atelier-light", dark: "atelier-dark", style: "heritage" }, { label: "Bauhaus", light: "bauhaus-light", dark: "bauhaus-dark", style: "heritage" }, { label: "Bloomberg Dense", light: "bloomberg-dense-light", dark: "bloomberg-dense-dark", style: "print" }, { label: "Blueprint", light: "blueprint-light", dark: "blueprint-dark", style: "print" }, { label: "Clay", light: "clay-light", dark: "clay-dark", style: "heritage" }, { label: "Comic Studio", light: "comic-light", dark: "comic-dark", style: "retro" }, { label: "Constructivist", light: "constructivist-light", dark: "constructivist-dark", style: "heritage" }, { label: "Corporate", light: "corporate-light", dark: "corporate-dark", style: "clean" }, { label: "Cyberpunk HUD", light: "cyberpunk-light", dark: "cyberpunk-dark", style: "tech" }, { label: "Frutiger Aero", light: "frutiger-aero-light", dark: "frutiger-aero-dark", style: "retro" }, { label: "Game: Adventure", light: "game-adventure-dark", dark: "game-adventure-dark", style: "tech" }, { label: "Game: RPG", light: "game-rpg-dark", dark: "game-rpg-dark", style: "tech" }, { label: "Game: Sci-Fi", light: "game-sci-fi-dark", dark: "game-sci-fi-dark", style: "tech" }, { label: "Game: Flat UI", light: "game-ui-pack-dark", dark: "game-ui-pack-dark", style: "tech" }, { label: "Gazette", light: "gazette-light", dark: "gazette-dark", style: "print" }, { label: "Glass", light: "glass-light", dark: "glass-dark", style: "clean" }, { label: "Gothic Manuscript", light: "gothic-light", dark: "gothic-dark", style: "heritage" }, { label: "Ink Wash", light: "ink-wash-light", dark: "ink-wash-dark", style: "print" }, { label: "Kawaii", light: "kawaii-light", dark: "kawaii-dark", style: "retro" }, { label: "Kiosk", light: "kiosk-light", dark: "kiosk-dark", style: "clean" }, { label: "Linear Clean", light: "linear-clean-light", dark: "linear-clean-dark", style: "clean" }, { label: "Haute Luxe", light: "luxury-light", dark: "luxury-dark", style: "heritage" }, { label: "Classic Mac OS", light: "mac-classic-light", dark: "mac-classic-dark", style: "retro" }, { label: "Material 3", light: "material-light", dark: "material-dark", style: "clean" }, { label: "Memphis 80s", light: "memphis-light", dark: "memphis-dark", style: "retro" }, { label: "Mid-Century Modern", light: "mid-century-light", dark: "mid-century-dark", style: "heritage" }, { label: "Minimalist", light: "minimalist-light", dark: "minimalist-dark", style: "clean" }, { label: "Mudcloth", light: "mudcloth-light", dark: "mudcloth-dark", style: "heritage" }, { label: "Nata", light: "nata-light", dark: "nata-dark", style: "brand" }, { label: "Neon", light: "neon-light", dark: "neon-dark", style: "retro" }, { label: "Neumorphic", light: "neumorphic-light", dark: "neumorphic-dark", style: "clean" }, { label: "Newsprint", light: "newsprint-light", dark: "newsprint-dark", style: "print" }, { label: "Notion Editorial", light: "notion-editorial-light", dark: "notion-editorial-dark", style: "clean" }, { label: "Orb", light: "orb-light", dark: "orb-dark", style: "brand" }, { label: "Pixel Quest", light: "pixel-light", dark: "pixel-dark", style: "retro" }, { label: "Prism", light: "prism-light", dark: "prism-dark", style: "retro" }, { label: "Rawi", light: "rawi-light", dark: "rawi-dark", style: "brand" }, { label: "Retro", light: "retro-light", dark: "retro-dark", style: "retro" }, { label: "Risograph", light: "risograph-light", dark: "risograph-dark", style: "print" }, { label: "Scandinavian", light: "scandi-light", dark: "scandi-dark", style: "clean" }, { label: "Sketchbook", light: "sketch-light", dark: "sketch-dark", style: "print" }, { label: "Solarpunk", light: "solarpunk-light", dark: "solarpunk-dark", style: "retro" }, { label: "Steampunk", light: "steampunk-light", dark: "steampunk-dark", style: "heritage" }, { label: "Swiss International", light: "swiss-light", dark: "swiss-dark", style: "clean" }, { label: "Terminal", light: "terminal-light", dark: "terminal-dark", style: "tech" }, { label: "Trait Wars", light: "trait-wars-light", dark: "trait-wars-dark", style: "tech" }, { label: "Ukiyo-e", light: "ukiyo-e-light", dark: "ukiyo-e-dark", style: "heritage" }, { label: "Vaporwave", light: "vaporwave-light", dark: "vaporwave-dark", style: "retro" }, { label: "Victorian", light: "victorian-light", dark: "victorian-dark", style: "heritage" }, { label: "Wabi-Sabi", light: "wabi-sabi-light", dark: "wabi-sabi-dark", style: "heritage" }, { label: "Windows 95", light: "win95-light", dark: "win95-dark", style: "retro" }, { label: "Wireframe", light: "wireframe-light", dark: "wireframe-dark", style: "clean" }, { label: "Punk Zine", light: "zine-light", dark: "zine-dark", style: "print" }]
+    }
+    listens {
+      *.THEME_APPLIED -> THEME_SHOWN
+      *.THEME_CHOSEN -> THEME_SHOWN
+      *.THEME_MODE_WANTED -> MODE_WANTED
+      *.KEPT_PICKS_READ -> PICKS_READ
+      *.KEPT_PICKS_UNREAD -> PICKS_UNREAD
+      *.PICK_KEPT -> PICK_KEPT
+      *.PICK_UNKEPT -> PICK_UNKEPT
+    }
+  }
+
+  trait KflowQuickSearch = QuickSearchBox.traits.QuickSearch {
+    config {
+      placeholder: (i18n/t "search.placeholder")
+      resultsLabel: (i18n/t "search.results")
+      kindLabels: { paths: (i18n/t "search.path"), concepts: (i18n/t "search.concept") }
+    }
+
+    listens {
+      KflowQuickSearchModel.QUICK_SEARCH_SCENE -> QUICK_SEARCH_SCENE
+    }
+    emitsScope internal
+  }
+
+  trait KflowQuickSearchModel = QuickSearchBox.traits.QuickSearchModel {
+    config {
+      resultsPath: (str/concat @config.pathPrefix "/search")
+      askEachQuery: true
+    }
+
+    listens {
+      KflowQuickSearch.QUICK_SEARCH_TYPED_PRESSED -> QUICK_SEARCH_TYPED
+      KflowQuickSearch.QUICK_SEARCH_PICK_PRESSED -> QUICK_SEARCH_PICKED
+      KflowQuickSearch.QUICK_SEARCH_SUBMIT_PRESSED -> QUICK_SEARCH_SUBMITTED
+      *.QUICK_SEARCH_ROWS -> QUICK_SEARCH_ROWS
+    }
+    emitsScope internal
+  }
+
+  trait KflowSearchFeed -> KflowSearchFeedView [client] {
+    @description "Answers the top-bar search's QUICK_SEARCH_LOAD with the learner's paths (tagged Path) and concepts (tagged Concept, with the path each belongs to), matched by knowledge-search on each typed text."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      QUICK_SEARCH_LOAD -> idle
+        (emit KNOWLEDGE_SEARCH { query: (default ?searchTerm ""), limit: @config.maxRows, key: (as (str/concat @config.prefix "|KflowSearchFeed|FEED") CallKey) })
+      SEARCH_FEED_LOADED -> idle
+        (emit QUICK_SEARCH_ROWS { sourceKey: "paths", kindLabel: "Path", kindTone: "neutral", hrefPrefix: (str/concat @config.prefix "/paths/"), rows: (array/map ?paths (fn p { id: @p.id, label: @p.title, detail: "" })), searchTerm: (default ?query "") })
+        (emit QUICK_SEARCH_ROWS { sourceKey: "concepts", kindLabel: "Concept", kindTone: "primary", hrefPrefix: (str/concat @config.prefix "/paths/"), rows: (array/map ?concepts (fn c { id: (str/concat @c.graphId "/concepts/" @c.routeKey), label: @c.name, detail: @c.pathTitle })), searchTerm: (default ?query "") })
+      SEARCH_FEED_FAILED -> idle
+        (notify warning (i18n/t "search.failed"))
+    }
+
+    emits {
+      KNOWLEDGE_SEARCH -> external { query : string, limit : number, key : CallKey }
+        @description "Ask knowledge-search for the learner's paths and concepts matching the typed text."
+        @tier "domain"
+      QUICK_SEARCH_ROWS -> external { sourceKey : string!, kindLabel : string!, hrefPrefix : string!, kindTone : string, rows : [KflowSearchRow], searchTerm : string }
+        @description "The learner's matching paths, then their concepts, for the top-bar search, with the text they answer."
+        @tier "domain"
+    }
+
+    listens {
+      *.QUICK_SEARCH_LOAD -> QUICK_SEARCH_LOAD
+      *.KNOWLEDGE_SEARCH_RESULT -> SEARCH_FEED_LOADED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+      *.KNOWLEDGE_FAILED -> SEARCH_FEED_FAILED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+      QUICK_SEARCH_LOAD {
+        searchTerm : string
+      }
+        @description "The top-bar search asked for the records matching the typed text."
+        @tier "domain"
+      SEARCH_FEED_LOADED {
+        query : string
+        paths : [KflowSearchPathHit]!
+        concepts : [KflowSearchConceptHit]!
+      }
+        @description "The learner's paths and concepts arrived."
+        @tier "internal"
+      SEARCH_FEED_FAILED {
+        error : string
+      }
+        @description "The search could not read the learner's paths."
+        @tier "internal"
+    }
+
+    config {
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @description "The language prefix every suggested path and concept opens inside; also scopes this trait's knowledge request."
+        @tier "presentation"
+      maxRows : number = 200
+        @label "Most suggestions read"
+        @description "Most paths and most concepts suggested for one typed text."
+        @tier "policy"
+    }
+  }
+
+  trait KflowLanguagePicker = Picker.traits.LanguagePickerRender -> KflowChromeView {
+    config {
+      languages: @config.languages
+      currentLanguage: @locale
+    }
+  }
+
+  trait KflowChromePreview -> KflowChromeView [client] {
+    initial: idle
+    state idle {
+      INIT -> idle
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [{ type: typography, content: (i18n/t "preview.body"), variant: body }, @trait.KflowLanguagePicker] })
+    }
+  }
+
+  page "/chrome" as KflowChromePage -> KflowAppLayout, KflowChromePreview, KflowRecent, KflowChromeRoute, KflowThemeMenu, KflowQuickSearch, KflowQuickSearchModel, KflowSearchFeed [access: public]
+}

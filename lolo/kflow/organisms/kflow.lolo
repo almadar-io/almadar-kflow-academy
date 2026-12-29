@@ -22,7 +22,7 @@ app kflow [
 
 ;; @capabilities "learning app, knowledge map, local model, self-hosted"
 
-uses Kflow from "almadar-behaviors/std-kflow"
+uses Kflow from "kflow/std-kflow"
 
 orbital Rows = Kflow.orbitals.Rows {
   traits {

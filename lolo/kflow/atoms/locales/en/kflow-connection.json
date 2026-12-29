@@ -1,0 +1,7 @@
+{
+  "connection.back": "Back",
+  "connection.sendFailed": "Message not sent.",
+  "connection.loadFailed": "Couldn't load this discussion.",
+  "connection.refreshFailed": "Couldn't refresh the discussion.",
+  "connection.retry": "Try again"
+}

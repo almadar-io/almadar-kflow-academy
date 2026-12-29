@@ -1,0 +1,426 @@
+app kflow-evidence [
+  version: "1.0.0",
+  description: "kflow-evidence — research grounding for what KFlow teaches and what the learner believes. The learner chooses concepts and KNOWLEDGE_CHECK_CONCEPTS queues a background check on each; the lesson shows the latest verdict and the companion explains it. A check asks the model for a paper search query, the strongest counterarguments, what evidence would change the learner's mind and the biases that could shape the claim; searches arXiv; asks the model whether each paper supports, contradicts or does not address the claim; and turns the supporting and contradicting papers into a Beta posterior (std-ml-posterior) whose mean and credible interval are shown with the verdict: supported, contradicted, or uncertain when the interval is too wide to decide. Every claim keeps its papers with their links, stance and the model's confidence, so the reasoning stays inspectable. Claims belong to the learner who made them; only they read, write or delete them.",
+  locales: [en, ar, sl],
+  net: { "api.deepseek.com:443": [tcp], "export.arxiv.org:443": [tcp] }
+]
+
+
+
+type EvidencePaper = {
+  paperId : string!
+  title : string!
+  authors : [string]!
+  published : string!
+  url : string!
+  summary : string!
+  stance : string!
+  confidence : number!
+}
+
+type EvidenceQueueItem = { graphId : string!, conceptId : string!, name : string!, description : string }
+
+orbital KflowEvidence {
+  uses Check from "std/behaviors/std-claim-check"
+
+  config {
+    pathPrefix : string = ""
+      @label "Language path prefix"
+      @description "Empty for English, /ar or /sl for the other languages; every in-app link and navigation is prefixed with it."
+  }
+
+  expects entity Learner [identity] {
+    id : string!
+    name : string
+    email : email
+    role : "learner" | "admin"
+  }
+
+  entity EvidenceQueueRun [runtime] {
+    id : string!
+    callKey : string = ""
+    items : [EvidenceQueueItem] = []
+    cursor : number = 0
+    graphId : string = ""
+    conceptId : string = ""
+    conceptName : string = ""
+    statement : string = ""
+    verdict : string = ""
+    error : string = ""
+  }
+
+  entity EvidenceView [runtime] {
+    id : string!
+    graphId : string = ""
+    conceptId : string = ""
+    conceptName : string = ""
+    description : string = ""
+    draft : string = ""
+    claims : [KflowClaim] = []
+    statement : string = ""
+    origin : "concept" | "belief" = belief
+    error : string = ""
+  }
+
+  entity KflowClaim [persistent: kflow_claims] {
+    @read   (or (= @user.program true) (= (object/get @entity ownerId) @user.id))
+    @create (or (= @user.program true) (= (object/get @entity ownerId) @user.id))
+    @update (= (object/get @entity ownerId) @user.id)
+    @delete (= (object/get @entity ownerId) @user.id)
+    id : string!
+    ownerId : Learner! @description "The learner who made the claim."
+    graphId : string @description "The learning path the claim was made on." = ""
+    conceptId : string @description "The concept the claim is about." = ""
+    conceptName : string @description "The concept's name when the claim was checked." = ""
+    statement : string! @description "The claim as checked: the concept's description or the learner's own belief." @synonyms "belief, assertion, hypothesis"
+    origin : "concept" | "belief" @description "Whether the claim is the concept's own description or a belief the learner wrote." = belief
+    query : string @description "The paper search query the check used." = ""
+    evidence : [EvidencePaper] @description "The papers that support or contradict the claim, each with its link, stance and the model's confidence." @synonyms "sources, citations, papers" = []
+    supports : number @description "How many papers support the claim." = 0
+    contradicts : number @description "How many papers contradict the claim." = 0
+    unrelated : number @description "How many papers found do not address the claim." = 0
+    verdict : "supported" | "contradicted" | "uncertain" @description "What the evidence licenses: supported or contradicted when the credible interval is narrow enough, uncertain otherwise." = uncertain
+    mean : number @description "The posterior mean of the share of papers that support the claim." = 0.5
+    hasInterval : boolean @description "Whether a credible interval could be drawn." = false
+    intervalLow : number @description "Lower bound of the 95% credible interval." = 0
+    intervalHigh : number @description "Upper bound of the 95% credible interval." = 1
+    counterpoints : [string] @description "The strongest arguments against the claim." = []
+    wouldChangeMind : [string] @description "Evidence that would show the claim is wrong." = []
+    biases : [string] @description "Biases that could shape the claim or the evidence for it." = []
+    checkedAt : instant @description "When the claim was checked."
+  }
+
+  trait EvidenceQueue -> EvidenceQueueRun [server] {
+    @description "Checks the concepts the learner chose against published research in the background, one after another through std-claim-check; each result is saved as a claim on the concept and announced in the bell."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      KNOWLEDGE_CHECK_CONCEPTS -> idle when (= @user.role "anonymous")
+        (emit KNOWLEDGE_FAILED { action: "check-concepts", code: "FORBIDDEN", error: "checking concepts against research needs a signed-in learner", key: (as ?key CallKey) })
+      KNOWLEDGE_CHECK_CONCEPTS -> idle when (and (!= @user.role "anonymous") (= (array/len ?concepts) 0))
+        (emit KNOWLEDGE_FAILED { action: "check-concepts", code: "VALIDATION_ERROR", error: "choose at least one concept to check", key: (as ?key CallKey) })
+      KNOWLEDGE_CHECK_CONCEPTS -> running
+        (set @entity.callKey ?key)
+        (set @entity.items ?concepts)
+        (set @entity.cursor 0)
+        (let ((n (default (array/first ?concepts) { graphId: "", conceptId: "", name: "", description: "" }))) (do
+          (set @entity.graphId (object/get @n graphId ""))
+          (set @entity.conceptId (object/get @n conceptId ""))
+          (set @entity.conceptName (object/get @n name ""))
+          (set @entity.statement (if (!= (str/trim (object/get @n description "")) "") (str/concat (object/get @n name "") ": " (object/get @n description "")) (object/get @n name "")))
+          (emit CLAIM_CHECK { key: (str/concat @config.queuePrefix (object/get @n conceptId "") "|" @user.id), statement: @entity.statement })))
+        (emit KNOWLEDGE_CHECK_CONCEPTS_RESULT { key: ?key, queued: (array/len ?concepts) })
+    }
+
+    state running {
+      INIT -> idle
+      KNOWLEDGE_CHECK_CONCEPTS -> running when (and (!= @user.role "anonymous") (> (array/len ?concepts) 0))
+        (set @entity.items (array/concat @entity.items ?concepts))
+        (emit KNOWLEDGE_CHECK_CONCEPTS_RESULT { key: ?key, queued: (array/len ?concepts) })
+      CLAIM_CHECKED -> saving when (= ?key (str/concat @config.queuePrefix @entity.conceptId "|" @entity.id))
+        (log (str/concat "evidence: checked " @entity.conceptName " for " @entity.id " (viewer " (default @user.id "none") "): " ?verdict))
+        (set @entity.verdict ?verdict)
+        (persist create KflowClaim { ownerId: @entity.id, graphId: @entity.graphId, conceptId: @entity.conceptId, conceptName: @entity.conceptName, statement: @entity.statement, origin: concept, query: ?query, evidence: ?evidence, supports: ?supports, contradicts: ?contradicts, unrelated: ?unrelated, verdict: ?verdict, mean: ?mean, hasInterval: ?hasInterval, intervalLow: ?intervalLow, intervalHigh: ?intervalHigh, counterpoints: ?counterpoints, wouldChangeMind: ?wouldChangeMind, biases: ?biases, checkedAt: (time/now) } { emit: { success: QueueSaved, failure: QueueFailed } })
+      CLAIM_CHECK_FAILED -> running when (and (= ?key (str/concat @config.queuePrefix @entity.conceptId "|" @entity.id)) (< (+ @entity.cursor 1) (array/len @entity.items)))
+        (log (str/concat "evidence: check failed " @entity.conceptName " for " @entity.id " (viewer " (default @user.id "none") "): " ?error))
+        (emit EVIDENCE_NOTICE { kind: "notice", title: (str/concat @config.failedTitle ": " @entity.conceptName), body: ?error, action: "open-concept", subject: (str/concat "claim-check:" @entity.conceptId ":" (time/now)), payload: { graphId: @entity.graphId, conceptId: @entity.conceptId } })
+        (set @entity.cursor (+ @entity.cursor 1))
+        (let ((n (default (array/nth @entity.items @entity.cursor) { graphId: "", conceptId: "", name: "", description: "" }))) (do
+          (set @entity.graphId (object/get @n graphId ""))
+          (set @entity.conceptId (object/get @n conceptId ""))
+          (set @entity.conceptName (object/get @n name ""))
+          (set @entity.statement (if (!= (str/trim (object/get @n description "")) "") (str/concat (object/get @n name "") ": " (object/get @n description "")) (object/get @n name "")))
+          (emit CLAIM_CHECK { key: (str/concat @config.queuePrefix (object/get @n conceptId "") "|" @entity.id), statement: @entity.statement })))
+      CLAIM_CHECK_FAILED -> idle when (and (= ?key (str/concat @config.queuePrefix @entity.conceptId "|" @entity.id)) (>= (+ @entity.cursor 1) (array/len @entity.items)))
+        (log (str/concat "evidence: check failed " @entity.conceptName " for " @entity.id " (viewer " (default @user.id "none") "): " ?error))
+        (emit EVIDENCE_NOTICE { kind: "notice", title: (str/concat @config.failedTitle ": " @entity.conceptName), body: ?error, action: "open-concept", subject: (str/concat "claim-check:" @entity.conceptId ":" (time/now)), payload: { graphId: @entity.graphId, conceptId: @entity.conceptId } })
+        (set @entity.items [])
+        (set @entity.cursor 0)
+    }
+
+    state saving {
+      INIT -> idle
+      KNOWLEDGE_CHECK_CONCEPTS -> saving when (and (!= @user.role "anonymous") (> (array/len ?concepts) 0))
+        (set @entity.items (array/concat @entity.items ?concepts))
+        (emit KNOWLEDGE_CHECK_CONCEPTS_RESULT { key: ?key, queued: (array/len ?concepts) })
+      QueueSaved -> running when (< (+ @entity.cursor 1) (array/len @entity.items))
+        (emit EVIDENCE_NOTICE { kind: "notice", title: (str/concat @config.doneTitle ": " @entity.conceptName " - " (if (= @entity.verdict "supported") @config.supportedLabel (if (= @entity.verdict "contradicted") @config.contradictedLabel @config.uncertainLabel))), action: "open-concept", subject: (str/concat "claim:" ?id), payload: { graphId: @entity.graphId, conceptId: @entity.conceptId } })
+        (set @entity.cursor (+ @entity.cursor 1))
+        (let ((n (default (array/nth @entity.items @entity.cursor) { graphId: "", conceptId: "", name: "", description: "" }))) (do
+          (set @entity.graphId (object/get @n graphId ""))
+          (set @entity.conceptId (object/get @n conceptId ""))
+          (set @entity.conceptName (object/get @n name ""))
+          (set @entity.statement (if (!= (str/trim (object/get @n description "")) "") (str/concat (object/get @n name "") ": " (object/get @n description "")) (object/get @n name "")))
+          (emit CLAIM_CHECK { key: (str/concat @config.queuePrefix (object/get @n conceptId "") "|" @entity.id), statement: @entity.statement })))
+      QueueSaved -> idle
+        (emit EVIDENCE_NOTICE { kind: "notice", title: (str/concat @config.doneTitle ": " @entity.conceptName " - " (if (= @entity.verdict "supported") @config.supportedLabel (if (= @entity.verdict "contradicted") @config.contradictedLabel @config.uncertainLabel))), action: "open-concept", subject: (str/concat "claim:" ?id), payload: { graphId: @entity.graphId, conceptId: @entity.conceptId } })
+        (set @entity.items [])
+        (set @entity.cursor 0)
+      QueueFailed -> running when (< (+ @entity.cursor 1) (array/len @entity.items))
+        (emit EVIDENCE_NOTICE { kind: "notice", title: (str/concat @config.failedTitle ": " @entity.conceptName), body: (default ?error ""), action: "open-concept", subject: (str/concat "claim-check:" @entity.conceptId ":" (time/now)), payload: { graphId: @entity.graphId, conceptId: @entity.conceptId } })
+        (set @entity.cursor (+ @entity.cursor 1))
+        (let ((n (default (array/nth @entity.items @entity.cursor) { graphId: "", conceptId: "", name: "", description: "" }))) (do
+          (set @entity.graphId (object/get @n graphId ""))
+          (set @entity.conceptId (object/get @n conceptId ""))
+          (set @entity.conceptName (object/get @n name ""))
+          (set @entity.statement (if (!= (str/trim (object/get @n description "")) "") (str/concat (object/get @n name "") ": " (object/get @n description "")) (object/get @n name "")))
+          (emit CLAIM_CHECK { key: (str/concat @config.queuePrefix (object/get @n conceptId "") "|" @entity.id), statement: @entity.statement })))
+      QueueFailed -> idle
+        (emit EVIDENCE_NOTICE { kind: "notice", title: (str/concat @config.failedTitle ": " @entity.conceptName), body: (default ?error ""), action: "open-concept", subject: (str/concat "claim-check:" @entity.conceptId ":" (time/now)), payload: { graphId: @entity.graphId, conceptId: @entity.conceptId } })
+        (set @entity.items [])
+        (set @entity.cursor 0)
+    }
+
+    emits {
+      CLAIM_CHECK -> external { key : string!, statement : string!, topic : string? }
+        @description "Check the claim against research through std-claim-check."
+        @tier "internal"
+      KNOWLEDGE_CHECK_CONCEPTS_RESULT -> external { key : string!, queued : number! }
+        @description "The chosen concepts are queued for a research check."
+        @tier "primary"
+      KNOWLEDGE_FAILED -> external { action : string!, code : string!, error : string!, key : CallKey }
+        @tier "primary"
+      EVIDENCE_NOTICE -> external { kind : string!, title : string!, body : string, action : "open-concept", href : string, subject : string!, payload : (Map string string)? }
+        @description "A concept's research check finished or failed: route it to the app's PROPOSE_SUGGESTION so the bell tells the learner."
+        @tier "primary"
+      QueueSaved { id : string! }
+      QueueFailed { error : string }
+    }
+
+    listens {
+      *.KNOWLEDGE_CHECK_CONCEPTS -> KNOWLEDGE_CHECK_CONCEPTS per @user.id
+      KNOWLEDGE_CHECK_CONCEPTS -> input { concepts : [EvidenceQueueItem]!, key : CallKey! }
+        @description "Check the chosen concepts against published research in the background; each result is saved on the concept and the learner is told in the bell when it is ready"
+        @synonyms "check against research, fact check concepts, verify with papers, test concepts against evidence"
+        @tier "domain"
+      *.CLAIM_CHECKED -> CLAIM_CHECKED per (default (array/last (str/split @payload.key "|")) "") when (str/startsWith (default ?key "") @config.queuePrefix)
+      CLAIM_CHECKED {
+        key : string!
+        statement : string!
+        query : string!
+        counterpoints : [string]!
+        wouldChangeMind : [string]!
+        biases : [string]!
+        evidence : [EvidencePaper]!
+        supports : number!
+        contradicts : number!
+        unrelated : number!
+        verdict : "supported" | "contradicted" | "uncertain"!
+        mean : number!
+        hasInterval : boolean!
+        intervalLow : number!
+        intervalHigh : number!
+      }
+        @tier "internal"
+      *.CLAIM_CHECK_FAILED -> CLAIM_CHECK_FAILED per (default (array/last (str/split @payload.key "|")) "") when (str/startsWith (default ?key "") @config.queuePrefix)
+      CLAIM_CHECK_FAILED {
+        key : string!
+        stage : "critique" | "search" | "stance"!
+        error : string!
+      }
+        @tier "internal"
+    }
+
+    config {
+      queuePrefix : string = (str/concat @config.pathPrefix "|evidencequeue|")
+        @label "Queue request prefix"
+        @description "Starts the key of every check this queue asks for, so the drawer's own checks are not saved twice."
+        @tier "policy"
+      doneTitle : string = "Research check ready"
+        @label "Done notice title"
+        @tier "presentation"
+      failedTitle : string = "Research check failed"
+        @label "Failed notice title"
+        @tier "presentation"
+      supportedLabel : string = "supported"
+        @label "Supported verdict"
+        @tier "presentation"
+      contradictedLabel : string = "contradicted"
+        @label "Contradicted verdict"
+        @tier "presentation"
+      uncertainLabel : string = "uncertain"
+        @label "Uncertain verdict"
+        @tier "presentation"
+    }
+  }
+
+  trait EvidenceConceptClaims -> EvidenceQueueRun [server] {
+    @description "Reads the research checks a learner ran on one concept: each claim's verdict, its credible interval and its papers."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      KNOWLEDGE_CONCEPT_CLAIMS -> idle when (= @user.role "anonymous")
+        (emit KNOWLEDGE_FAILED { action: "concept-claims", code: "FORBIDDEN", error: "reading research checks needs a signed-in learner", key: (as ?key CallKey) })
+      KNOWLEDGE_CONCEPT_CLAIMS -> idle when (and (!= @user.role "anonymous") (not (and (validate/required ?graphId) (validate/required ?conceptId))))
+        (emit KNOWLEDGE_FAILED { action: "concept-claims", code: "VALIDATION_ERROR", error: "choose the concept whose research checks to read", key: (as ?key CallKey) })
+      KNOWLEDGE_CONCEPT_CLAIMS -> reading
+        (set @entity.callKey ?key)
+        (set @entity.graphId ?graphId)
+        (set @entity.conceptId ?conceptId)
+        (fetch KflowClaim { filter: (and (= (object/get @entity ownerId) @user.id) (= (object/get @entity graphId) @entity.graphId) (= (object/get @entity conceptId) @entity.conceptId)), orderBy: "checkedAt", limit: @config.maxClaims, emit: { success: ConceptClaimsLoaded, failure: ConceptClaimsFailed } })
+    }
+
+    state reading {
+      INIT -> idle
+      ConceptClaimsLoaded -> idle
+        (emit KNOWLEDGE_CONCEPT_CLAIMS_RESULT { key: (as @entity.callKey CallKey), verdict: (object/get (default (array/last ?data) {}) verdict ""), claims: ?data })
+      ConceptClaimsFailed -> idle
+        (emit KNOWLEDGE_FAILED { action: "concept-claims", code: "STORE_ERROR", error: (default ?error "the research checks could not be read"), key: (as @entity.callKey CallKey) })
+    }
+
+    emits {
+      KNOWLEDGE_CONCEPT_CLAIMS_RESULT -> external { key : CallKey!, verdict : string!, claims : [KflowClaim]! }
+        @description "The learner's research checks on the concept, oldest first, and the latest verdict ('' when none was run)."
+        @tier "primary"
+      KNOWLEDGE_FAILED -> external { action : string!, code : string!, error : string!, key : CallKey }
+        @tier "primary"
+    }
+
+    listens {
+      *.KNOWLEDGE_CONCEPT_CLAIMS -> KNOWLEDGE_CONCEPT_CLAIMS per (str/concat @user.id "|" @payload.key)
+      KNOWLEDGE_CONCEPT_CLAIMS -> input { graphId : string!, conceptId : string!, key : CallKey! }
+        @description "Read the research checks the learner ran on one concept: each claim's verdict, its credible interval and its papers."
+        @synonyms "concept research checks, claims on a concept, evidence verdict, what the research says about a concept"
+        @tier "domain"
+      ConceptClaimsLoaded { data : [KflowClaim]!, totalCount : number! }
+        @tier "internal"
+      ConceptClaimsFailed { error : string }
+        @tier "internal"
+    }
+
+    config {
+      maxClaims : number = 20
+        @label "Claims read"
+        @description "The most research-check claims read for one concept; the latest one gives the verdict."
+        @tier "policy"
+    }
+  }
+
+  trait EvidenceCheck = Check.traits.ClaimCheck {
+    config {
+      critiquePrompt: "You help a learner test a claim instead of confirming it. Return: query, an arXiv search query of two or three keywords (no quotes, no filler words; a paper must contain every word, so more words find fewer papers) that would find research both for and against the claim; counterpoints, the two or three strongest arguments against the claim; wouldChangeMind, the evidence that would show the claim is wrong; biases, the cognitive or research biases that could make the claim look truer than it is. Be specific to this claim, and write in the language the claim is written in."
+    }
+    listens {
+      EvidenceQueue.CLAIM_CHECK -> CLAIM_CHECK
+      EvidenceLlm.LLM_EXTRACT_RESULT -> CRITIQUED
+      EvidenceLlm.LLM_CLASSIFY_MANY_RESULT -> STANCES
+      EvidenceLlm.LLM_FAILED -> CLAIM_LLM_FAILED
+      EvidenceArxiv.ARXIV_SEARCH_RESULT -> PAPERS_FOUND
+      EvidenceArxiv.ARXIV_SEARCH_ERROR -> PAPERS_FAILED
+      EvidenceBelief.MASTERY_REACHED -> BELIEF_SUPPORTED
+      EvidenceBelief.REMEDIATION_NEEDED -> BELIEF_CONTRADICTED
+      EvidenceBelief.EVIDENCE_INSUFFICIENT -> BELIEF_UNCERTAIN
+    }
+  }
+
+  trait EvidenceLlm = Check.traits.ClaimCheckLlm {
+    config {
+      provider: deepseek
+      basePath: "/v1"
+      model: "deepseek-v4-flash"
+    }
+    listens {
+      EvidenceChatRequest.HTTP_RESULT -> LLM_CHAT_WIRE_RESULT
+      EvidenceChatRequest.HTTP_REQUEST_FAILED -> LLM_CHAT_WIRE_FAILED
+      EvidenceChatRequest.HTTP_REQUEST_REFUSED -> LLM_CHAT_WIRE_REFUSED
+      EvidenceChatHttp.HTTP_STREAM_EVENT -> LLM_CHAT_WIRE_STREAM
+      EvidenceCheck.CLAIM_EXTRACT -> LLM_EXTRACT
+      EvidenceCheck.CLAIM_CLASSIFY -> LLM_CLASSIFY_MANY
+    }
+  }
+
+  trait EvidenceChatRequest = Check.traits.ClaimCheckChatRequest {
+    listens {
+      EvidenceChatRequestDelay.ELAPSED -> RETRY_ELAPSED
+      EvidenceChatRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
+      EvidenceLlm.LLM_CHAT_WIRE -> HTTP_REQUEST
+      EvidenceLlm.LLM_CHAT_WIRE_CANCEL -> HTTP_REQUEST_CANCEL
+      EvidenceChatHttp.HTTP_REPLIED -> HTTP_REPLIED
+      EvidenceChatHttp.HTTP_FAILED -> HTTP_FAILED
+    }
+  }
+
+  trait EvidenceChatRequestDelay = Check.traits.ClaimCheckChatRequestDelay {
+    listens {
+      EvidenceChatRequest.RETRY_WAIT -> START
+      EvidenceChatRequest.RETRY_STOP -> CANCEL
+    }
+  }
+
+  trait EvidenceChatRequestDeadline = Check.traits.ClaimCheckChatRequestDeadline {
+    listens {
+      EvidenceChatRequest.TIMEOUT_START -> START
+      EvidenceChatRequest.TIMEOUT_STOP -> CANCEL
+    }
+  }
+
+  trait EvidenceChatHttpFrame = Check.traits.ClaimCheckChatHttpFrame {
+    listens {
+      EvidenceChatHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait EvidenceChatHttp = Check.traits.ClaimCheckChatHttp {
+    config {
+      host: "api.deepseek.com"
+      port: 443
+      tls: true
+      serverName: "api.deepseek.com"
+      credential: "DEEPSEEK_API_KEY"
+      credentialHeader: "authorization"
+      credentialPrefix: "Bearer "
+      credentialOptional: false
+    }
+    listens {
+      EvidenceChatRequest.HTTP_SEND -> HTTP_SEND
+      EvidenceChatRequest.HTTP_CANCEL -> HTTP_CANCEL
+      EvidenceChatHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      EvidenceChatHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      EvidenceChatHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait EvidenceArxivHttpFrame = Check.traits.ClaimCheckArxivHttpFrame {
+    listens {
+      EvidenceArxivHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait EvidenceArxivHttp = Check.traits.ClaimCheckArxivHttp {
+    listens {
+      EvidenceArxiv.ARXIV_HTTP_SEND -> HTTP_SEND
+      EvidenceArxivHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      EvidenceArxivHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      EvidenceArxivHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait EvidenceArxiv = Check.traits.ClaimCheckArxiv {
+    listens {
+      EvidenceCheck.CLAIM_ARXIV_SEARCH -> ARXIV_SEARCH
+      ARXIV_SEARCH_REPLIED {
+        key : string!
+        status : number!
+        headers : Map string string
+        body : bytes!
+      }
+      ARXIV_SEARCH_FAILED {
+        key : string
+        error : string!
+        kind : string!
+      }
+      EvidenceArxivHttp.CLAIM_ARXIV_FETCH_REPLIED -> ARXIV_SEARCH_REPLIED
+      EvidenceArxivHttp.CLAIM_ARXIV_FETCH_FAILED -> ARXIV_SEARCH_FAILED
+    }
+  }
+
+  trait EvidenceBelief = Check.traits.ClaimCheckBelief {
+    listens {
+      EvidenceCheck.CLAIM_OBSERVE_COUNTS -> OBSERVE_COUNTS
+    }
+  }
+
+  page boot as KflowEvidenceQueueStart -> EvidenceQueue, EvidenceCheck, EvidenceLlm, EvidenceChatRequest, EvidenceChatRequestDelay, EvidenceChatRequestDeadline, EvidenceChatHttp, EvidenceChatHttpFrame, EvidenceArxiv, EvidenceBelief, EvidenceArxivHttp, EvidenceArxivHttpFrame, EvidenceConceptClaims
+}

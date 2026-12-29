@@ -1,0 +1,1452 @@
+app kflow-dashboard [
+  version: "1.0.0",
+  description: "kflow-dashboard — the learner's home: a greeting, the map of the learner's paths on top (paths linked by shared concepts, drilling into a path's concepts), and the paths below as cards with progress, latest first, searchable and sortable, loading more as you scroll. New path opens the create dialog in place; a new learner sees one clear first step.",
+  locales: [en, ar, sl]
+]
+;; Cross-atom: emits KFLOW_PATH_DELETED and PEER_CONNECT_OPEN; composes kflow-onboarding's StartBody as the New-path dialog.
+
+config {
+  pageSize : number = 9
+    @label "Paths per page"
+    @description "How many learning paths one page of the grid shows (1-48)."
+  mapHeight : number = 520
+    @label "Map height"
+    @description "Height of the knowledge map in pixels."
+}
+
+type PathRow = { id : string!, title : string!, description : string!, conceptCount : number!, learnedCount : number!, levelCount : number!, seedConcept : string!, clusterId : string!, createdAt : number!, updatedAt : number! }
+type PathCluster = { id : string!, name : string!, size : number! }
+type PathEdge = { source : string!, target : string!, weight : number! }
+type MapPath = { id : string!, title : string!, conceptCount : number!, levelCount : number!, clusterId : string! }
+type SharedEdge = { source : string!, target : string!, weight : number!, shared : [string]!, linked : boolean! }
+type ConceptRow = { id : string!, name : string!, description : string!, layer : number!, isSeed : boolean!, sequence : number!, prerequisites : [string]!, parents : [string]!, masteryLevel : number!, hasLesson : boolean!, canonicalKey : string!, routeKey : string! }
+type LayerRow = { layerNumber : number!, goal : string!, review : string!, concepts : [ConceptRow]! }
+type MapNode = { id : string!, label : string, group : string, color : string, size : number }
+type MapEdge = { source : string!, target : string!, weight : number }
+type DashboardScene = { phase : string! }
+type DashFiltersScene = { sort : string!, clusterId : string!, clusters : [PathCluster]!, archived : boolean! }
+type DashGridScene = { listItems : [PathRow]!, listTotal : number!, shown : number!, listLoading : boolean!, failed : boolean!, sort : string!, archived : boolean! }
+type SelectionAction = { event : string!, label : string, labelKey : MessageKey, icon : string!, variant : "primary" | "secondary" | "ghost" | "danger", minCount : number, maxCount : number, run : "event" | "companion", prompt : string, rank : number, whenFacts : [string], boostFacts : [string], pinned : boolean, suggestKey : MessageKey, suggestFacts : [string] }
+type PathCard = { id : string!, name : string, title : string, summary : string, progress : number?, icon : string }
+
+type MapAction = { type : string!, variant : string, content : string, action : string, label : string, icon : string, color : string, actionPayload : Map string string }
+type KflowNavEntry = { key : "home" | "create" | "import" | "companion" | "settings" | "course" | "mentor" | "courses"!, href : string!, icon : string! }
+type SiteLanguage = { code : string!, label : string!, href : string! }
+
+orbital KflowDashboard {
+  uses Chrome from "kflow/kflow-chrome" {
+    config {
+      pathPrefix: @config.pathPrefix
+      pagePath: @config.pagePath
+      languages: @config.languages
+      nav: @config.nav
+    }
+  }
+
+  config {
+    legacyMap : boolean = true
+      @label "Web map"
+      @description "On, the home shows the web graph-canvas map of the shared map model (the default); off, it shows the kept Rasm map island."
+    pathPrefix : string = ""
+      @label "Language path prefix"
+      @description "Empty for English, /ar or /sl for the other languages; every in-app link and navigation is prefixed with it."
+    pagePath : string = "/home"
+      @label "Current page"
+      @description "The page's path; forwarded to the app shell."
+    nav : [KflowNavEntry] = [{ key: "home", href: "/home", icon: "house" }, { key: "create", href: "/start", icon: "plus" }, { key: "import", href: "/import", icon: "upload" }, { key: "companion", href: "/companion", icon: "sparkles" }, { key: "settings", href: "/settings", icon: "settings" }]
+      @label "Menu"
+      @description "The app shell's menu entries, handed to kflow-chrome's nav; KFlow's own five by default."
+    languages : [SiteLanguage] = [{ code: "en", label: "English", href: "/home" }, { code: "ar", label: "العربية", href: "/ar/home" }, { code: "sl", label: "Slovenščina", href: "/sl/home" }]
+      @label "This page in each language"
+      @description "This page under each language prefix, listed in the app shell's language picker."
+  }
+  uses Confirmation from "std/behaviors/std-confirmation"
+  uses Onboarding from "kflow/kflow-onboarding"
+  uses Organize from "kflow/kflow-organize"
+  uses Actions from "kflow/kflow-actions"
+  uses MapPage from "kflow/kflow-map"
+  uses ThemeAtom from "std/behaviors/std-rasm-theme"
+  uses TrendAtom from "std/behaviors/std-rasm-trend"
+  uses SurfaceAtom from "std/behaviors/std-rasm-surface"
+  uses FocusAtom from "std/behaviors/std-rasm-focus"
+  uses CycleAtom from "std/behaviors/std-rasm-theme-cycle"
+  uses StackAtom from "std/behaviors/std-rasm-stack"
+  expects page "/settings"
+  expects page "/companion"
+  expects page "/import"
+  expects page "/start"
+  expects page "/paths/:graphId"
+  expects page "/paths/:graphId/concepts/:routeKey"
+
+  entity DashboardView [runtime] {
+    id : string!
+    phase : string = "loading"
+  }
+
+  entity DashboardWebView [runtime] {
+    id : string!
+    scene : DashboardScene = { phase: "loading" }
+  }
+
+  entity DashFiltersView [runtime] {
+    id : string!
+    sort : string = "recent"
+    clusterId : string = ""
+    clusters : [PathCluster] = []
+    archived : boolean = false
+  }
+
+  entity DashFiltersWebView [runtime] {
+    id : string!
+    scene : DashFiltersScene = { sort: "recent", clusterId: "", clusters: [], archived: false }
+  }
+
+  entity DashGridWebView [runtime] {
+    id : string!
+    scene : DashGridScene = { listItems: [], listTotal: 0, shown: 0, listLoading: true, failed: false, sort: "recent", archived: false }
+  }
+
+  entity DashGridView [runtime] {
+    id : string!
+    listItems : [PathRow] = []
+    listTotal : number = 0
+    shown : number @description "How many of the loaded paths the grid shows; scrolling to the end shows more." = 0
+    search : string = ""
+    sort : string = "recent"
+    clusterId : string = ""
+    deletingId : string = ""
+    archived : boolean = false
+    selectedIds : [string] = []
+    listLoading : boolean = true
+    failed : boolean = false
+  }
+
+  entity PathDeleteTarget [runtime] {
+    id : string!
+    name : string = ""
+    pendingId : string = ""
+  }
+
+  trait DashboardLayout = Chrome.traits.KflowAppLayout { config { contentTrait: @trait.DashboardBody, sidebarTrait: @trait.DashboardRecent, headerTrait: @trait.DashboardSearch, headerTraits: [@trait.DashboardThemeMenu] } }
+  trait DashboardRecent = Chrome.traits.KflowRecent { config { pickerTrait: @trait.DashboardLanguage } }
+  trait DashboardLanguage = Chrome.traits.KflowLanguagePicker {}
+  trait DashboardThemeMenu = Chrome.traits.KflowThemeMenu {}
+  trait DashboardSearch = Chrome.traits.KflowQuickSearch {
+    listens {
+      DashboardSearchModel.QUICK_SEARCH_SCENE -> QUICK_SEARCH_SCENE
+    }
+  }
+  trait DashboardSearchModel = Chrome.traits.KflowQuickSearchModel {
+    listens {
+      DashboardSearch.QUICK_SEARCH_TYPED_PRESSED -> QUICK_SEARCH_TYPED
+      DashboardSearch.QUICK_SEARCH_PICK_PRESSED -> QUICK_SEARCH_PICKED
+      DashboardSearch.QUICK_SEARCH_SUBMIT_PRESSED -> QUICK_SEARCH_SUBMITTED
+      *.QUICK_SEARCH_ROWS -> QUICK_SEARCH_ROWS
+    }
+  }
+  trait DashboardSearchFeed = Chrome.traits.KflowSearchFeed {
+    listens {
+      DashboardSearchModel.QUICK_SEARCH_LOAD -> QUICK_SEARCH_LOAD
+      *.KNOWLEDGE_SEARCH_RESULT -> SEARCH_FEED_LOADED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+      *.KNOWLEDGE_FAILED -> SEARCH_FEED_FAILED when (= ?key (str/concat @config.prefix "|KflowSearchFeed|FEED"))
+    }
+  }
+  trait DashboardRoute = Chrome.traits.KflowChromeRoute {}
+
+  trait DashboardPathBarModel = Organize.traits.KflowPathBarModel {
+
+    config {
+    }
+    config { key: (str/concat @config.pathPrefix "|KflowOrganize") }
+    listens {
+      DashboardOrganizeRun.SELECT_CLEAR -> SELECT_CLEAR
+      *.KFLOW_ACTIONS -> SELECT_ACTIONS when (= ?kind "path")
+      DashboardGridModel.PATH_SELECT_SET -> SELECT_SET
+      KflowMapModel.PATH_SELECT_SET -> SELECT_SET
+      DashboardGridModel.PATHBARS_CLEAR -> SELECT_CLEAR
+      KflowMapModel.PATH_FACTS -> SELECT_FACTS
+      KflowMapModel.SELECTION_ACTION_PRESSED -> SELECTION_ACTION_PRESSED
+      DashboardPathBar.ACTION_PICKED -> SELECTION_ACTION_PRESSED
+      DashboardPathBar.CLEAR_PICKED -> SELECT_CLEAR
+      DashboardPathBar.DISMISS_PICKED -> SELECTION_SUGGESTION_DISMISS
+      SELECT_TOGGLE { id : string!, label : string, ref : string }
+      SELECT_SET { ids : [string]!, labels : [string], refs : [string] }
+      SELECT_CLEAR { }
+      SELECT_MODE { on : boolean! }
+      SELECTION_ACTION_PRESSED { action : string, itemId : string }
+      SELECT_FACTS { facts : [string]! }
+      SELECT_ACTIONS { actions : [SelectionAction]! }
+      SELECTION_SUGGESTION_DISMISS { action : string! }
+    }
+  }
+
+  trait DashboardPathBar = Organize.traits.KflowPathBar {
+    listens {
+      DashboardPathBarModel.SELECTION_BAR_SCENE -> SELECTION_BAR_SCENE
+    }
+  }
+
+  trait DashboardArchivedBarModel = Organize.traits.KflowArchivedBarModel {
+    config { key: (str/concat @config.pathPrefix "|KflowOrganize") }
+    listens {
+      DashboardOrganizeRun.SELECT_CLEAR -> SELECT_CLEAR
+      *.KFLOW_ACTIONS -> SELECT_ACTIONS when (= ?kind "archived")
+      DashboardGridModel.ARCHIVED_SELECT_SET -> SELECT_SET
+      DashboardGridModel.PATHBARS_CLEAR -> SELECT_CLEAR
+      DashboardArchivedBar.ACTION_PICKED -> SELECTION_ACTION_PRESSED
+      DashboardArchivedBar.CLEAR_PICKED -> SELECT_CLEAR
+      DashboardArchivedBar.DISMISS_PICKED -> SELECTION_SUGGESTION_DISMISS
+      SELECT_TOGGLE { id : string!, label : string, ref : string }
+      SELECT_SET { ids : [string]!, labels : [string], refs : [string] }
+      SELECT_CLEAR { }
+      SELECT_MODE { on : boolean! }
+      SELECTION_ACTION_PRESSED { action : string, itemId : string }
+      SELECT_FACTS { facts : [string]! }
+      SELECT_ACTIONS { actions : [SelectionAction]! }
+      SELECTION_SUGGESTION_DISMISS { action : string! }
+    }
+  }
+
+  trait DashboardArchivedBar = Organize.traits.KflowArchivedBar {
+    listens {
+      DashboardArchivedBarModel.SELECTION_BAR_SCENE -> SELECTION_BAR_SCENE
+    }
+  }
+
+  trait DashboardConceptBarModel = Organize.traits.KflowConceptBarModel {
+
+    config {
+    }
+    config { key: (str/concat @config.pathPrefix "|KflowOrganize") }
+    listens {
+      DashboardOrganizeRun.SELECT_CLEAR -> SELECT_CLEAR
+      *.KFLOW_ACTIONS -> SELECT_ACTIONS when (= ?kind "concept")
+      KflowMapModel.SELECT_SET -> SELECT_SET
+      KflowMapModel.SELECT_MODE -> SELECT_MODE
+      KflowMapModel.CONCEPTS_CLEAR -> SELECT_CLEAR
+      KflowMapModel.CONCEPT_FACTS -> SELECT_FACTS
+      KflowMapModel.SELECTION_ACTION_PRESSED -> SELECTION_ACTION_PRESSED
+      DashboardConceptBar.ACTION_PICKED -> SELECTION_ACTION_PRESSED
+      DashboardConceptBar.CLEAR_PICKED -> SELECT_CLEAR
+      DashboardConceptBar.DISMISS_PICKED -> SELECTION_SUGGESTION_DISMISS
+      SELECT_TOGGLE { id : string!, label : string, ref : string }
+      SELECT_SET { ids : [string]!, labels : [string], refs : [string] }
+      SELECT_CLEAR { }
+      SELECT_MODE { on : boolean! }
+      SELECTION_ACTION_PRESSED { action : string, itemId : string }
+      SELECT_FACTS { facts : [string]! }
+      SELECT_ACTIONS { actions : [SelectionAction]! }
+      SELECTION_SUGGESTION_DISMISS { action : string! }
+    }
+  }
+
+  trait DashboardConceptBar = Organize.traits.KflowConceptBar {
+    listens {
+      DashboardConceptBarModel.SELECTION_BAR_SCENE -> SELECTION_BAR_SCENE
+    }
+  }
+
+  trait DashboardOrganizeRun = Organize.traits.KflowOrganizeRun { config { callScope: @config.pathPrefix } }
+  trait DashboardUndoTimer = Organize.traits.KflowUndoTimer {
+    listens {
+      DashboardUndoModel.UNDO_TIMER_START -> START
+      DashboardUndoModel.UNDO_TIMER_CANCEL -> CANCEL
+    }
+  }
+
+  trait DashboardUndoModel = Organize.traits.KflowUndoModel {
+    listens {
+      DashboardUndoTimer.ELAPSED -> UNDO_TIMER_ELAPSED
+      DashboardOrganizeRun.UNDO_OFFER -> UNDO_OFFER
+      KflowMapModel.MAP_UNDO_OFFER -> UNDO_OFFER
+      DashboardUndo.UNDO_CLICKED -> UNDO_PRESSED
+      DashboardUndo.DISMISS_CLICKED -> UNDO_DISMISSED
+      UNDO_OFFER {
+        token : string!
+        message : string!
+      }
+      UNDO_PRESSED { }
+      UNDO_TIMER_ELAPSED {
+        key : string
+        waitedMs : number
+      }
+      UNDO_DISMISSED { }
+    }
+  }
+
+  trait DashboardUndo = Organize.traits.KflowUndo {
+    listens {
+      DashboardUndoModel.UNDO_TOAST_SCENE -> UNDO_TOAST_SCENE
+    }
+  }
+
+  trait DashboardActions = Actions.traits.KflowActions {}
+  trait DashboardOpen = Actions.traits.KflowOpen {}
+
+  trait PathDeleteConfirmModel = Confirmation.traits.ConfirmActionModel -> PathDeleteTarget {
+    events {
+      REQUEST: DELETE_REQUESTED
+      CONFIRM: PATH_DELETE_CONFIRMED
+    }
+
+    listens {
+      DashboardGridModel.DELETE_REQUESTED -> DELETE_REQUESTED
+      PathDeleteConfirm.CONFIRM_PRESSED -> PATH_DELETE_CONFIRMED
+      PathDeleteConfirm.CANCEL_PRESSED -> CANCEL
+      PathDeleteConfirm.CLOSE_PRESSED -> CLOSE
+      DELETE_REQUESTED {
+        id : string!
+        row : PathCard!
+      }
+        @description "The learner asked to delete a learning path; the confirmation shows its title."
+        @tier "presentation"
+      ConfirmActionLoadFailed {
+        error : string
+        code : string
+      }
+        @description "The confirmation could not load."
+        @tier "internal"
+    }
+  }
+
+  trait PathDeleteConfirm = Confirmation.traits.ConfirmActionConfirmation {
+    config {
+      icon: trash-2
+      title: (i18n/t "deleteConfirmTitle")
+      alertMessage: (i18n/t "deleteConfirmMessage")
+      confirmLabel: (i18n/t "delete")
+    }
+
+    listens {
+      PathDeleteConfirmModel.CONFIRM_SCENE -> CONFIRM_SCENE
+    }
+  }
+
+  trait DashboardCreateModel = Onboarding.traits.StartBodyModel {
+    config {
+      startOpen: false
+      prefix: @config.pathPrefix
+      callName: "DashboardCreate"
+    }
+
+    listens {
+      *.KNOWLEDGE_LIST_PATHS_RESULT -> HISTORY_LOADED when (= ?key (str/concat @config.callScope "|" @config.callName "|HISTORY_LOADED"))
+      *.KNOWLEDGE_EXPAND_RESULT -> BUILD_DONE when (= ?key (str/concat @config.callScope "|" @config.callName "|BUILD_DONE"))
+      *.KNOWLEDGE_FAILED -> BUILD_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|BUILD_DONE"))
+      *.KNOWLEDGE_PROGRESS -> BUILD_PROGRESS when (= ?key (str/concat @config.callScope "|" @config.callName "|BUILD_DONE"))
+      *.KNOWLEDGE_CANCELLED -> BUILD_CANCELLED when (= ?key (str/concat @config.callScope "|" @config.callName "|BUILD_DONE"))
+      *.KNOWLEDGE_CREATE_GOAL_WITH_GRAPH_RESULT -> GOAL_CREATED when (= ?key (str/concat @config.callScope "|" @config.callName "|GOAL_CREATED"))
+      *.KNOWLEDGE_FAILED -> GOAL_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|GOAL_CREATED"))
+      *.KNOWLEDGE_PROGRESS -> GOAL_PROGRESS when (= ?key (str/concat @config.callScope "|" @config.callName "|GOAL_CREATED"))
+      *.KNOWLEDGE_CANCELLED -> GOAL_CANCELLED when (= ?key (str/concat @config.callScope "|" @config.callName "|GOAL_CREATED"))
+      DashboardCreate.ANCHOR_TYPED_PICKED -> ANCHOR_TYPED
+      DashboardCreate.GOAL_SENT_PRESSED -> GOAL_SENT
+      DashboardCreate.SUBMIT_PICKED -> SUBMIT
+      DashboardCreate.CANCEL_PRESSED -> CANCEL
+      DashboardCreate.LEVEL_PICKED -> CHOOSE_LEVEL
+      DashboardCreate.CONTINUE_PRESSED -> CONTINUE
+      DashboardCreate.OPEN_PATH_PRESSED -> OPEN_PATH
+      DashboardCreate.CANCEL_BUILD_PRESSED -> CANCEL_BUILD
+      DashboardCreate.EDIT_PRESSED -> EDIT
+      DashboardCreate.RETRY_PRESSED -> RETRY
+      DashboardCreate.RETRY_BUILD_PRESSED -> RETRY_BUILD
+      DashboardBody.NEW_PATH -> OPEN_CREATE
+    }
+  }
+
+  trait DashboardCreate = Onboarding.traits.StartBody {
+    config {
+      surface: modal
+    }
+
+    listens {
+      DashboardCreateModel.START_SCENE -> START_SCENE
+    }
+  }
+
+  trait DashboardStartModel = Onboarding.traits.StartBodyModel {
+    config {
+      startOpen: true
+      prefix: @config.pathPrefix
+      callName: "DashboardStart"
+    }
+
+    listens {
+      *.KNOWLEDGE_LIST_PATHS_RESULT -> HISTORY_LOADED when (= ?key (str/concat @config.callScope "|" @config.callName "|HISTORY_LOADED"))
+      *.KNOWLEDGE_EXPAND_RESULT -> BUILD_DONE when (= ?key (str/concat @config.callScope "|" @config.callName "|BUILD_DONE"))
+      *.KNOWLEDGE_FAILED -> BUILD_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|BUILD_DONE"))
+      *.KNOWLEDGE_PROGRESS -> BUILD_PROGRESS when (= ?key (str/concat @config.callScope "|" @config.callName "|BUILD_DONE"))
+      *.KNOWLEDGE_CANCELLED -> BUILD_CANCELLED when (= ?key (str/concat @config.callScope "|" @config.callName "|BUILD_DONE"))
+      *.KNOWLEDGE_CREATE_GOAL_WITH_GRAPH_RESULT -> GOAL_CREATED when (= ?key (str/concat @config.callScope "|" @config.callName "|GOAL_CREATED"))
+      *.KNOWLEDGE_FAILED -> GOAL_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|GOAL_CREATED"))
+      *.KNOWLEDGE_PROGRESS -> GOAL_PROGRESS when (= ?key (str/concat @config.callScope "|" @config.callName "|GOAL_CREATED"))
+      *.KNOWLEDGE_CANCELLED -> GOAL_CANCELLED when (= ?key (str/concat @config.callScope "|" @config.callName "|GOAL_CREATED"))
+      DashboardStart.ANCHOR_TYPED_PICKED -> ANCHOR_TYPED
+      DashboardStart.GOAL_SENT_PRESSED -> GOAL_SENT
+      DashboardStart.SUBMIT_PICKED -> SUBMIT
+      DashboardStart.CANCEL_PRESSED -> CANCEL
+      DashboardStart.LEVEL_PICKED -> CHOOSE_LEVEL
+      DashboardStart.CONTINUE_PRESSED -> CONTINUE
+      DashboardStart.OPEN_PATH_PRESSED -> OPEN_PATH
+      DashboardStart.CANCEL_BUILD_PRESSED -> CANCEL_BUILD
+      DashboardStart.EDIT_PRESSED -> EDIT
+      DashboardStart.RETRY_PRESSED -> RETRY
+      DashboardStart.RETRY_BUILD_PRESSED -> RETRY_BUILD
+      DashboardBody.OPEN_IMPORT -> CLOSE
+    }
+  }
+
+  trait DashboardStart = Onboarding.traits.StartBody {
+    config {
+      surface: main
+    }
+
+    listens {
+      DashboardStartModel.START_SCENE -> START_SCENE
+    }
+  }
+
+  trait DashboardBodyModel -> DashboardView [client] {
+    @description "The model of the home page: waits for the path map to report how many paths the learner has, tells the home whether to show its loading, ready or first-visit scene, and opens Import."
+    initial: loading
+
+    config {
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @description "The language prefix every navigation of this trait stays inside."
+        @tier "presentation"
+    }
+
+    state loading {
+      INIT -> loading
+        (set @entity.phase "loading")
+        (emit DASHBOARD_SCENE { scene: @entity })
+      PATHS_COUNTED -> ready when (> ?paths 0)
+        (set @entity.phase "ready")
+        (emit DASHBOARD_SCENE { scene: @entity })
+      PATHS_COUNTED -> empty
+        (set @entity.phase "empty")
+        (emit DASHBOARD_SCENE { scene: @entity })
+      MAP_DOWN -> ready
+        (set @entity.phase "ready")
+        (emit DASHBOARD_SCENE { scene: @entity })
+      OPEN_IMPORT -> loading
+        (navigate (if (== @config.prefix "") "/import" (str/concat @config.prefix "/import")))
+    }
+
+    state ready {
+      INIT -> ready
+        (emit DASHBOARD_SCENE { scene: @entity })
+      PATHS_COUNTED -> empty when (== ?paths 0)
+        (set @entity.phase "empty")
+        (emit DASHBOARD_SCENE { scene: @entity })
+      PATHS_COUNTED -> ready
+      OPEN_IMPORT -> ready
+        (navigate (if (== @config.prefix "") "/import" (str/concat @config.prefix "/import")))
+    }
+
+    state empty {
+      INIT -> empty
+        (emit DASHBOARD_SCENE { scene: @entity })
+      PATHS_COUNTED -> ready when (> ?paths 0)
+        (set @entity.phase "ready")
+        (emit DASHBOARD_SCENE { scene: @entity })
+      PATHS_COUNTED -> empty
+      MAP_DOWN -> ready
+        (set @entity.phase "ready")
+        (emit DASHBOARD_SCENE { scene: @entity })
+      OPEN_IMPORT -> empty
+        (navigate (if (== @config.prefix "") "/import" (str/concat @config.prefix "/import")))
+    }
+
+    emits {
+      DASHBOARD_SCENE -> external { scene : DashboardScene! }
+        @description "Which scene the home shows now: loading, ready (the map and the paths) or empty (the first-path question)."
+        @tier "presentation"
+    }
+
+    listens {
+      KflowMapModel.MAP_STATS -> PATHS_COUNTED
+      KflowMapModel.MAP_UNAVAILABLE -> MAP_DOWN
+      DashboardBody.IMPORT_PICKED -> OPEN_IMPORT
+      PATHS_COUNTED {
+        paths : number!
+      }
+        @description "The path map arrived; no paths shows the first-visit view."
+        @tier "internal"
+      MAP_DOWN {
+      }
+        @description "The path map could not load; the home still shows the paths list, which reports its own error."
+        @tier "internal"
+      OPEN_IMPORT {
+      }
+        @description "Open the import page."
+        @tier "presentation"
+    }
+  }
+
+  trait DashboardBody -> DashboardWebView [client] {
+    @description "The web view of the home page: draws the scene DashboardBodyModel announces (a skeleton while loading, the map and the path grid once ready, the first-path question for a new learner) and hands Import back to it."
+    initial: shown
+
+    config {
+      headerView : render-ui = {
+        type: page-header
+        title: (if (!= (default @user.name "") "") (i18n/t "welcome" { name: (default (array/first (str/split (default @user.name "") " ")) "") }) (i18n/t "welcomeAnon"))
+        subtitle: (i18n/t "subtitle")
+        actions: [
+          { label: (i18n/t "createPath"), icon: plus, variant: primary, event: NEW_PATH },
+          { label: (i18n/t "importPaths"), icon: upload, variant: secondary, event: OPEN_IMPORT }
+        ]
+      }
+        @label "Greeting and actions"
+        @tier "internal"
+
+      readyView : render-ui = {
+        type: container
+        size: xl
+        padding: lg
+        children: [{ type: stack, direction: vertical, gap: xl, enter: rise, children: [
+          @config.headerView,
+          (if @config.legacyMap @trait.KflowMapWebView @trait.Surface),
+          { type: stack, direction: vertical, gap: md, children: [
+            { type: stack, direction: horizontal, justify: between, align: center, gap: md, wrap: true, children: [
+              { type: typography, variant: h3, content: (i18n/t "yourPaths") },
+              @trait.DashboardFilters
+            ] },
+            @trait.DashboardGrid
+          ] }
+        ] }]
+      }
+        @label "Home"
+        @tier "internal"
+
+      loadingView : render-ui = {
+        type: container
+        size: lg
+        padding: lg
+        children: [{ type: stack, direction: vertical, gap: xl, children: [
+          @config.headerView,
+          { type: skeleton, variant: card },
+          { type: skeleton, variant: card }
+        ] }]
+      }
+        @label "Home while loading"
+        @tier "internal"
+
+      startTrait : trait = @trait.DashboardStart
+        @label "First-path question"
+        @description "The trait whose question starts a first path, drawn inline on Home while the learner has none."
+        @tier "presentation"
+
+      emptyView : render-ui = {
+        type: stack
+        direction: vertical
+        gap: none
+        children: [
+          @config.startTrait,
+          { type: stack, direction: horizontal, justify: center, children: [
+            { type: button, variant: ghost, icon: upload, label: (i18n/t "importInstead"), action: OPEN_IMPORT }
+          ] }
+        ]
+      }
+        @label "First visit"
+        @tier "internal"
+    }
+
+    state shown {
+      INIT -> shown
+        (render-ui main @config.loadingView)
+      DASHBOARD_SCENE -> shown when (== ?scene.phase "ready")
+        (set @entity.scene ?scene)
+        (render-ui main @config.readyView)
+      DASHBOARD_SCENE -> shown when (== ?scene.phase "empty")
+        (set @entity.scene ?scene)
+        (render-ui main @config.emptyView)
+      DASHBOARD_SCENE -> shown
+        (set @entity.scene ?scene)
+        (render-ui main @config.loadingView)
+      OPEN_IMPORT -> shown
+        (emit IMPORT_PICKED {})
+    }
+
+    emits {
+      NEW_PATH
+        @description "New path was pressed; the create dialog opens."
+        @tier "presentation"
+      OPEN_IMPORT
+        @description "Import was pressed."
+        @tier "presentation"
+      IMPORT_PICKED -> external { }
+        @description "Import was pressed; DashboardBodyModel opens the import page."
+        @tier "presentation"
+    }
+
+    listens {
+      DashboardBodyModel.DASHBOARD_SCENE -> DASHBOARD_SCENE
+      DASHBOARD_SCENE {
+        scene : DashboardScene!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+    }
+  }
+
+  trait Theme = ThemeAtom.traits.RasmTheme {
+    config {
+      system: "kflow"
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Surface.RASM_MOTION -> RASM_MOTION
+      Cycle.RASM_THEME_SET -> RASM_THEME_SET
+      *.RASM_SYSTEM_SET -> RASM_SYSTEM_SET
+      Trend.RASM_TREND -> RASM_TREND
+      *.THEME_MODE_SHOWN -> RASM_MODE_SET
+    }
+  }
+
+  trait Trend = TrendAtom.traits.RasmTrend {
+    config {
+      system: "kflow"
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      *.RASM_SYSTEM_SET -> RASM_SYSTEM_SET
+    }
+  }
+
+  trait Cycle = CycleAtom.traits.RasmThemeCycle {
+    config {
+      labelId: "dashLookLabel"
+      systems: ["kflow"]
+      systemLabels: []
+      refused: "knowledgeMap"
+      start: "kflow"
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      DashLookBoot.RASM_THEME_SELECT -> RASM_THEME_SELECT
+    }
+  }
+
+  trait DashLookBoot -> DashboardView [client] {
+    @description "Asks the kflow design system's layers to dress the map island once the surface has booted."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_BOOT -> ready
+        (emit RASM_THEME_SELECT { index: 0 })
+    }
+
+    emits {
+      RASM_THEME_SELECT -> external { index : number! }
+        @description "Select the first (only) design system, which makes the cycle ask for it."
+        @tier "presentation"
+    }
+
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      RASM_BOOT { }
+        @description "The map island's surface booted."
+        @tier "internal"
+    }
+  }
+
+  trait Surface = SurfaceAtom.traits.RasmSurface {
+    config {
+      id: "dashmap"
+      width: 1280
+      height: 520
+      rootChild: "page"
+      rootRect: { x: 0, y: 0, w: 1280, h: 520 }
+      fill: true
+      minHeight: 520
+      pageScroll: false
+      margin: 0
+      landmark: "region"
+    }
+    listens {
+      Page.RASM_PLACE -> RASM_PLACE
+      Content.RASM_PLACE -> RASM_PLACE
+      Page.RASM_ORIGIN -> RASM_ORIGIN
+      Content.RASM_ORIGIN -> RASM_ORIGIN
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Page.RASM_EXTENT -> RASM_EXTENT
+      Page.RASM_PAINT -> RASM_PAINT
+      Content.RASM_PAINT -> RASM_PAINT
+      MapFlow.RASM_PAINT -> RASM_PAINT
+      MergeConfirmRasm.RASM_PAINT -> RASM_PAINT
+    }
+  }
+
+  trait Focus = FocusAtom.traits.RasmFocus {
+    config {
+      order: ["map"]
+    }
+    listens {
+      Surface.RASM_KEY -> RASM_KEY
+      Surface.RASM_ACCESS -> RASM_ACCESS
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_HIDDEN -> RASM_HIDDEN
+      MergeConfirmRasm.RASM_FOCUS_TRAP -> RASM_FOCUS_TRAP
+      MergeConfirmRasm.RASM_FOCUS_RELEASE -> RASM_FOCUS_RELEASE
+    }
+  }
+
+  trait Page = StackAtom.traits.RasmStack {
+    config {
+      id: "page"
+      axis: "vertical"
+      look: ""
+      gap: 0
+      padding: 0
+      z: 1
+      children: [{ id: "content", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Content.RASM_EXTENT -> RASM_EXTENT
+    }
+  }
+
+  trait Content = StackAtom.traits.RasmStack {
+    config {
+      id: "content"
+      axis: "vertical"
+      look: ""
+      gap: 0
+      padding: 0
+      z: 3
+      children: [{ id: "map", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Page.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait MapFlow = MapPage.traits.MapFlow {
+    config {
+      id: "map"
+      wheelZoom: "modifier"
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_MOTION -> RASM_MOTION
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Content.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      Surface.RASM_TOUCHES -> RASM_TOUCHES
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      MapInteraction.MAP_SCENE -> MAP_SCENE
+    }
+  }
+  trait MapInteraction = MapPage.traits.MapInteraction {}
+  trait MapLayout = MapPage.traits.MapLayout {}
+  trait MapSim = MapPage.traits.MapSim {}
+  trait MergeConfirmModel = MapPage.traits.MergeConfirmModel {}
+  trait MergeConfirmRasm = MapPage.traits.MergeConfirmRasm {
+    listens {
+      MergeConfirmModel.CONFIRM_SCENE -> CONFIRM_SCENE
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+    }
+  }
+  trait KflowMapModel = MapPage.traits.KflowMapModel {
+    config {
+      active: true
+      callName: "DashboardMapIsland"
+      callScope: @config.pathPrefix
+      prefix: @config.pathPrefix
+    }
+  }
+  trait KflowMapWebView = MapPage.traits.KflowMapWebView {
+    config {
+      mapHeight: @config.mapHeight
+      mapDescription: (i18n/t "mapDescription")
+      mapLabel: (i18n/t "knowledgeMap")
+    }
+  }
+  trait MergeConfirmWeb = MapPage.traits.MergeConfirmWeb {
+    config {
+      title: (i18n/t "map.mergeTitle")
+      alertMessage: (i18n/t "map.mergeMessage")
+      confirmLabel: (i18n/t "map.merge")
+    }
+  }
+
+  trait DashboardFiltersModel -> DashFiltersView [client] {
+    @description "The model of the path list's topic, archived and sort choices: keeps them, announces FILTERS_CHANGED so the grid reloads, and announces every change as DASH_FILTERS_SCENE."
+    initial: idle
+
+    config {
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @description "The language prefix every navigation of this trait stays inside."
+        @tier "presentation"
+    }
+
+    state idle {
+      INIT -> idle
+        (emit DASH_FILTERS_SCENE { scene: @entity })
+      SORT -> idle when (validate/required ?value)
+        (set @entity.sort ?value)
+        (emit FILTERS_CHANGED { search: "", sort: ?value, clusterId: @entity.clusterId, archived: @entity.archived })
+        (emit DASH_FILTERS_SCENE { scene: @entity })
+      CLUSTER -> idle when (validate/required ?value)
+        (set @entity.clusterId ?value)
+        (emit FILTERS_CHANGED { search: "", sort: @entity.sort, clusterId: ?value, archived: @entity.archived })
+        (emit DASH_FILTERS_SCENE { scene: @entity })
+      TOGGLE_ARCHIVED -> idle
+        (set @entity.archived (not @entity.archived))
+        (emit FILTERS_CHANGED { search: "", sort: @entity.sort, clusterId: @entity.clusterId, archived: @entity.archived })
+        (emit DASH_FILTERS_SCENE { scene: @entity })
+      CLEAR_FILTERS -> idle
+        (set @entity.clusterId "")
+        (emit FILTERS_CHANGED { search: "", sort: @entity.sort, clusterId: "", archived: @entity.archived })
+        (emit DASH_FILTERS_SCENE { scene: @entity })
+      CLUSTERS_SET -> idle
+        (set @entity.clusters ?clusters)
+        (emit DASH_FILTERS_SCENE { scene: @entity })
+    }
+
+    emits {
+      DASH_FILTERS_SCENE -> external { scene : DashFiltersScene! }
+        @description "What the filter row shows now: the sort, the topic, the topics on offer and whether archived paths are listed."
+        @tier "presentation"
+      FILTERS_CHANGED {
+        search : string
+        sort : string
+        clusterId : string
+        archived : boolean
+      }
+        @description "The search, topic or sort choice changed; the grid reloads its first page."
+        @tier "internal"
+    }
+
+    listens {
+      DashboardGridModel.CLUSTERS_READY -> CLUSTERS_SET
+      DashboardGridModel.CLEAR_REQUESTED -> CLEAR_FILTERS
+      DashboardFilters.SORT_PICKED -> SORT
+      DashboardFilters.CLUSTER_PICKED -> CLUSTER
+      DashboardFilters.ARCHIVED_PRESSED -> TOGGLE_ARCHIVED
+      CLUSTERS_SET {
+        clusters : [PathCluster]!
+      }
+        @description "A page of paths arrived with the topic clusters to offer."
+        @tier "internal"
+      CLEAR_FILTERS { }
+        @description "The no-results state asked to clear every filter."
+        @tier "internal"
+      TOGGLE_ARCHIVED { }
+        @description "The Archived filter was pressed; the grid lists archived paths or the live ones."
+        @tier "presentation"
+      SORT {
+        value : string
+      }
+        @description "A sort order was chosen."
+        @tier "presentation"
+      CLUSTER {
+        value : string
+      }
+        @description "A topic was chosen."
+        @tier "presentation"
+    }
+  }
+
+  trait DashboardFilters -> DashFiltersWebView [client] {
+    @description "The web view of the path list's filters: draws the scene DashboardFiltersModel announces as a topic select, the Archived toggle and a sort select, and hands the choices back to it."
+    initial: shown
+
+    config {
+      filtersView : render-ui = {
+        type: stack
+        direction: horizontal
+        gap: sm
+        align: center
+        wrap: true
+        children: (array/concat
+          []
+          (if (> (array/len @entity.scene.clusters) 1) [{ type: select, aria-label: (i18n/t "clusterLabel"), action: CLUSTER, value: @entity.scene.clusterId, options: (array/concat [{ value: "", label: (i18n/t "filterAll") }] (array/map @entity.scene.clusters (fn c { value: (object/get @c id), label: (object/get @c name) }))) }] [])
+          [{ type: button, action: TOGGLE_ARCHIVED, label: (i18n/t "archivedFilter"), variant: (if @entity.scene.archived primary secondary), icon: archive, aria-pressed: (if @entity.scene.archived "true" "false") }]
+          [{ type: select, aria-label: (i18n/t "sortLabel"), action: SORT, value: @entity.scene.sort, options: [{ value: "recent", label: (i18n/t "sortRecent") }, { value: "oldest", label: (i18n/t "sortOldest") }, { value: "az", label: (i18n/t "sortAz") }, { value: "za", label: (i18n/t "sortZa") }] }])
+      }
+        @label "Topic and sort controls"
+        @tier "internal"
+    }
+
+    state shown {
+      INIT -> shown
+        (render-ui main @config.filtersView)
+      DASH_FILTERS_SCENE -> shown
+        (set @entity.scene ?scene)
+        (render-ui main @config.filtersView)
+      SORT -> shown
+        (emit SORT_PICKED { value: ?value })
+      CLUSTER -> shown
+        (emit CLUSTER_PICKED { value: ?value })
+      TOGGLE_ARCHIVED -> shown
+        (emit ARCHIVED_PRESSED {})
+    }
+
+    listens {
+      DashboardFiltersModel.DASH_FILTERS_SCENE -> DASH_FILTERS_SCENE
+      DASH_FILTERS_SCENE {
+        scene : DashFiltersScene!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      SORT {
+        value : string
+      }
+        @description "A sort order was chosen."
+        @tier "presentation"
+      CLUSTER {
+        value : string
+      }
+        @description "A topic was chosen."
+        @tier "presentation"
+      TOGGLE_ARCHIVED { }
+        @description "The Archived filter was pressed."
+        @tier "presentation"
+    }
+
+    emits {
+      SORT_PICKED -> external {
+        value : string?
+      }
+        @description "A sort order was chosen; DashboardFiltersModel keeps it."
+        @tier "presentation"
+      CLUSTER_PICKED -> external {
+        value : string?
+      }
+        @description "A topic was chosen; DashboardFiltersModel keeps it."
+        @tier "presentation"
+      ARCHIVED_PRESSED -> external { }
+        @description "The Archived filter was pressed; DashboardFiltersModel flips it."
+        @tier "presentation"
+    }
+  }
+
+  trait DashboardGridModel -> DashGridView [client] {
+    @description "The model of the learner's path list: asks for the whole list once, keeps how many cards show, hands path selection, opening, connecting and deleting to the rest of the page, and announces every change as DASH_GRID_SCENE."
+    initial: loading
+
+    config {
+      prefix : string = @config.pathPrefix
+        @label "Language path prefix"
+        @description "The language prefix every navigation of this trait stays inside."
+        @tier "presentation"
+      limit : number = 1000
+        @label "Paths asked at once"
+        @description "The most paths one list ask returns. The whole list arrives in one answer, is kept on the device by the list cache, and scrolling only shows more of it."
+        @tier "policy"
+      reveal : number = @config.pageSize
+        @label "Paths shown per scroll"
+        @description "How many more loaded paths the grid shows each time the learner scrolls to its end."
+        @tier "presentation"
+      callName : string = "DashboardGrid"
+        @label "Request name"
+        @description "Tells this trait's knowledge requests from those of another trait that reads the same events in the same language."
+        @tier "policy"
+      callScope : string = @config.pathPrefix
+        @label "Request scope"
+        @description "Tells this screen's knowledge requests from those of the same screen in another language: the language path prefix."
+        @tier "policy"
+    }
+
+    state loading {
+      INIT -> loading
+        (set @entity.listLoading true)
+        (set @entity.failed false)
+        (emit DASH_GRID_SCENE { scene: @entity })
+        (emit KNOWLEDGE_LIST_PATHS { search: @entity.search, sort: @entity.sort, clusterId: @entity.clusterId, archived: @entity.archived, page: 1, limit: @config.limit, pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|LIST_LOADED") CallKey) })
+      FILTERS_APPLIED -> loading
+        (set @entity.search (default ?search ""))
+        (set @entity.sort (default ?sort ""))
+        (set @entity.clusterId (default ?clusterId ""))
+        (set @entity.archived (default ?archived false))
+        (set @entity.selectedIds [])
+        (emit PATHBARS_CLEAR)
+        (set @entity.listLoading true)
+        (set @entity.failed false)
+        (emit DASH_GRID_SCENE { scene: @entity })
+        (emit KNOWLEDGE_LIST_PATHS { search: (default ?search ""), sort: (default ?sort ""), clusterId: (default ?clusterId ""), archived: (default ?archived false), page: 1, limit: @config.limit, pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|LIST_LOADED") CallKey) })
+      LIST_LOADED -> ready
+        (set @entity.listItems ?items)
+        (set @entity.listTotal ?total)
+        (set @entity.shown (math/min @config.reveal (array/len ?items)))
+        (set @entity.listLoading false)
+        (set @entity.failed false)
+        (emit CLUSTERS_READY { clusters: ?clusters })
+        (emit DASH_GRID_SCENE { scene: @entity })
+      LIST_FAILED -> failed
+        (notify error (i18n/t "loadError"))
+        (set @entity.failed true)
+        (emit DASH_GRID_SCENE { scene: @entity })
+    }
+
+    state ready {
+      INIT -> loading
+        (set @entity.listLoading true)
+        (set @entity.failed false)
+        (emit DASH_GRID_SCENE { scene: @entity })
+        (emit KNOWLEDGE_LIST_PATHS { search: @entity.search, sort: @entity.sort, clusterId: @entity.clusterId, archived: @entity.archived, page: 1, limit: @config.limit, pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|LIST_LOADED") CallKey) })
+      FILTERS_APPLIED -> ready
+        (set @entity.search (default ?search ""))
+        (set @entity.sort (default ?sort ""))
+        (set @entity.clusterId (default ?clusterId ""))
+        (set @entity.archived (default ?archived false))
+        (set @entity.selectedIds [])
+        (emit PATHBARS_CLEAR)
+        (set @entity.listLoading true)
+        (emit DASH_GRID_SCENE { scene: @entity })
+        (emit KNOWLEDGE_LIST_PATHS { search: (default ?search ""), sort: (default ?sort ""), clusterId: (default ?clusterId ""), archived: (default ?archived false), page: 1, limit: @config.limit, pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|LIST_LOADED") CallKey) })
+      LOAD_MORE -> ready when (< @entity.shown (array/len @entity.listItems))
+        (set @entity.shown (math/min (+ @entity.shown @config.reveal) (array/len @entity.listItems)))
+        (emit DASH_GRID_SCENE { scene: @entity })
+      LOAD_MORE -> ready
+      LIST_LOADED -> ready
+        (set @entity.listItems ?items)
+        (set @entity.listTotal ?total)
+        (set @entity.shown (if @entity.listLoading (math/min @config.reveal (array/len ?items)) (math/min (math/max @entity.shown @config.reveal) (array/len ?items))))
+        (set @entity.listLoading false)
+        (emit CLUSTERS_READY { clusters: ?clusters })
+        (emit DASH_GRID_SCENE { scene: @entity })
+      LIST_FAILED -> ready
+        (notify error (i18n/t "loadError"))
+        (set @entity.listLoading false)
+        (emit DASH_GRID_SCENE { scene: @entity })
+      GRID_CLEAR -> ready
+        (emit CLEAR_REQUESTED)
+      GRID_SELECTED -> ready when @entity.archived
+        (set @entity.selectedIds ?selectedIds)
+        (emit ARCHIVED_SELECT_SET { ids: ?selectedIds, labels: (array/map ?selectedIds (fn i (default (object/get (default (array/find @entity.listItems (fn p (== (object/get @p id) @i))) { title: "" }) title) ""))), refs: (array/map ?selectedIds (fn i (str/concat "graphId=" @i))) })
+      GRID_SELECTED -> ready
+        (set @entity.selectedIds ?selectedIds)
+        (emit PATH_SELECT_SET { ids: ?selectedIds, labels: (array/map ?selectedIds (fn i (default (object/get (default (array/find @entity.listItems (fn p (== (object/get @p id) @i))) { title: "" }) title) ""))), refs: (array/map ?selectedIds (fn i (str/concat "graphId=" @i))) })
+      GRID_REORDERED -> ready when (and (= @entity.sort "custom") (not @entity.archived) (!= ?overId ?id) (if (= ?overId null) (!= (array/last (array/map @entity.listItems (fn p (object/get @p id)))) ?id) (array/some @entity.listItems (fn p (= (object/get @p id) (default ?overId ""))))))
+        (let ((rest (array/filter (array/map @entity.listItems (fn p (object/get @p id))) (fn i (!= @i ?id)))))
+          (let ((at (if (= ?overId null) (array/len @rest) (array/findIndex @entity.listItems (fn p (= (object/get @p id) ?overId))))))
+          (let ((ordered (array/concat (array/take @rest @at) [?id] (array/drop @rest @at))))
+            (do
+            (set @entity.listItems (array/flatten (array/map @ordered (fn i (array/filter @entity.listItems (fn p (= (object/get @p id) @i)))))))
+            (emit DASH_GRID_SCENE { scene: @entity })
+            (emit KNOWLEDGE_REORDER_PATHS { graphIds: @ordered, key: (as (str/concat @config.callScope "|" @config.callName "|REORDER") CallKey) })))))
+      GRID_REORDERED -> ready
+        (emit DASH_GRID_SCENE { scene: @entity })
+      REORDER_DONE -> ready when (> (array/len ?skipped) 0)
+        (notify info (i18n/t "reorderSkipped"))
+      REORDER_DONE -> ready
+      PATH_BAR_CHANGED -> ready
+        (set @entity.selectedIds ?ids)
+      CONCEPT_BAR_CHANGED -> ready when (> (default ?count 0) 0)
+        (set @entity.selectedIds [])
+        (emit PATHBARS_CLEAR)
+      CONCEPT_BAR_CHANGED -> ready
+      LISTS_REFRESHED -> ready
+        (set @entity.listLoading true)
+        (set @entity.selectedIds [])
+        (emit DASH_GRID_SCENE { scene: @entity })
+        (emit KNOWLEDGE_LIST_PATHS { search: @entity.search, sort: @entity.sort, clusterId: @entity.clusterId, archived: @entity.archived, page: 1, limit: @config.limit, pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|LIST_LOADED") CallKey) })
+      OPEN_PATH -> ready
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" ?id) (str/concat @config.prefix "/paths/" ?id)))
+      CONNECT_PATH -> ready
+        (emit PEER_CONNECT_OPEN { nodeKey: (str/concat "path:" ?id), label: (default ?row.title "") })
+      DELETE_PATH -> ready
+        (emit DELETE_REQUESTED { id: ?id, row: ?row })
+      DELETE_CONFIRMED -> ready
+        (set @entity.deletingId ?id)
+        (set @entity.listLoading true)
+        (emit KNOWLEDGE_DELETE_PATH { graphId: ?id, pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|DELETE_DONE") CallKey) })
+        (emit DASH_GRID_SCENE { scene: @entity })
+      DELETE_DONE -> ready
+        (notify success (i18n/t "deleteSuccess"))
+        (emit KFLOW_PATH_DELETED { graphId: @entity.deletingId })
+        (set @entity.deletingId "")
+        (emit KNOWLEDGE_LIST_PATHS { search: @entity.search, sort: @entity.sort, clusterId: @entity.clusterId, archived: @entity.archived, page: 1, limit: @config.limit, pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|LIST_LOADED") CallKey) })
+      DELETE_FAILED -> ready
+        (notify error (i18n/t "deleteError"))
+        (set @entity.deletingId "")
+        (set @entity.listLoading false)
+        (emit DASH_GRID_SCENE { scene: @entity })
+    }
+
+    state failed {
+      INIT -> loading
+        (set @entity.listLoading true)
+        (set @entity.failed false)
+        (emit DASH_GRID_SCENE { scene: @entity })
+        (emit KNOWLEDGE_LIST_PATHS { search: @entity.search, sort: @entity.sort, clusterId: @entity.clusterId, archived: @entity.archived, page: 1, limit: @config.limit, pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|LIST_LOADED") CallKey) })
+      GRID_RETRY -> loading
+        (set @entity.listLoading true)
+        (set @entity.failed false)
+        (emit DASH_GRID_SCENE { scene: @entity })
+        (emit KNOWLEDGE_LIST_PATHS { search: @entity.search, sort: @entity.sort, clusterId: @entity.clusterId, archived: @entity.archived, page: 1, limit: @config.limit, pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|LIST_LOADED") CallKey) })
+      FILTERS_APPLIED -> loading
+        (set @entity.search (default ?search ""))
+        (set @entity.sort (default ?sort ""))
+        (set @entity.clusterId (default ?clusterId ""))
+        (set @entity.archived (default ?archived false))
+        (set @entity.selectedIds [])
+        (emit PATHBARS_CLEAR)
+        (set @entity.listLoading true)
+        (set @entity.failed false)
+        (emit DASH_GRID_SCENE { scene: @entity })
+        (emit KNOWLEDGE_LIST_PATHS { search: (default ?search ""), sort: (default ?sort ""), clusterId: (default ?clusterId ""), archived: (default ?archived false), page: 1, limit: @config.limit, pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|LIST_LOADED") CallKey) })
+    }
+
+    emits {
+      DASH_GRID_SCENE -> external { scene : DashGridScene! }
+        @description "What the path grid shows now: the loaded paths, how many cards show, whether it is loading or failed."
+        @tier "presentation"
+      DELETE_REQUESTED -> external {
+        id : string!
+        row : PathCard!
+      }
+        @description "The learner chose Delete on a path card; the confirm dialog opens."
+        @tier "presentation"
+      KFLOW_PATH_DELETED -> external {
+        graphId : string
+      }
+        @description "A learning path was deleted."
+        @tier "domain"
+      PEER_CONNECT_OPEN -> external {
+        nodeKey : string!
+        label : string
+      }
+        @description "The learner wants to find peers learning the same path or concept."
+        @tier "domain"
+      CLUSTERS_READY {
+        clusters : [PathCluster]!
+      }
+        @description "A page of paths arrived with the topic clusters the filters offer."
+        @tier "internal"
+      PATH_SELECT_SET -> external {
+        ids : [string]!
+        labels : [string]
+        refs : [string]
+      }
+        @description "The checked path cards go to the path bar."
+        @tier "domain"
+      ARCHIVED_SELECT_SET -> external {
+        ids : [string]!
+        labels : [string]
+        refs : [string]
+      }
+        @description "The checked archived path cards go to the archived bar."
+        @tier "domain"
+      PATHBARS_CLEAR -> external { }
+        @description "The path selection is emptied in both path bars."
+        @tier "domain"
+      CLEAR_REQUESTED
+        @description "The no-results state asked to clear every filter."
+        @tier "internal"
+      KNOWLEDGE_DELETE_PATH -> external { graphId : string!, key : CallKey, pageBound : boolean }
+      KNOWLEDGE_LIST_PATHS -> external { search : string, sort : string, clusterId : string, page : number, limit : number, archived : boolean, key : CallKey, pageBound : boolean }
+      KNOWLEDGE_CANCEL -> external { key : CallKey! }
+      KNOWLEDGE_REORDER_PATHS -> external { graphIds : [string]!, key : CallKey! }
+    }
+
+    listens {
+      DashboardFiltersModel.FILTERS_CHANGED -> FILTERS_APPLIED
+      DashboardGrid.GRID_CLEAR_PRESSED -> GRID_CLEAR
+      DashboardGrid.GRID_RETRY_PRESSED -> GRID_RETRY
+      DashboardGrid.LOAD_MORE_PRESSED -> LOAD_MORE
+      DashboardGrid.OPEN_PATH_PICKED -> OPEN_PATH
+      DashboardGrid.CONNECT_PATH_PICKED -> CONNECT_PATH
+      DashboardGrid.DELETE_PATH_PICKED -> DELETE_PATH
+      DashboardGrid.GRID_SELECTED_PICKED -> GRID_SELECTED
+      DashboardGrid.GRID_REORDER_PICKED -> GRID_REORDERED
+      GRID_REORDERED {
+        id : string!
+        overId : string?
+      }
+        @description "A path card was dragged to a new place; the whole new order is saved."
+        @tier "presentation"
+      *.KNOWLEDGE_REORDER_PATHS_RESULT -> REORDER_DONE when (= ?key (str/concat @config.callScope "|" @config.callName "|REORDER"))
+      REORDER_DONE {
+        key : string
+        ordered : [string]!
+        skipped : [string]!
+      }
+        @description "The path order was saved; a shared path cannot be moved and comes back as skipped."
+        @tier "internal"
+      GRID_CLEAR { }
+        @description "The no-results clear-filters button was pressed."
+        @tier "presentation"
+      GRID_RETRY { }
+        @description "Loading the grid was retried."
+        @tier "presentation"
+      LOAD_MORE { }
+        @description "The learner scrolled to the end of the loaded paths."
+        @tier "presentation"
+      OPEN_PATH {
+        id : string!
+        row : PathCard
+      }
+        @description "Open a learning path."
+        @tier "presentation"
+      CONNECT_PATH {
+        id : string!
+        row : PathCard
+      }
+        @description "Connect with peers on a path card."
+        @tier "presentation"
+      DELETE_PATH {
+        id : string!
+        row : PathCard!
+      }
+        @description "A path card's delete action was chosen."
+        @tier "presentation"
+      GRID_SELECTED {
+        selectedIds : [string]!
+      }
+        @description "The checked path cards changed."
+        @tier "presentation"
+      FILTERS_APPLIED {
+        search : string
+        sort : string
+        clusterId : string
+        archived : boolean
+      }
+        @description "The search, topic or sort choice changed; the first page reloads."
+        @tier "internal"
+      PathDeleteConfirmModel.PATH_DELETE_CONFIRMED -> DELETE_CONFIRMED
+      DashboardPathBarModel.SELECTION_CHANGED -> PATH_BAR_CHANGED
+      DashboardArchivedBarModel.SELECTION_CHANGED -> PATH_BAR_CHANGED
+      PATH_BAR_CHANGED {
+        ids : [string]!
+        count : number
+      }
+        @description "A path bar's selection changed."
+        @tier "internal"
+      DashboardConceptBarModel.SELECTION_CHANGED -> CONCEPT_BAR_CHANGED
+      CONCEPT_BAR_CHANGED {
+        ids : [string]!
+        count : number
+      }
+        @description "Concepts were picked on the map; the path selection empties so only one bar shows."
+        @tier "internal"
+      *.KNOWLEDGE_ARCHIVE_PATHS_RESULT -> LISTS_REFRESHED when (= ?key (str/concat @config.callScope "|KflowOrganize|ARCHIVE"))
+      *.KNOWLEDGE_RESTORE_PATHS_RESULT -> LISTS_REFRESHED when (= ?key (str/concat @config.callScope "|KflowOrganize|RESTORE"))
+      *.KNOWLEDGE_UNDO_CHANGE_RESULT -> LISTS_REFRESHED when (= ?key (str/concat @config.callScope "|KflowOrganize|UNDO"))
+      LISTS_REFRESHED {
+        archived : [string]
+        restored : [string]
+      }
+        @description "Paths were archived, restored or an undo ran; the list reloads."
+        @tier "internal"
+      DELETE_CONFIRMED {
+        id : string!
+      }
+        @description "The learner confirmed deleting the path."
+        @tier "presentation"
+      *.KNOWLEDGE_LIST_PATHS_RESULT -> LIST_LOADED when (= ?key (str/concat @config.callScope "|" @config.callName "|LIST_LOADED"))
+      *.KNOWLEDGE_FAILED -> LIST_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|LIST_LOADED"))
+      *.KNOWLEDGE_DELETE_PATH_RESULT -> DELETE_DONE when (= ?key (str/concat @config.callScope "|" @config.callName "|DELETE_DONE"))
+      *.KNOWLEDGE_FAILED -> DELETE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|DELETE_DONE"))
+      DELETE_DONE {
+        deleted : boolean
+      }
+        @description "The path was deleted."
+        @tier "internal"
+      DELETE_FAILED {
+        error : string
+      }
+        @description "The path could not be deleted."
+        @tier "internal"
+      LIST_FAILED {
+        error : string
+      }
+        @description "Learning paths could not be loaded."
+        @tier "internal"
+      LIST_LOADED {
+        items : [PathRow]!
+        total : number!
+        page : number
+        totalPages : number
+        clusters : [PathCluster]!
+      }
+        @description "The learner's paths arrived (cached first, then the host's), whole."
+        @tier "internal"
+    }
+  }
+
+  trait DashboardGrid -> DashGridWebView [client] {
+    @description "The web view of the path grid: draws the scene DashboardGridModel announces as selectable path cards with progress, loading more as the learner scrolls, and hands every press back to it."
+    initial: shown
+
+    config {
+      connectMark : asset = "/img/kflow-favicon.svg"
+        @label "Learn-with-others mark"
+        @description "The picture on the learn-with-others action; the KFlow mark stands for learning together."
+        @tier "presentation"
+
+      gridView : render-ui = {
+        type: stack
+        direction: vertical
+        gap: md
+        enter: rise
+        children: (array/concat [(if (and (== @entity.scene.listTotal 0) (not @entity.scene.listLoading)) { type: empty-state, icon: search, title: (i18n/t "noResultsTitle"), description: (i18n/t "noResultsDesc"), actionLabel: (i18n/t "clearFilters"), actionEvent: GRID_CLEAR } { type: data-grid, cols: 3, gap: md, entity: (array/map (array/take @entity.scene.listItems @entity.scene.shown) (fn p (let ((learned (object/get @p learnedCount)) (total (object/get @p conceptCount)) (ago (let ((origin : instant "1970-01-01T00:00:00.000Z")) (time/relative (time/add @origin (object/get @p updatedAt) "ms"))))) { id: (object/get @p id), name: (object/get @p title), title: (object/get @p title), icon: (default (object/get @p icon "") ""), summary: (if (> @learned 0) (i18n/t "cardSummaryStarted" { learned: @learned, total: @total, when: @ago }) (if (== @total 1) (i18n/t "cardSummaryNewOne" { when: @ago }) (i18n/t "cardSummaryNew" { total: @total, when: @ago }))), progress: (if (and (> @learned 0) (> @total 0)) (math/round (* 100 (/ @learned @total))) null) }))), fields: [{ name: title, variant: h5 }, { name: icon, variant: icon }, { name: summary, variant: caption }, { name: progress, label: "", variant: progress }], itemClickEvent: OPEN_PATH, selectable: true, selectionEvent: GRID_SELECTED, sortable: (and (== @entity.scene.sort "custom") (not @entity.scene.archived)), reorderEvent: GRID_REORDER, maxInlineActions: 0, itemActions: [{ label: (i18n/t "connect"), event: CONNECT_PATH, image: @config.connectMark, variant: ghost }, { label: (i18n/t "delete"), event: DELETE_PATH, icon: trash-2, variant: danger }], isLoading: @entity.scene.listLoading, skeleton: grid })] (if (and (< @entity.scene.shown (array/len @entity.scene.listItems)) (not @entity.scene.listLoading)) [{ type: infinite-scroll-sentinel, loadMoreEvent: LOAD_MORE, hasMore: true, isLoading: false }] []))
+      }
+        @label "Learning path grid"
+        @tier "internal"
+
+      failedView : render-ui = {
+        type: stack
+        direction: vertical
+        gap: md
+        children: [
+          { type: alert, variant: error, message: (i18n/t "loadError") },
+          { type: button, variant: primary, icon: refresh-cw, action: GRID_RETRY, label: (i18n/t "retry") }
+        ]
+      }
+        @label "Grid load failure"
+        @tier "internal"
+    }
+
+    state shown {
+      INIT -> shown
+        (render-ui main @config.gridView)
+      DASH_GRID_SCENE -> shown when ?scene.failed
+        (set @entity.scene ?scene)
+        (render-ui main @config.failedView)
+      DASH_GRID_SCENE -> shown
+        (set @entity.scene ?scene)
+        (render-ui main @config.gridView)
+      GRID_CLEAR -> shown
+        (emit GRID_CLEAR_PRESSED {})
+      GRID_RETRY -> shown
+        (emit GRID_RETRY_PRESSED {})
+      LOAD_MORE -> shown
+        (emit LOAD_MORE_PRESSED {})
+      OPEN_PATH -> shown when (validate/required ?row)
+        (emit OPEN_PATH_PICKED { id: ?id, row: ?row })
+      CONNECT_PATH -> shown when (validate/required ?row)
+        (emit CONNECT_PATH_PICKED { id: ?id, row: ?row })
+      DELETE_PATH -> shown
+        (emit DELETE_PATH_PICKED { id: ?id, row: ?row })
+      GRID_SELECTED -> shown
+        (emit GRID_SELECTED_PICKED { selectedIds: ?selectedIds })
+      GRID_REORDER -> shown
+        (emit GRID_REORDER_PICKED { id: ?id, overId: ?overId })
+    }
+
+    listens {
+      DashboardGridModel.DASH_GRID_SCENE -> DASH_GRID_SCENE
+      DASH_GRID_SCENE {
+        scene : DashGridScene!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      GRID_CLEAR { }
+        @description "The no-results clear-filters button was pressed."
+        @tier "presentation"
+      GRID_RETRY { }
+        @description "Loading the grid was retried."
+        @tier "presentation"
+      LOAD_MORE { }
+        @description "The learner scrolled to the end of the loaded paths."
+        @tier "presentation"
+      OPEN_PATH {
+        id : string!
+        row : PathCard
+      }
+        @description "A path card was opened."
+        @tier "presentation"
+      CONNECT_PATH {
+        id : string!
+        row : PathCard
+      }
+        @description "A path card's connect action was chosen."
+        @tier "presentation"
+      DELETE_PATH {
+        id : string!
+        row : PathCard!
+      }
+        @description "A path card's delete action was chosen."
+        @tier "presentation"
+      GRID_SELECTED {
+        selectedIds : [string]!
+      }
+        @description "The checked path cards changed."
+        @tier "presentation"
+      GRID_REORDER {
+        id : string!
+        sourceGroup : string!
+        targetGroup : string!
+        overId : string?
+      }
+        @description "A path card was dragged to a new place in the grid."
+        @tier "presentation"
+    }
+
+    emits {
+      GRID_REORDER_PICKED -> external {
+        id : string!
+        overId : string?
+      }
+        @description "A path card was dragged to a new place; DashboardGridModel saves the new order."
+        @tier "presentation"
+      GRID_CLEAR_PRESSED -> external { }
+        @description "The no-results clear-filters button was pressed; DashboardGridModel clears the filters."
+        @tier "presentation"
+      GRID_RETRY_PRESSED -> external { }
+        @description "Retry was pressed; DashboardGridModel asks for the list again."
+        @tier "presentation"
+      LOAD_MORE_PRESSED -> external { }
+        @description "The learner scrolled to the end; DashboardGridModel shows more cards."
+        @tier "presentation"
+      OPEN_PATH_PICKED -> external {
+        id : string!
+        row : PathCard
+      }
+        @description "A path card was opened; DashboardGridModel opens the path."
+        @tier "presentation"
+      CONNECT_PATH_PICKED -> external {
+        id : string!
+        row : PathCard
+      }
+        @description "Connect was chosen on a path card; DashboardGridModel opens the peer finder."
+        @tier "presentation"
+      DELETE_PATH_PICKED -> external {
+        id : string!
+        row : PathCard!
+      }
+        @description "Delete was chosen on a path card; DashboardGridModel asks for confirmation."
+        @tier "presentation"
+      GRID_SELECTED_PICKED -> external {
+        selectedIds : [string]!
+      }
+        @description "The checked path cards changed; DashboardGridModel hands them to the path bar."
+        @tier "presentation"
+    }
+  }
+
+  page "/home" as KflowDashboardPage -> DashboardLayout, DashboardBody, DashboardBodyModel, DashboardFilters, DashboardFiltersModel, DashboardGrid, DashboardGridModel, DashboardRecent, DashboardLanguage, DashboardRoute, PathDeleteConfirmModel, PathDeleteConfirm, DashboardThemeMenu, DashboardSearch, DashboardSearchModel, DashboardSearchFeed, DashboardCreateModel, DashboardCreate, DashboardStartModel, DashboardStart, DashboardPathBarModel, DashboardPathBar, DashboardArchivedBarModel, DashboardArchivedBar, DashboardConceptBarModel, DashboardConceptBar, DashboardOrganizeRun, DashboardUndoTimer, DashboardUndoModel, DashboardUndo, DashboardActions, DashboardOpen, Theme, Trend, Cycle, DashLookBoot, Focus, Page, Content, MapFlow, MapInteraction, MapLayout, MapSim, MergeConfirmModel, MergeConfirmRasm, KflowMapModel, KflowMapWebView, MergeConfirmWeb [access: public]
+}

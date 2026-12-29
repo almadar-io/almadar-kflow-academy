@@ -1,0 +1,104 @@
+app kflow-actions [
+  version: "1.0.0",
+  description: "kflow-actions — the one list of KFlow's selection actions, as data. Each action carries only its UI fields: id, label key, icon, button variant, the selection kinds it applies to (path, archived, concept), min and max count, whether it is undoable, the event it fires on the bar, how it ranks and what the companion is asked, and whether it needs a confirm and which roles may use it, and the name of the knowledge module input it ends in. The payload an action carries into the knowledge module is never stated here: it stays the module's own declared input. On INIT the atom announces KFLOW_ACTION_POLICY (the confirm inputs and per-input roles, for the companion's tool loop) and one KFLOW_ACTIONS { kind, actions } per kind, shaped for std-selection-bar, so each bar reads the list that fits what it selects; the list is the only place a KFlow action is written.",
+  locales: [en, ar, sl]
+]
+type KflowAction = { id : string!, input : string, event : string!, labelKey : MessageKey!, icon : string!, variant : "primary" | "secondary" | "ghost" | "danger"!, kinds : [string]!, minCount : number, maxCount : number, undoable : boolean, run : "event" | "companion"!, prompt : string, rank : number, boostFacts : [string], pinned : boolean, suggestKey : MessageKey, suggestFacts : [string], confirm : boolean, roles : [string] }
+type KflowOpenRoute = { id : string!, routeKey : string! }
+type KflowActionRoles = { input : string!, roles : [string]! }
+type KflowBarAction ={ event : string!, labelKey : MessageKey, icon : string!, variant : "primary" | "secondary" | "ghost" | "danger", minCount : number, maxCount : number, run : "event" | "companion", prompt : string, rank : number, boostFacts : [string], pinned : boolean, suggestKey : MessageKey?, suggestFacts : [string] }
+
+orbital KflowActionsOrbital {
+  expects page "/paths/:graphId"
+  expects page "/paths/:graphId/concepts/:routeKey"
+  entity KflowActionsView [runtime] {
+    id : string!
+    routes : [KflowOpenRoute] = []
+  }
+
+  trait KflowActions -> KflowActionsView [client] {
+    @description "Holds KFlow's action list and announces it to the selection bars, one KFLOW_ACTIONS per selection kind."
+    config {
+      actions : [KflowAction] = [
+        { id: "path.ask", event: "ASK", labelKey: "organize.pathAsk", icon: "sparkles", variant: "primary", kinds: ["path"], pinned: true, run: "companion", prompt: "", undoable: false, confirm: false, roles: ["learner"] },
+        { id: "path.merge", input: "KNOWLEDGE_MERGE_PATHS_APPLY", event: "MERGE_PATHS", labelKey: "organize.pathMerge", icon: "git-merge", variant: "secondary", kinds: ["path"], rank: 1, boostFacts: ["connected"], suggestFacts: ["connected"], suggestKey: "organize.pathMergeTip", minCount: 2, run: "companion", prompt: "Merge these paths into one path. Show me the preview before applying it.", undoable: true, confirm: true, roles: ["learner"] },
+        { id: "path.check", event: "CHECK", labelKey: "organize.pathCheck", icon: "shield-check", variant: "secondary", kinds: ["path"], run: "companion", prompt: "Check the concepts of these paths against published research.", undoable: false, confirm: false, roles: ["learner"] },
+        { id: "path.send", input: "SEND_ITEMS", event: "SEND", labelKey: "organize.pathSend", icon: "send", variant: "secondary", kinds: ["path"], run: "companion", prompt: "Send these paths to someone. Ask me who, and whether as a copy they own or a live shared path.", undoable: false, confirm: true, roles: ["learner"] },
+        { id: "path.archive", input: "KNOWLEDGE_ARCHIVE_PATHS", event: "ARCHIVE", labelKey: "organize.pathArchive", icon: "archive", variant: "ghost", kinds: ["path"], run: "event", undoable: true, confirm: false, roles: ["learner"] },
+        { id: "archived.restore", input: "KNOWLEDGE_RESTORE_PATHS", event: "RESTORE", labelKey: "organize.pathRestore", icon: "archive-restore", variant: "primary", kinds: ["archived"], run: "event", undoable: true, confirm: false, roles: ["learner"] },
+        { id: "concept.ask", event: "ASK", labelKey: "organize.conceptAsk", icon: "sparkles", variant: "primary", kinds: ["concept"], pinned: true, run: "companion", prompt: "", undoable: false, confirm: false, roles: ["learner"] },
+        { id: "concept.merge", input: "KNOWLEDGE_MERGE_APPLY", event: "MERGE", labelKey: "organize.conceptMerge", icon: "git-merge", variant: "secondary", kinds: ["concept"], rank: 1, minCount: 2, run: "companion", prompt: "Merge these concepts into one regenerated concept. Show me the preview before applying it.", undoable: true, confirm: true, roles: ["learner"] },
+        { id: "concept.check", input: "KNOWLEDGE_CHECK_CONCEPTS", event: "CHECK", labelKey: "organize.conceptCheck", icon: "shield-check", variant: "secondary", kinds: ["concept"], rank: 1, run: "event", undoable: false, confirm: false, roles: ["learner"] },
+        { id: "concept.send", input: "SEND_ITEMS", event: "SEND", labelKey: "organize.conceptSend", icon: "send", variant: "secondary", kinds: ["concept"], run: "companion", prompt: "Send these concepts to someone. Ask me who, and whether as a copy they own or a live shared path.", undoable: false, confirm: true, roles: ["learner"] },
+        { id: "path.open", event: "OPEN_PATH_REQUESTED", labelKey: "organize.pathOpen", icon: "arrow-right", variant: "secondary", kinds: ["path"], minCount: 1, maxCount: 1, run: "event", undoable: false, confirm: false, roles: ["learner"] },
+        { id: "concept.open", event: "OPEN_LESSON_REQUESTED", labelKey: "organize.conceptOpen", icon: "book-open", variant: "secondary", kinds: ["concept"], minCount: 1, maxCount: 1, run: "event", undoable: false, confirm: false, roles: ["learner"] }
+      ]
+        @label "Selection actions"
+        @description "Every action KFlow offers on a selection. kinds says which selection shows it; event is what the bar fires; confirm and roles say how the companion may use the same action."
+        @tier "domain"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (emit KFLOW_ACTION_POLICY { confirm: (array/map (array/filter @config.actions (fn a (and (!= (default @a.input "") "") (default @a.confirm false)))) (fn a (default @a.input ""))), roles: (array/map (array/filter @config.actions (fn a (!= (default @a.input "") ""))) (fn a { input: (default @a.input ""), roles: (default @a.roles []) })) })
+        (emit KFLOW_ACTIONS { kind: "path", actions: (array/map (array/filter @config.actions (fn a (array/includes @a.kinds "path"))) (fn a { event: @a.event, labelKey: @a.labelKey, icon: @a.icon, variant: @a.variant, minCount: (default @a.minCount 1), maxCount: (default @a.maxCount 0), run: @a.run, prompt: (default @a.prompt ""), rank: (default @a.rank 0), boostFacts: (default @a.boostFacts []), pinned: (default @a.pinned false), suggestKey: (default @a.suggestKey null), suggestFacts: (default @a.suggestFacts []) })) })
+        (emit KFLOW_ACTIONS { kind: "archived", actions: (array/map (array/filter @config.actions (fn a (array/includes @a.kinds "archived"))) (fn a { event: @a.event, labelKey: @a.labelKey, icon: @a.icon, variant: @a.variant, minCount: (default @a.minCount 1), maxCount: (default @a.maxCount 0), run: @a.run, prompt: (default @a.prompt ""), rank: (default @a.rank 0), boostFacts: (default @a.boostFacts []), pinned: (default @a.pinned false), suggestKey: (default @a.suggestKey null), suggestFacts: (default @a.suggestFacts []) })) })
+        (emit KFLOW_ACTIONS { kind: "concept", actions: (array/map (array/filter @config.actions (fn a (array/includes @a.kinds "concept"))) (fn a { event: @a.event, labelKey: @a.labelKey, icon: @a.icon, variant: @a.variant, minCount: (default @a.minCount 1), maxCount: (default @a.maxCount 0), run: @a.run, prompt: (default @a.prompt ""), rank: (default @a.rank 0), boostFacts: (default @a.boostFacts []), pinned: (default @a.pinned false), suggestKey: (default @a.suggestKey null), suggestFacts: (default @a.suggestFacts []) })) })
+    }
+
+    emits {
+      KFLOW_ACTION_POLICY -> external {
+        confirm : [string]!
+        roles : [KflowActionRoles]!
+      }
+        @description "What the companion's tool loop needs from the same list: the knowledge inputs whose action asks for a confirm, and for every action that ends in an input, the roles allowed to use it."
+        @tier "domain"
+      KFLOW_ACTIONS -> external {
+        kind : string!
+        actions : [KflowBarAction]!
+      }
+        @description "The actions KFlow offers on a selection of this kind (path, archived, concept), shaped for the selection bar."
+        @tier "domain"
+    }
+  }
+
+  trait KflowOpen -> KflowActionsView [client] {
+    @description "Opens a path or a lesson from the one action list: the OPEN_PATH_REQUESTED and OPEN_LESSON_REQUESTED rows fire on a single selection and this trait navigates to the declared route."
+    initial: ready
+
+    config {
+      pathRoute : string = "/paths"
+        @label "Path route"
+        @description "The route a path opens under, followed by the path id: /app/paths on the Rasm app, /paths on the web."
+        @tier "presentation"
+      lessonRoute : string = "/paths"
+        @label "Lesson route"
+        @description "The route a lesson opens under, followed by the graph id, /concepts/ and the concept's route key."
+        @tier "presentation"
+    }
+
+    state ready {
+      INIT -> ready
+      OPEN_ROUTES_SET -> ready
+        (set @entity.routes ?routes)
+      OPEN_ACTION -> ready when (= ?action "OPEN_PATH_REQUESTED")
+        (navigate (str/concat @config.pathRoute "/" (default (array/first ?ids) "")))
+      OPEN_ACTION -> ready when (= ?action "OPEN_LESSON_REQUESTED")
+        (navigate (str/concat @config.lessonRoute "/" (default (array/first (str/split (default (array/first ?ids) "") ":")) "") "/concepts/" (object/get (default (array/find @entity.routes (fn r (= @r.id (default (array/first ?ids) "")))) { id: "", routeKey: "" }) routeKey "")))
+    }
+
+    listens {
+      *.CONCEPT_ROUTES -> OPEN_ROUTES_SET
+      *.SELECTION_ACTION -> OPEN_ACTION
+      OPEN_ROUTES_SET { routes : [KflowOpenRoute]! }
+        @description "The selected concepts' route keys, announced by the map."
+        @tier "internal"
+      OPEN_ACTION { action : string!, ids : [string]!, labels : [string], key : string }
+        @description "A selection action fired: the two open actions navigate."
+        @tier "domain"
+    }
+  }
+
+  page boot as KflowActionsStart -> KflowActions, KflowOpen
+}

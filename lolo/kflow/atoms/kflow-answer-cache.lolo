@@ -1,0 +1,41 @@
+app kflow-answer-cache [
+  version: "1.0.0",
+  description: "kflow-answer-cache — KFlow's browser cache of its knowledge answers (std-answer-cache): the path map and the path lists (the grid and the recent sidebar). A page that asks paints the answer the browser kept from the last visit at once, then the host's answer over it; signing out empties the store. Whole paths are kept by kflow-path-store.",
+  kv: { answers: [read, write] }
+]
+
+type KflowAnswerRow = { id : string }
+type KflowMapPath = { id : string!, updatedAt : number }
+type KflowMapAnswer = { key : CallKey!, paths : [KflowMapPath]!, similarity : [KflowAnswerRow]!, sharedConcepts : [KflowAnswerRow]!, clusters : [KflowAnswerRow]! }
+type KflowListAnswer = { key : CallKey!, items : [KflowAnswerRow]!, total : number!, page : number!, totalPages : number!, clusters : [KflowAnswerRow]!, search : string, sort : string, clusterId : string }
+
+orbital KflowAnswerCache {
+  uses Cache from "std/behaviors/std-answer-cache"
+
+  entity KflowAnswerCacheRun [runtime] {
+    id : string!
+    fresh : [string] = []
+  }
+
+  trait KflowMapCache :: a KflowMapAnswer = Cache.traits.AnswerCache -> KflowAnswerCacheRun {
+    events {
+      CACHED_ANSWER: KNOWLEDGE_PATH_MAP_RESULT
+    }
+    listens {
+      *.KNOWLEDGE_PATH_MAP -> ASKED
+      *.KNOWLEDGE_PATH_MAP_RESULT -> ANSWERED
+      *.SIGNED_OUT -> CLEAR
+    }
+  }
+
+  trait KflowListCache :: a KflowListAnswer = Cache.traits.AnswerCache -> KflowAnswerCacheRun {
+    events {
+      CACHED_ANSWER: KNOWLEDGE_LIST_PATHS_RESULT
+    }
+    listens {
+      *.KNOWLEDGE_LIST_PATHS -> ASKED when (and (validate/string ?key) (= (default ?search "") "") (= (default ?clusterId "") "") (<= (default ?page 1) 1))
+      *.KNOWLEDGE_LIST_PATHS_RESULT -> ANSWERED when (and (validate/string ?key) (= (default ?search "") "") (= (default ?clusterId "") "") (<= (default ?page 1) 1))
+      *.SIGNED_OUT -> CLEAR
+    }
+  }
+}

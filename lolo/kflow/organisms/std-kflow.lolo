@@ -1,0 +1,2440 @@
+app std-kflow [
+  signUp: true,
+  version: "2.0.0",
+  env: ["STORE_ADDRESS", "CORS_ORIGIN", "PORT", "VAPID_PUBLIC_KEY", "ORB_TICK_INVOKER", "ALMADAR_API_KEY_SALT", "NODE_ENV", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE", "FIREBASE_PROJECT_ID", "FIREBASE_SERVICE_ACCOUNT_PATH", "ALMADAR_INTEGRATIONS_MODE"],
+  exec: [env ORB_CHROME],
+  fs: { cwd: "dist/client/**": [read], cwd: "data/chrome/**": [read, write, create, remove] },
+  net: { "127.0.0.1:9241": [tcp], env STORE_ADDRESS, 5432: [tcp], "127.0.0.1:8080": [tcp], "0.0.0.0:3000": [listen], "0.0.0.0", env PORT: [listen], "api.deepseek.com:443": [tcp], "export.arxiv.org:443": [tcp], "openrouter.ai:443": [tcp], "api.iconify.design:443": [tcp] },
+  kv: { postgresSessions: [read, write] },
+  inbound: ["personas", "persona-sign-in"],
+  description: "std-kflow — KFlow, the signed-in learning app in English, Arabic and Slovenian (/ar, /sl), assembled from its page atoms: the knowledge-map dashboard, starting a new learning path, a path's levels of concepts, a concept's lesson with questions, notes and interactive visualisations, importing notes (by hand or with an AI that proposes and you approve), anonymous discussions with other learners and in-character chats with a concept's originator, settings, and the learning companion that answers in chat and proposes next steps from the top-bar bell. Every learning path, concept and lesson comes from the learner's knowledge base through the `knowledge` service. The public home is a playful Rasm story (kflow-story-home, with Linky the mascot) served at / (/ar, /sl); every app page needs a signed-in learner, and the home page's calls to action open the /home dashboard, whose gate sends an anonymous viewer through the host's /login and back. Rows live in the box Postgres database kflow; sign-in is the almadar issuer.",
+  theme: "kflow-dark",
+  themes: ["kflow-dark", "kflow-light", "almadar-heritage-light", "almadar-heritage-dark", "almadar-website-light", "almadar-website-dark", "almadar-light", "aqua-light", "aqua-dark", "arabesque-light", "arabesque-dark", "art-deco-light", "art-deco-dark", "art-nouveau-light", "art-nouveau-dark", "atelier-light", "atelier-dark", "bauhaus-light", "bauhaus-dark", "bloomberg-dense-light", "bloomberg-dense-dark", "blueprint-light", "blueprint-dark", "clay-light", "clay-dark", "comic-light", "comic-dark", "constructivist-light", "constructivist-dark", "corporate-light", "corporate-dark", "cyberpunk-light", "cyberpunk-dark", "frutiger-aero-light", "frutiger-aero-dark", "game-adventure-dark", "game-rpg-dark", "game-sci-fi-dark", "game-ui-pack-dark", "gazette-light", "gazette-dark", "glass-light", "glass-dark", "gothic-light", "gothic-dark", "ink-wash-light", "ink-wash-dark", "kawaii-light", "kawaii-dark", "kiosk-light", "kiosk-dark", "linear-clean-light", "linear-clean-dark", "luxury-light", "luxury-dark", "mac-classic-light", "mac-classic-dark", "material-light", "material-dark", "memphis-light", "memphis-dark", "mid-century-light", "mid-century-dark", "minimalist-light", "minimalist-dark", "mudcloth-light", "mudcloth-dark", "nata-light", "nata-dark", "neon-light", "neon-dark", "neumorphic-light", "neumorphic-dark", "newsprint-light", "newsprint-dark", "notion-editorial-light", "notion-editorial-dark", "orb-light", "orb-dark", "pixel-light", "pixel-dark", "prism-light", "prism-dark", "rawi-light", "rawi-dark", "retro-light", "retro-dark", "risograph-light", "risograph-dark", "scandi-light", "scandi-dark", "sketch-light", "sketch-dark", "solarpunk-light", "solarpunk-dark", "steampunk-light", "steampunk-dark", "swiss-light", "swiss-dark", "terminal-light", "terminal-dark", "trait-wars-light", "trait-wars-dark", "ukiyo-e-light", "ukiyo-e-dark", "vaporwave-light", "vaporwave-dark", "victorian-light", "victorian-dark", "wabi-sabi-light", "wabi-sabi-dark", "win95-light", "win95-dark", "wireframe-light", "wireframe-dark", "zine-light", "zine-dark"],
+  locales: [en, ar, sl],
+  origin: "https://kflow.almadar.io",
+  icon: "/img/kflow-favicon.svg",
+  siteName: "KFlow",
+  signIn: "/login",
+  egress: ["https://analytics.almadar.io", "https://api.iconify.design", "https://export.arxiv.org", "https://api.deepseek.com", "https://en.wikipedia.org", "https://kflow.almadar.io", "https://securetoken.googleapis.com", "https://www.googleapis.com", "https://firestore.googleapis.com", "https://oauth2.googleapis.com", "http://metadata.google.internal"],
+  store: Rows
+]
+
+type AgentChatMessage = {
+  role : "user" | "assistant"!
+  content : string!
+}
+type AgentToolKind = "input" | "read" | "invalid"
+type AgentToolCallActivity = {
+  type : "tool_call"!
+  tool : string!
+  kind : AgentToolKind
+  argsText : string!
+  timestamp : instant!
+  isExecuting : boolean
+}
+type AgentToolResultActivity = {
+  type : "tool_result"!
+  tool : string!
+  kind : AgentToolKind
+  success : boolean!
+  detail : string
+  rows : number
+  resultText : string!
+  timestamp : instant!
+}
+type AgentLlmCall = {
+  service : string!
+  provider : string!
+  model : string!
+  systemPrompt : string!
+  userPrompt : string!
+  toolCallsJson : string
+  attempt : number
+  durationMs : number!
+  promptTokens : number
+  completionTokens : number
+  cachedPromptTokens : number
+  costUSD : number
+}
+type AgentLlmResponseActivity = {
+  type : "llm_response"!
+  content : string!
+  llm : AgentLlmCall
+  timestamp : instant!
+}
+type AgentActivity = AgentToolCallActivity | AgentToolResultActivity | AgentLlmResponseActivity
+type SuggestionProposal = {
+  kind : string
+  title : string
+  body : string
+  action : string
+  href : string
+  subject : string
+  signature : string
+  payload : Map string string
+}
+
+uses Server from "std/behaviors/std-http-server"
+uses lazy StorySite from "kflow/kflow-story-site"
+uses lazy Dashboard from "kflow/kflow-dashboard"
+uses lazy Start from "kflow/kflow-onboarding"
+uses lazy Path from "kflow/kflow-path"
+uses lazy Lesson from "kflow/kflow-lesson"
+uses AnswerCache from "kflow/kflow-answer-cache"
+uses Paths from "kflow/kflow-path-store"
+uses KTheme from "kflow/kflow-theme"
+uses KRecent from "kflow/kflow-recent"
+uses Icon from "std/behaviors/std-concept-icon"
+uses lazy Import from "kflow/kflow-import"
+uses lazy Settings from "kflow/kflow-settings"
+uses Search from "kflow/kflow-search"
+uses lazy Connection from "kflow/kflow-connection"
+uses Peers from "kflow/kflow-peers"
+uses Companion from "kflow/kflow-companion"
+uses Chrome from "kflow/kflow-chrome"
+uses Agent from "std/behaviors/std-agent-assistant"
+uses ChromeWeb from "std/behaviors/std-chrome"
+uses Web from "std/behaviors/std-agent-web-tools"
+uses Draft from "std/behaviors/std-agent-draft"
+uses Suggest from "std/behaviors/std-agent-suggestions"
+uses AgentSession from "std/behaviors/std-agent-session"
+uses Launcher from "std/behaviors/std-panel-launcher"
+uses Hero from "std/behaviors/std-hero"
+
+;; The knowledge base every screen reads and writes through (events KNOWLEDGE_<ACTION> -> KNOWLEDGE_<ACTION>_RESULT / KNOWLEDGE_FAILED).
+uses KGraph from "kflow/knowledge-graph"
+uses KPaths from "kflow/knowledge-paths"
+uses KCourses from "kflow/knowledge-courses"
+uses KLesson from "kflow/knowledge-lesson"
+uses KProgress from "kflow/knowledge-progress"
+uses KGoal from "kflow/knowledge-goal"
+uses KExpand from "kflow/knowledge-expand"
+uses KPractice from "kflow/knowledge-practice"
+uses KExplain from "kflow/knowledge-explain"
+uses KAnswer from "kflow/knowledge-answer"
+uses KFeed from "kflow/knowledge-feed"
+uses KSocial from "kflow/knowledge-social"
+uses KEnrich from "kflow/knowledge-enrich"
+uses KImport from "kflow/knowledge-import"
+uses KContext from "kflow/knowledge-context"
+uses KRelink from "kflow/knowledge-relink"
+uses KSearch from "kflow/knowledge-search"
+uses KEdit from "kflow/knowledge-edit"
+uses KValue from "kflow/knowledge-value"
+uses Evidence from "kflow/kflow-evidence"
+uses KShare from "kflow/kflow-sharing"
+uses Look from "std/behaviors/std-rasm-system-kflow"
+uses Postgres from "std/behaviors/std-row-store-postgres"
+uses LoaderAtom from "std/behaviors/std-rasm-loader"
+uses PerfAtom from "std/behaviors/std-perf-report"
+
+orbital Rows = Postgres.orbitals.RowStorePostgresOrbital {
+  traits {
+    RowStoreDriver {
+      config {
+        host: env STORE_ADDRESS
+        port: 5432
+        user: "kflow"
+        database: "kflow"
+        password: "POSTGRES_PASSWORD"
+        sslmode: "disable"
+        pool: "postgresSessions"
+        maxOpen: 4
+        poolMax: 4
+        queryCapabilities: { leaves: ["compare", "member", "hasElement", "contains", "isNull"], combinators: ["all", "any", "not"], compareOps: ["==", "!=", "<", "<=", ">", ">="], orderableFields: { kind: "every-field" }, window: true, exactTotal: true, idsOnly: true, nearest: true, indexes: "runtime", schema: true }
+      }
+    }
+  }
+}
+
+orbital Api = Server.orbitals.HttpServerOrbital {
+  config {
+    keysHost: "127.0.0.1"
+    keysPort: 8080
+    keysTls: false
+    keysPath: "/apps/almadar-auth/api/hooks/jwks"
+    keysMethod: "POST"
+    host: "0.0.0.0"
+    identityEntity: Learner
+    createIdentity: true
+    createRole: "learner"
+    ;; Caddy on the box is the one proxy in front that appends the client.
+    trustedProxyHops: 1
+  }
+  listens {
+    Learner.LearnerDevPersonas.PERSONA_BEARER -> ServerBinding.BEARER_PRESENT per (str/concat "bind-" @payload.requestId)
+  }
+}
+
+orbital StoryEN = StorySite.orbitals.StoryEN {}
+
+orbital StoryAR = StorySite.orbitals.StoryAR {}
+
+orbital StorySL = StorySite.orbitals.StorySL {}
+
+orbital DashboardEN = Dashboard.orbitals.KflowDashboard {
+  config { legacyMap: true }
+  trait PerfReport = PerfAtom.traits.PerfReport {
+  }
+  trait PerfLog = PerfAtom.traits.PerfLog {
+  }
+  trait PerfReportPageTrace = PerfAtom.traits.PerfReportPageTrace {
+  }
+  trait PerfReportCost = PerfAtom.traits.PerfReportCost {
+  }
+  traits {
+    PathDeleteConfirm [server]
+  }
+  pages { "/home": "/home" -> PerfReport, PerfLog, PerfReportPageTrace, PerfReportCost, KflowLookLayers, DashboardENPeers, ConnectionENKflowPeopleBridge, DashboardENOriginator, DashboardENOriginatorLlm, DashboardENOriginatorChatRequest, DashboardENOriginatorChatHttp, DashboardENOriginatorWiki, DashboardENOriginatorWikiFetch, DashboardENAssistantModel, DashboardENAssistant, DashboardENAssistantDock,DashboardENAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait DashboardENPeers = Peers.traits.PeerFinder {}
+  trait DashboardENOriginator = Peers.traits.OriginatorResolver {}
+  trait DashboardENOriginatorLlm = Peers.traits.OriginatorLlm {}
+  trait DashboardENOriginatorChatRequest = Peers.traits.OriginatorChatRequest {}
+  trait DashboardENOriginatorChatHttp = Peers.traits.OriginatorChatHttp {}
+  trait DashboardENOriginatorWiki = Peers.traits.OriginatorWiki {}
+  trait DashboardENOriginatorWikiFetch = Peers.traits.OriginatorWikiFetch {}
+  trait DashboardENAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      DashboardENAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      DashboardENAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      DashboardENAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      DashboardENAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      DashboardENAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      DashboardENAssistant.SESSION_ASK_PRESSED -> ASK
+      DashboardENAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      DashboardENAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      DashboardENAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      DashboardENAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      DashboardENAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+    config {
+      pageNames: [{ path: "/home", label: "Home" }]
+    }
+  }
+
+  trait DashboardENAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      DashboardENAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "Hi, I'm your learning companion. Ask about your paths or what to study next."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait DashboardENAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      *.PEERS_PANEL_OPEN -> LAUNCHER_OPEN
+      *.PEERS_PANEL_DONE -> LAUNCHER_CLOSE
+      DashboardENAssistantDock.OPEN_PRESSED -> OPEN
+      DashboardENAssistantDock.CLOSE_PRESSED -> CLOSE
+      DashboardENAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait DashboardENAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.DashboardENAssistant
+      headingTrait: @trait.DashboardENPeers
+      headings: [{ key: "peers", title: "Learn with others" }]
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      DashboardENAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital DashboardAR = Dashboard.orbitals.KflowDashboard {
+  traits {
+    PathDeleteConfirm [server]
+  }
+  config { pathPrefix: "/ar", legacyMap: true }
+  pages { "/home": "/ar/home" -> KflowLookLayers, DashboardARPeers, ConnectionENKflowPeopleBridge, DashboardAROriginator, DashboardAROriginatorLlm, DashboardAROriginatorChatRequest, DashboardAROriginatorChatHttp, DashboardAROriginatorWiki, DashboardAROriginatorWikiFetch, DashboardARAssistantModel, DashboardARAssistant, DashboardARAssistantDock,DashboardARAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait DashboardARPeers = Peers.traits.PeerFinder {}
+  trait DashboardAROriginator = Peers.traits.OriginatorResolver {}
+  trait DashboardAROriginatorLlm = Peers.traits.OriginatorLlm {}
+  trait DashboardAROriginatorChatRequest = Peers.traits.OriginatorChatRequest {}
+  trait DashboardAROriginatorChatHttp = Peers.traits.OriginatorChatHttp {}
+  trait DashboardAROriginatorWiki = Peers.traits.OriginatorWiki {}
+  trait DashboardAROriginatorWikiFetch = Peers.traits.OriginatorWikiFetch {}
+  trait DashboardARAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      DashboardARAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      DashboardARAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      DashboardARAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      DashboardARAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      DashboardARAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      DashboardARAssistant.SESSION_ASK_PRESSED -> ASK
+      DashboardARAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      DashboardARAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      DashboardARAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      DashboardARAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      DashboardARAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+    config {
+      pageNames: [{ path: "/ar/home", label: "الرئيسية" }]
+    }
+  }
+
+  trait DashboardARAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      DashboardARAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "مرحباً، أنا رفيقك في التعلم. اسألني عن مساراتك أو عمّا تدرسه تالياً."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait DashboardARAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      *.PEERS_PANEL_OPEN -> LAUNCHER_OPEN
+      *.PEERS_PANEL_DONE -> LAUNCHER_CLOSE
+      DashboardARAssistantDock.OPEN_PRESSED -> OPEN
+      DashboardARAssistantDock.CLOSE_PRESSED -> CLOSE
+      DashboardARAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait DashboardARAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.DashboardARAssistant
+      headingTrait: @trait.DashboardARPeers
+      headings: [{ key: "peers", title: "تعلّم مع الآخرين" }]
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      DashboardARAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital DashboardSL = Dashboard.orbitals.KflowDashboard {
+  traits {
+    PathDeleteConfirm [server]
+  }
+  config { pathPrefix: "/sl", legacyMap: true }
+  pages { "/home": "/sl/home" -> KflowLookLayers, DashboardSLPeers, ConnectionENKflowPeopleBridge, DashboardSLOriginator, DashboardSLOriginatorLlm, DashboardSLOriginatorChatRequest, DashboardSLOriginatorChatHttp, DashboardSLOriginatorWiki, DashboardSLOriginatorWikiFetch, DashboardSLAssistantModel, DashboardSLAssistant, DashboardSLAssistantDock,DashboardSLAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait DashboardSLPeers = Peers.traits.PeerFinder {}
+  trait DashboardSLOriginator = Peers.traits.OriginatorResolver {}
+  trait DashboardSLOriginatorLlm = Peers.traits.OriginatorLlm {}
+  trait DashboardSLOriginatorChatRequest = Peers.traits.OriginatorChatRequest {}
+  trait DashboardSLOriginatorChatHttp = Peers.traits.OriginatorChatHttp {}
+  trait DashboardSLOriginatorWiki = Peers.traits.OriginatorWiki {}
+  trait DashboardSLOriginatorWikiFetch = Peers.traits.OriginatorWikiFetch {}
+  trait DashboardSLAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      DashboardSLAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      DashboardSLAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      DashboardSLAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      DashboardSLAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      DashboardSLAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      DashboardSLAssistant.SESSION_ASK_PRESSED -> ASK
+      DashboardSLAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      DashboardSLAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      DashboardSLAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      DashboardSLAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      DashboardSLAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+    config {
+      pageNames: [{ path: "/sl/home", label: "Domov" }]
+    }
+  }
+
+  trait DashboardSLAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      DashboardSLAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "Pozdravljen, sem tvoj učni spremljevalec. Vprašaj me o svojih poteh ali kaj naj študiraš naprej."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait DashboardSLAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      *.PEERS_PANEL_OPEN -> LAUNCHER_OPEN
+      *.PEERS_PANEL_DONE -> LAUNCHER_CLOSE
+      DashboardSLAssistantDock.OPEN_PRESSED -> OPEN
+      DashboardSLAssistantDock.CLOSE_PRESSED -> CLOSE
+      DashboardSLAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait DashboardSLAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.DashboardSLAssistant
+      headingTrait: @trait.DashboardSLPeers
+      headings: [{ key: "peers", title: "Uči se z drugimi" }]
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      DashboardSLAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital StartEN = Start.orbitals.KflowOnboarding {
+  pages { "/start": "/start" -> StartENAssistantModel, StartENAssistant, StartENAssistantDock,StartENAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait StartENAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      StartENAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      StartENAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      StartENAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      StartENAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      StartENAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      StartENAssistant.SESSION_ASK_PRESSED -> ASK
+      StartENAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      StartENAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      StartENAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      StartENAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      StartENAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+    config {
+      pageNames: [{ path: "/start", label: "New path" }]
+    }
+  }
+
+  trait StartENAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      StartENAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "Hi, I'm your learning companion. Ask about your paths or what to study next."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait StartENAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      StartENAssistantDock.OPEN_PRESSED -> OPEN
+      StartENAssistantDock.CLOSE_PRESSED -> CLOSE
+      StartENAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait StartENAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.StartENAssistant
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      StartENAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital StartAR = Start.orbitals.KflowOnboarding {
+  config { pathPrefix: "/ar" }
+  pages { "/start": "/ar/start" -> StartARAssistantModel, StartARAssistant, StartARAssistantDock,StartARAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait StartARAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      StartARAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      StartARAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      StartARAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      StartARAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      StartARAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      StartARAssistant.SESSION_ASK_PRESSED -> ASK
+      StartARAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      StartARAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      StartARAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      StartARAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      StartARAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+    config {
+      pageNames: [{ path: "/ar/start", label: "مسار جديد" }]
+    }
+  }
+
+  trait StartARAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      StartARAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "مرحباً، أنا رفيقك في التعلم. اسألني عن مساراتك أو عمّا تدرسه تالياً."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait StartARAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      StartARAssistantDock.OPEN_PRESSED -> OPEN
+      StartARAssistantDock.CLOSE_PRESSED -> CLOSE
+      StartARAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait StartARAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.StartARAssistant
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      StartARAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital StartSL = Start.orbitals.KflowOnboarding {
+  config { pathPrefix: "/sl" }
+  pages { "/start": "/sl/start" -> StartSLAssistantModel, StartSLAssistant, StartSLAssistantDock,StartSLAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait StartSLAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      StartSLAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      StartSLAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      StartSLAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      StartSLAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      StartSLAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      StartSLAssistant.SESSION_ASK_PRESSED -> ASK
+      StartSLAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      StartSLAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      StartSLAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      StartSLAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      StartSLAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+    config {
+      pageNames: [{ path: "/sl/start", label: "Nova pot" }]
+    }
+  }
+
+  trait StartSLAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      StartSLAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "Pozdravljen, sem tvoj učni spremljevalec. Vprašaj me o svojih poteh ali kaj naj študiraš naprej."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait StartSLAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      StartSLAssistantDock.OPEN_PRESSED -> OPEN
+      StartSLAssistantDock.CLOSE_PRESSED -> CLOSE
+      StartSLAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait StartSLAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.StartSLAssistant
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      StartSLAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital PathEN = Path.orbitals.KflowPath {
+  pages { "/paths/:graphId": "/paths/:graphId" -> PathENPeers, ConnectionENKflowPeopleBridge, PathENOriginator, PathENOriginatorLlm, PathENOriginatorChatRequest, PathENOriginatorChatHttp, PathENOriginatorWiki, PathENOriginatorWikiFetch, PathENPresence, PathENAssistantModel, PathENAssistant, PathENAssistantDock,PathENAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait PathENPeers = Peers.traits.PeerFinder {}
+  trait PathENOriginator = Peers.traits.OriginatorResolver {}
+  trait PathENOriginatorLlm = Peers.traits.OriginatorLlm {}
+  trait PathENOriginatorChatRequest = Peers.traits.OriginatorChatRequest {}
+  trait PathENOriginatorChatHttp = Peers.traits.OriginatorChatHttp {}
+  trait PathENOriginatorWiki = Peers.traits.OriginatorWiki {}
+  trait PathENOriginatorWikiFetch = Peers.traits.OriginatorWikiFetch {}
+  trait PathENPresence = Peers.traits.NodePresence {
+    listens {
+      PathBodyModel.NODE_VIEWED -> NODE_VIEWED
+      *.KNOWLEDGE_TOUCH_NODE_RESULT -> PRESENCE_TOUCHED when (= ?key (str/concat @config.callScope "|" @config.callName "|PRESENCE_TOUCHED"))
+      *.KNOWLEDGE_FAILED -> PRESENCE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PRESENCE_TOUCHED"))
+    }
+  }
+  trait PathENAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      PathENAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      PathENAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      PathENAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      PathENAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      PathENAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      PathENAssistant.SESSION_ASK_PRESSED -> ASK
+      PathENAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      PathENAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      PathENAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      PathENAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      PathENAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+  }
+
+  trait PathENAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      PathENAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "Hi, I'm your learning companion. Ask about your paths or what to study next."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait PathENAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      *.PEERS_PANEL_OPEN -> LAUNCHER_OPEN
+      *.PEERS_PANEL_DONE -> LAUNCHER_CLOSE
+      PathENAssistantDock.OPEN_PRESSED -> OPEN
+      PathENAssistantDock.CLOSE_PRESSED -> CLOSE
+      PathENAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait PathENAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.PathENAssistant
+      headingTrait: @trait.PathENPeers
+      headings: [{ key: "peers", title: "Learn with others" }]
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      PathENAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital PathAR = Path.orbitals.KflowPath {
+  config { pathPrefix: "/ar" }
+  pages { "/paths/:graphId": "/ar/paths/:graphId" -> PathARPeers, ConnectionENKflowPeopleBridge, PathAROriginator, PathAROriginatorLlm, PathAROriginatorChatRequest, PathAROriginatorChatHttp, PathAROriginatorWiki, PathAROriginatorWikiFetch, PathARPresence, PathARAssistantModel, PathARAssistant, PathARAssistantDock,PathARAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait PathARPeers = Peers.traits.PeerFinder {}
+  trait PathAROriginator = Peers.traits.OriginatorResolver {}
+  trait PathAROriginatorLlm = Peers.traits.OriginatorLlm {}
+  trait PathAROriginatorChatRequest = Peers.traits.OriginatorChatRequest {}
+  trait PathAROriginatorChatHttp = Peers.traits.OriginatorChatHttp {}
+  trait PathAROriginatorWiki = Peers.traits.OriginatorWiki {}
+  trait PathAROriginatorWikiFetch = Peers.traits.OriginatorWikiFetch {}
+  trait PathARPresence = Peers.traits.NodePresence {
+    listens {
+      PathBodyModel.NODE_VIEWED -> NODE_VIEWED
+      *.KNOWLEDGE_TOUCH_NODE_RESULT -> PRESENCE_TOUCHED when (= ?key (str/concat @config.callScope "|" @config.callName "|PRESENCE_TOUCHED"))
+      *.KNOWLEDGE_FAILED -> PRESENCE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PRESENCE_TOUCHED"))
+    }
+  }
+  trait PathARAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      PathARAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      PathARAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      PathARAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      PathARAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      PathARAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      PathARAssistant.SESSION_ASK_PRESSED -> ASK
+      PathARAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      PathARAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      PathARAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      PathARAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      PathARAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+  }
+
+  trait PathARAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      PathARAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "مرحباً، أنا رفيقك في التعلم. اسألني عن مساراتك أو عمّا تدرسه تالياً."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait PathARAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      *.PEERS_PANEL_OPEN -> LAUNCHER_OPEN
+      *.PEERS_PANEL_DONE -> LAUNCHER_CLOSE
+      PathARAssistantDock.OPEN_PRESSED -> OPEN
+      PathARAssistantDock.CLOSE_PRESSED -> CLOSE
+      PathARAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait PathARAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.PathARAssistant
+      headingTrait: @trait.PathARPeers
+      headings: [{ key: "peers", title: "تعلّم مع الآخرين" }]
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      PathARAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital PathSL = Path.orbitals.KflowPath {
+  config { pathPrefix: "/sl" }
+  pages { "/paths/:graphId": "/sl/paths/:graphId" -> PathSLPeers, ConnectionENKflowPeopleBridge, PathSLOriginator, PathSLOriginatorLlm, PathSLOriginatorChatRequest, PathSLOriginatorChatHttp, PathSLOriginatorWiki, PathSLOriginatorWikiFetch, PathSLPresence, PathSLAssistantModel, PathSLAssistant, PathSLAssistantDock,PathSLAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait PathSLPeers = Peers.traits.PeerFinder {}
+  trait PathSLOriginator = Peers.traits.OriginatorResolver {}
+  trait PathSLOriginatorLlm = Peers.traits.OriginatorLlm {}
+  trait PathSLOriginatorChatRequest = Peers.traits.OriginatorChatRequest {}
+  trait PathSLOriginatorChatHttp = Peers.traits.OriginatorChatHttp {}
+  trait PathSLOriginatorWiki = Peers.traits.OriginatorWiki {}
+  trait PathSLOriginatorWikiFetch = Peers.traits.OriginatorWikiFetch {}
+  trait PathSLPresence = Peers.traits.NodePresence {
+    listens {
+      PathBodyModel.NODE_VIEWED -> NODE_VIEWED
+      *.KNOWLEDGE_TOUCH_NODE_RESULT -> PRESENCE_TOUCHED when (= ?key (str/concat @config.callScope "|" @config.callName "|PRESENCE_TOUCHED"))
+      *.KNOWLEDGE_FAILED -> PRESENCE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PRESENCE_TOUCHED"))
+    }
+  }
+  trait PathSLAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      PathSLAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      PathSLAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      PathSLAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      PathSLAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      PathSLAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      PathSLAssistant.SESSION_ASK_PRESSED -> ASK
+      PathSLAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      PathSLAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      PathSLAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      PathSLAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      PathSLAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+  }
+
+  trait PathSLAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      PathSLAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "Pozdravljen, sem tvoj učni spremljevalec. Vprašaj me o svojih poteh ali kaj naj študiraš naprej."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait PathSLAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      *.PEERS_PANEL_OPEN -> LAUNCHER_OPEN
+      *.PEERS_PANEL_DONE -> LAUNCHER_CLOSE
+      PathSLAssistantDock.OPEN_PRESSED -> OPEN
+      PathSLAssistantDock.CLOSE_PRESSED -> CLOSE
+      PathSLAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait PathSLAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.PathSLAssistant
+      headingTrait: @trait.PathSLPeers
+      headings: [{ key: "peers", title: "Uči se z drugimi" }]
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      PathSLAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital LessonEN = Lesson.orbitals.KflowLesson {
+  traits {
+    LessonBody {
+      config { companion: true }
+    }
+    LessonBodyModel {
+      config { companion: true }
+    }
+    LessonPanel {
+      config {
+        button: true
+        contentTrait: @trait.LessonENAssistant
+        title: "KFlow companion"
+        label: "Open the companion"
+        icon: sparkles
+      }
+    }
+    LessonPanelBody {
+      config {
+        peersTrait: @trait.LessonENPeers
+      }
+    }
+  }
+  pages { "/paths/:graphId/concepts/:routeKey": "/paths/:graphId/concepts/:routeKey" -> LessonENPeers, ConnectionENKflowPeopleBridge, LessonENOriginator, LessonENOriginatorLlm, LessonENOriginatorChatRequest, LessonENOriginatorChatHttp, LessonENOriginatorWiki, LessonENOriginatorWikiFetch, LessonENPresence, LessonENAssistantModel, LessonENAssistant, NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait LessonENPeers = Peers.traits.PeerFinder {}
+  trait LessonENOriginator = Peers.traits.OriginatorResolver {}
+  trait LessonENOriginatorLlm = Peers.traits.OriginatorLlm {}
+  trait LessonENOriginatorChatRequest = Peers.traits.OriginatorChatRequest {}
+  trait LessonENOriginatorChatHttp = Peers.traits.OriginatorChatHttp {}
+  trait LessonENOriginatorWiki = Peers.traits.OriginatorWiki {}
+  trait LessonENOriginatorWikiFetch = Peers.traits.OriginatorWikiFetch {}
+  trait LessonENPresence = Peers.traits.NodePresence {
+    listens {
+      LessonBodyModel.NODE_VIEWED -> NODE_VIEWED
+      *.KNOWLEDGE_TOUCH_NODE_RESULT -> PRESENCE_TOUCHED when (= ?key (str/concat @config.callScope "|" @config.callName "|PRESENCE_TOUCHED"))
+      *.KNOWLEDGE_FAILED -> PRESENCE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PRESENCE_TOUCHED"))
+    }
+  }
+  trait LessonENAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      LessonENAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      LessonENAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      LessonENAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      LessonENAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      LessonENAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      LessonENAssistant.SESSION_ASK_PRESSED -> ASK
+      LessonENAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      LessonENAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      LessonENAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      LessonENAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      LessonENAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+  }
+
+  trait LessonENAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      LessonENAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "Hi, I'm your learning companion. Ask about your paths or what to study next."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+
+}
+
+orbital LessonAR = Lesson.orbitals.KflowLesson {
+  traits {
+    LessonBody {
+      config { companion: true }
+    }
+    LessonBodyModel {
+      config { companion: true }
+    }
+    LessonPanel {
+      config {
+        button: true
+        contentTrait: @trait.LessonARAssistant
+        title: "KFlow companion"
+        label: "Open the companion"
+        icon: sparkles
+      }
+    }
+    LessonPanelBody {
+      config {
+        peersTrait: @trait.LessonARPeers
+      }
+    }
+  }
+  config { pathPrefix: "/ar" }
+  pages { "/paths/:graphId/concepts/:routeKey": "/ar/paths/:graphId/concepts/:routeKey" -> LessonARPeers, ConnectionENKflowPeopleBridge, LessonAROriginator, LessonAROriginatorLlm, LessonAROriginatorChatRequest, LessonAROriginatorChatHttp, LessonAROriginatorWiki, LessonAROriginatorWikiFetch, LessonARPresence, LessonARAssistantModel, LessonARAssistant, NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait LessonARPeers = Peers.traits.PeerFinder {}
+  trait LessonAROriginator = Peers.traits.OriginatorResolver {}
+  trait LessonAROriginatorLlm = Peers.traits.OriginatorLlm {}
+  trait LessonAROriginatorChatRequest = Peers.traits.OriginatorChatRequest {}
+  trait LessonAROriginatorChatHttp = Peers.traits.OriginatorChatHttp {}
+  trait LessonAROriginatorWiki = Peers.traits.OriginatorWiki {}
+  trait LessonAROriginatorWikiFetch = Peers.traits.OriginatorWikiFetch {}
+  trait LessonARPresence = Peers.traits.NodePresence {
+    listens {
+      LessonBodyModel.NODE_VIEWED -> NODE_VIEWED
+      *.KNOWLEDGE_TOUCH_NODE_RESULT -> PRESENCE_TOUCHED when (= ?key (str/concat @config.callScope "|" @config.callName "|PRESENCE_TOUCHED"))
+      *.KNOWLEDGE_FAILED -> PRESENCE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PRESENCE_TOUCHED"))
+    }
+  }
+  trait LessonARAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      LessonARAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      LessonARAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      LessonARAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      LessonARAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      LessonARAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      LessonARAssistant.SESSION_ASK_PRESSED -> ASK
+      LessonARAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      LessonARAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      LessonARAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      LessonARAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      LessonARAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+  }
+
+  trait LessonARAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      LessonARAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "مرحباً، أنا رفيقك في التعلم. اسألني عن مساراتك أو عمّا تدرسه تالياً."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+
+}
+
+orbital LessonSL = Lesson.orbitals.KflowLesson {
+  traits {
+    LessonBody {
+      config { companion: true }
+    }
+    LessonBodyModel {
+      config { companion: true }
+    }
+    LessonPanel {
+      config {
+        button: true
+        contentTrait: @trait.LessonSLAssistant
+        title: "KFlow companion"
+        label: "Open the companion"
+        icon: sparkles
+      }
+    }
+    LessonPanelBody {
+      config {
+        peersTrait: @trait.LessonSLPeers
+      }
+    }
+  }
+  config { pathPrefix: "/sl" }
+  pages { "/paths/:graphId/concepts/:routeKey": "/sl/paths/:graphId/concepts/:routeKey" -> LessonSLPeers, ConnectionENKflowPeopleBridge, LessonSLOriginator, LessonSLOriginatorLlm, LessonSLOriginatorChatRequest, LessonSLOriginatorChatHttp, LessonSLOriginatorWiki, LessonSLOriginatorWikiFetch, LessonSLPresence, LessonSLAssistantModel, LessonSLAssistant, NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait LessonSLPeers = Peers.traits.PeerFinder {}
+  trait LessonSLOriginator = Peers.traits.OriginatorResolver {}
+  trait LessonSLOriginatorLlm = Peers.traits.OriginatorLlm {}
+  trait LessonSLOriginatorChatRequest = Peers.traits.OriginatorChatRequest {}
+  trait LessonSLOriginatorChatHttp = Peers.traits.OriginatorChatHttp {}
+  trait LessonSLOriginatorWiki = Peers.traits.OriginatorWiki {}
+  trait LessonSLOriginatorWikiFetch = Peers.traits.OriginatorWikiFetch {}
+  trait LessonSLPresence = Peers.traits.NodePresence {
+    listens {
+      LessonBodyModel.NODE_VIEWED -> NODE_VIEWED
+      *.KNOWLEDGE_TOUCH_NODE_RESULT -> PRESENCE_TOUCHED when (= ?key (str/concat @config.callScope "|" @config.callName "|PRESENCE_TOUCHED"))
+      *.KNOWLEDGE_FAILED -> PRESENCE_FAILED when (= ?key (str/concat @config.callScope "|" @config.callName "|PRESENCE_TOUCHED"))
+    }
+  }
+  trait LessonSLAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      LessonSLAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      LessonSLAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      LessonSLAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      LessonSLAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      LessonSLAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      LessonSLAssistant.SESSION_ASK_PRESSED -> ASK
+      LessonSLAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      LessonSLAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      LessonSLAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      LessonSLAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      LessonSLAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+  }
+
+  trait LessonSLAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      LessonSLAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "Pozdravljen, sem tvoj učni spremljevalec. Vprašaj me o svojih poteh ali kaj naj študiraš naprej."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+
+}
+
+orbital ImportEN = Import.orbitals.KflowImportOrbital {
+  pages {
+    "/import": "/import" -> ImportENAssistantModel, ImportENAssistant, ImportENAssistantDock,ImportENAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated]
+    "/import/ai": "/import/ai" -> ImportENAssistantModel, ImportENAssistant, ImportENAssistantDock,ImportENAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated]
+  }
+  trait ImportENAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      ImportENAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      ImportENAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      ImportENAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      ImportENAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      ImportENAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      ImportENAssistant.SESSION_ASK_PRESSED -> ASK
+      ImportENAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      ImportENAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      ImportENAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      ImportENAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      ImportENAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+    config {
+      pageNames: [{ path: "/import", label: "Import" }]
+    }
+  }
+
+  trait ImportENAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      ImportENAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "Hi, I'm your learning companion. Ask about your paths or what to study next."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait ImportENAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      ImportENAssistantDock.OPEN_PRESSED -> OPEN
+      ImportENAssistantDock.CLOSE_PRESSED -> CLOSE
+      ImportENAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait ImportENAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.ImportENAssistant
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      ImportENAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital ImportAR = Import.orbitals.KflowImportOrbital {
+  config { pathPrefix: "/ar" }
+  pages {
+    "/import": "/ar/import" -> ImportARAssistantModel, ImportARAssistant, ImportARAssistantDock,ImportARAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated]
+    "/import/ai": "/ar/import/ai" -> ImportARAssistantModel, ImportARAssistant, ImportARAssistantDock,ImportARAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated]
+  }
+  trait ImportARAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      ImportARAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      ImportARAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      ImportARAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      ImportARAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      ImportARAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      ImportARAssistant.SESSION_ASK_PRESSED -> ASK
+      ImportARAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      ImportARAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      ImportARAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      ImportARAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      ImportARAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+    config {
+      pageNames: [{ path: "/ar/import", label: "استيراد" }]
+    }
+  }
+
+  trait ImportARAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      ImportARAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "مرحباً، أنا رفيقك في التعلم. اسألني عن مساراتك أو عمّا تدرسه تالياً."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait ImportARAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      ImportARAssistantDock.OPEN_PRESSED -> OPEN
+      ImportARAssistantDock.CLOSE_PRESSED -> CLOSE
+      ImportARAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait ImportARAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.ImportARAssistant
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      ImportARAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital ImportSL = Import.orbitals.KflowImportOrbital {
+  config { pathPrefix: "/sl" }
+  pages {
+    "/import": "/sl/import" -> ImportSLAssistantModel, ImportSLAssistant, ImportSLAssistantDock,ImportSLAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated]
+    "/import/ai": "/sl/import/ai" -> ImportSLAssistantModel, ImportSLAssistant, ImportSLAssistantDock,ImportSLAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated]
+  }
+  trait ImportSLAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      ImportSLAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      ImportSLAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      ImportSLAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      ImportSLAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      ImportSLAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      ImportSLAssistant.SESSION_ASK_PRESSED -> ASK
+      ImportSLAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      ImportSLAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      ImportSLAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      ImportSLAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      ImportSLAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+    config {
+      pageNames: [{ path: "/sl/import", label: "Uvoz" }]
+    }
+  }
+
+  trait ImportSLAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      ImportSLAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "Pozdravljen, sem tvoj učni spremljevalec. Vprašaj me o svojih poteh ali kaj naj študiraš naprej."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait ImportSLAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      ImportSLAssistantDock.OPEN_PRESSED -> OPEN
+      ImportSLAssistantDock.CLOSE_PRESSED -> CLOSE
+      ImportSLAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait ImportSLAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.ImportSLAssistant
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      ImportSLAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital SettingsEN = Settings.orbitals.KflowSettings {
+  pages { "/settings": "/settings" -> SettingsENAssistantModel, SettingsENAssistant, SettingsENAssistantDock,SettingsENAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait SettingsENAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      SettingsENAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      SettingsENAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      SettingsENAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      SettingsENAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      SettingsENAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      SettingsENAssistant.SESSION_ASK_PRESSED -> ASK
+      SettingsENAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      SettingsENAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      SettingsENAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      SettingsENAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      SettingsENAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+    config {
+      pageNames: [{ path: "/settings", label: "Settings" }]
+    }
+  }
+
+  trait SettingsENAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      SettingsENAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "Hi, I'm your learning companion. Ask about your paths or what to study next."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait SettingsENAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      SettingsENAssistantDock.OPEN_PRESSED -> OPEN
+      SettingsENAssistantDock.CLOSE_PRESSED -> CLOSE
+      SettingsENAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait SettingsENAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.SettingsENAssistant
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      SettingsENAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital SettingsAR = Settings.orbitals.KflowSettings {
+  config { pathPrefix: "/ar" }
+  pages { "/settings": "/ar/settings" -> SettingsARAssistantModel, SettingsARAssistant, SettingsARAssistantDock,SettingsARAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait SettingsARAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      SettingsARAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      SettingsARAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      SettingsARAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      SettingsARAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      SettingsARAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      SettingsARAssistant.SESSION_ASK_PRESSED -> ASK
+      SettingsARAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      SettingsARAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      SettingsARAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      SettingsARAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      SettingsARAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+    config {
+      pageNames: [{ path: "/ar/settings", label: "الإعدادات" }]
+    }
+  }
+
+  trait SettingsARAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      SettingsARAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "مرحباً، أنا رفيقك في التعلم. اسألني عن مساراتك أو عمّا تدرسه تالياً."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait SettingsARAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      SettingsARAssistantDock.OPEN_PRESSED -> OPEN
+      SettingsARAssistantDock.CLOSE_PRESSED -> CLOSE
+      SettingsARAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait SettingsARAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.SettingsARAssistant
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      SettingsARAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital SettingsSL = Settings.orbitals.KflowSettings {
+  config { pathPrefix: "/sl" }
+  pages { "/settings": "/sl/settings" -> SettingsSLAssistantModel, SettingsSLAssistant, SettingsSLAssistantDock,SettingsSLAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait SettingsSLAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      SettingsSLAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      SettingsSLAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      SettingsSLAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      SettingsSLAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      SettingsSLAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      SettingsSLAssistant.SESSION_ASK_PRESSED -> ASK
+      SettingsSLAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      SettingsSLAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      SettingsSLAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      SettingsSLAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      SettingsSLAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+    config {
+      pageNames: [{ path: "/sl/settings", label: "Nastavitve" }]
+    }
+  }
+
+  trait SettingsSLAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      SettingsSLAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "Pozdravljen, sem tvoj učni spremljevalec. Vprašaj me o svojih poteh ali kaj naj študiraš naprej."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait SettingsSLAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      SettingsSLAssistantDock.OPEN_PRESSED -> OPEN
+      SettingsSLAssistantDock.CLOSE_PRESSED -> CLOSE
+      SettingsSLAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait SettingsSLAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.SettingsSLAssistant
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      SettingsSLAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital SearchEN = Search.orbitals.KflowSearch {
+  pages { "/search/:q": "/search/:q" -> SearchENAssistantModel, SearchENAssistant, SearchENAssistantDock,SearchENAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait SearchENAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      SearchENAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      SearchENAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      SearchENAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      SearchENAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      SearchENAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      SearchENAssistant.SESSION_ASK_PRESSED -> ASK
+      SearchENAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      SearchENAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      SearchENAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      SearchENAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      SearchENAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+    config {
+      pageNames: [{ path: "/search", label: "Search" }]
+    }
+  }
+
+  trait SearchENAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      SearchENAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "Hi, I'm your learning companion. Ask about your paths or what to study next."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait SearchENAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      SearchENAssistantDock.OPEN_PRESSED -> OPEN
+      SearchENAssistantDock.CLOSE_PRESSED -> CLOSE
+      SearchENAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait SearchENAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.SearchENAssistant
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      SearchENAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital SearchAR = Search.orbitals.KflowSearch {
+  config { pathPrefix: "/ar" }
+  pages { "/search/:q": "/ar/search/:q" -> SearchARAssistantModel, SearchARAssistant, SearchARAssistantDock,SearchARAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait SearchARAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      SearchARAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      SearchARAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      SearchARAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      SearchARAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      SearchARAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      SearchARAssistant.SESSION_ASK_PRESSED -> ASK
+      SearchARAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      SearchARAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      SearchARAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      SearchARAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      SearchARAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+    config {
+      pageNames: [{ path: "/ar/search", label: "البحث" }]
+    }
+  }
+
+  trait SearchARAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      SearchARAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "مرحباً، أنا رفيقك في التعلم. اسألني عن مساراتك أو عمّا تدرسه تالياً."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait SearchARAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      SearchARAssistantDock.OPEN_PRESSED -> OPEN
+      SearchARAssistantDock.CLOSE_PRESSED -> CLOSE
+      SearchARAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait SearchARAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.SearchARAssistant
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      SearchARAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital SearchSL = Search.orbitals.KflowSearch {
+  config { pathPrefix: "/sl" }
+  pages { "/search/:q": "/sl/search/:q" -> SearchSLAssistantModel, SearchSLAssistant, SearchSLAssistantDock,SearchSLAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait SearchSLAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      SearchSLAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      SearchSLAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      SearchSLAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      SearchSLAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      SearchSLAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      SearchSLAssistant.SESSION_ASK_PRESSED -> ASK
+      SearchSLAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      SearchSLAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      SearchSLAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      SearchSLAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      SearchSLAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+    config {
+      pageNames: [{ path: "/sl/search", label: "Iskanje" }]
+    }
+  }
+
+  trait SearchSLAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      SearchSLAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "Pozdravljen, sem tvoj učni spremljevalec. Vprašaj me o svojih poteh ali kaj naj študiraš naprej."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait SearchSLAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      SearchSLAssistantDock.OPEN_PRESSED -> OPEN
+      SearchSLAssistantDock.CLOSE_PRESSED -> CLOSE
+      SearchSLAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait SearchSLAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.SearchSLAssistant
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      SearchSLAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital ConnectionEN = Connection.orbitals.KflowConnection {
+  pages { "/connections/:id": "/connections/:id" -> ConnectionENAssistantModel, ConnectionENAssistant, ConnectionENAssistantDock,ConnectionENAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait ConnectionENAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      ConnectionENAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      ConnectionENAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      ConnectionENAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      ConnectionENAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      ConnectionENAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      ConnectionENAssistant.SESSION_ASK_PRESSED -> ASK
+      ConnectionENAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      ConnectionENAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      ConnectionENAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      ConnectionENAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      ConnectionENAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+    config {
+      pageNames: [{ path: "/connections/:id", label: "Connection" }]
+    }
+  }
+
+  trait ConnectionENAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      ConnectionENAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "Hi, I'm your learning companion. Ask about your paths or what to study next."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait ConnectionENAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      ConnectionENAssistantDock.OPEN_PRESSED -> OPEN
+      ConnectionENAssistantDock.CLOSE_PRESSED -> CLOSE
+      ConnectionENAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait ConnectionENAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.ConnectionENAssistant
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      ConnectionENAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital ConnectionAR = Connection.orbitals.KflowConnection {
+  config { pathPrefix: "/ar" }
+  pages { "/connections/:id": "/ar/connections/:id" -> ConnectionARAssistantModel, ConnectionARAssistant, ConnectionARAssistantDock,ConnectionARAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait ConnectionARAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      ConnectionARAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      ConnectionARAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      ConnectionARAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      ConnectionARAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      ConnectionARAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      ConnectionARAssistant.SESSION_ASK_PRESSED -> ASK
+      ConnectionARAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      ConnectionARAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      ConnectionARAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      ConnectionARAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      ConnectionARAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+    config {
+      pageNames: [{ path: "/ar/connections/:id", label: "الاتصال" }]
+    }
+  }
+
+  trait ConnectionARAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      ConnectionARAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "مرحباً، أنا رفيقك في التعلم. اسألني عن مساراتك أو عمّا تدرسه تالياً."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait ConnectionARAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      ConnectionARAssistantDock.OPEN_PRESSED -> OPEN
+      ConnectionARAssistantDock.CLOSE_PRESSED -> CLOSE
+      ConnectionARAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait ConnectionARAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.ConnectionARAssistant
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      ConnectionARAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital ConnectionSL = Connection.orbitals.KflowConnection {
+  config { pathPrefix: "/sl" }
+  pages { "/connections/:id": "/sl/connections/:id" -> ConnectionSLAssistantModel, ConnectionSLAssistant, ConnectionSLAssistantDock,ConnectionSLAssistantDockModel,NudgesAgentSuggestionInboxModel,NudgesAgentSuggestionInbox, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait ConnectionSLAssistantModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      ConnectionSLAssistant.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      ConnectionSLAssistant.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      ConnectionSLAssistant.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      ConnectionSLAssistant.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      ConnectionSLAssistant.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      ConnectionSLAssistant.SESSION_ASK_PRESSED -> ASK
+      ConnectionSLAssistant.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      ConnectionSLAssistant.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      ConnectionSLAssistant.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      ConnectionSLAssistant.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      ConnectionSLAssistant.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
+    config {
+      pageNames: [{ path: "/sl/connections/:id", label: "Povezava" }]
+    }
+  }
+
+  trait ConnectionSLAssistant = AgentSession.traits.AgentConversation {
+    listens {
+      ConnectionSLAssistantModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+    config {
+      emptyTitle: "Pozdravljen, sem tvoj učni spremljevalec. Vprašaj me o svojih poteh ali kaj naj študiraš naprej."
+      links: [{ label: "Full page", href: "/companion" }]
+    }
+  }
+  trait ConnectionSLAssistantDockModel = Launcher.traits.PanelLauncherModel {
+    listens {
+      *.ASSISTANT_OPEN -> LAUNCHER_OPEN
+      ConnectionSLAssistantDock.OPEN_PRESSED -> OPEN
+      ConnectionSLAssistantDock.CLOSE_PRESSED -> CLOSE
+      ConnectionSLAssistantDock.HINT_HUSHED_PRESSED -> HINT_HUSHED
+    }
+  }
+  trait ConnectionSLAssistantDock = Launcher.traits.PanelLauncher {
+    config {
+      contentTrait: @trait.ConnectionSLAssistant
+      title: "KFlow companion"
+      label: "Open the companion"
+      icon: sparkles
+    }
+    listens {
+      ConnectionSLAssistantDockModel.PANEL_SCENE -> PANEL_SCENE
+    }
+  }
+}
+
+orbital Learner = Companion.orbitals.KflowCompanionRecords {
+  pages { "/companion/activity": "/companion/activity" -> RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  listens {
+    Api.ServerBinding.IDENTITY_BOUND -> PersonaBinding.BINDER_BOUND
+    Api.ServerBinding.IDENTITY_REFUSED -> PersonaBinding.BINDER_REFUSED
+    Api.ServerBinding.IDENTITY_ANONYMOUS -> PersonaBinding.BINDER_ANONYMOUS
+  }
+}
+
+orbital KflowCompanionEN = Companion.orbitals.KflowCompanion {
+  entities {
+    CompanionSuggestion: LearnerKflowSuggestion
+    CompanionRun: LearnerKflowAssistantRun
+  }
+  pages {
+    "/companion": "/companion" -> AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate, NudgesAgentSuggestionProposer,NudgesAgentSuggestionTrigger, NudgesAgentSuggestionRunner, NudgesAgentSuggestionLoop, NudgesAgentSuggestionLlm, NudgesSuggestChatRequest, NudgesSuggestChatRequestDelay, NudgesSuggestChatRequestDeadline, NudgesSuggestChatHttpFrame, NudgesSuggestChatHttp, KflowSuggestionRecordsAgentSuggestionRetention, KflowSuggestionRecordsAgentSuggestionRunRetention [access: authenticated]
+    "/companion/:tab": "/companion/:tab" -> AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate, NudgesAgentSuggestionProposer,NudgesAgentSuggestionTrigger, NudgesAgentSuggestionRunner, NudgesAgentSuggestionLoop, NudgesAgentSuggestionLlm, NudgesSuggestChatRequest, NudgesSuggestChatRequestDelay, NudgesSuggestChatRequestDeadline, NudgesSuggestChatHttpFrame, NudgesSuggestChatHttp, KflowSuggestionRecordsAgentSuggestionRetention, KflowSuggestionRecordsAgentSuggestionRunRetention [access: authenticated]
+  }
+}
+
+orbital KflowCompanionAR = Companion.orbitals.KflowCompanion {
+  config { pathPrefix: "/ar" }
+  entities {
+    CompanionSuggestion: LearnerKflowSuggestion
+    CompanionRun: LearnerKflowAssistantRun
+  }
+  pages {
+    "/companion": "/ar/companion" -> AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate, NudgesAgentSuggestionProposer,NudgesAgentSuggestionTrigger, NudgesAgentSuggestionRunner, NudgesAgentSuggestionLoop, NudgesAgentSuggestionLlm, NudgesSuggestChatRequest, NudgesSuggestChatRequestDelay, NudgesSuggestChatRequestDeadline, NudgesSuggestChatHttpFrame, NudgesSuggestChatHttp, KflowSuggestionRecordsAgentSuggestionRetention, KflowSuggestionRecordsAgentSuggestionRunRetention [access: authenticated]
+    "/companion/:tab": "/ar/companion/:tab" -> AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate, NudgesAgentSuggestionProposer,NudgesAgentSuggestionTrigger, NudgesAgentSuggestionRunner, NudgesAgentSuggestionLoop, NudgesAgentSuggestionLlm, NudgesSuggestChatRequest, NudgesSuggestChatRequestDelay, NudgesSuggestChatRequestDeadline, NudgesSuggestChatHttpFrame, NudgesSuggestChatHttp, KflowSuggestionRecordsAgentSuggestionRetention, KflowSuggestionRecordsAgentSuggestionRunRetention [access: authenticated]
+  }
+}
+
+orbital KflowCompanionSL = Companion.orbitals.KflowCompanion {
+  config { pathPrefix: "/sl" }
+  entities {
+    CompanionSuggestion: LearnerKflowSuggestion
+    CompanionRun: LearnerKflowAssistantRun
+  }
+  pages {
+    "/companion": "/sl/companion" -> AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate, NudgesAgentSuggestionProposer,NudgesAgentSuggestionTrigger, NudgesAgentSuggestionRunner, NudgesAgentSuggestionLoop, NudgesAgentSuggestionLlm, NudgesSuggestChatRequest, NudgesSuggestChatRequestDelay, NudgesSuggestChatRequestDeadline, NudgesSuggestChatHttpFrame, NudgesSuggestChatHttp, KflowSuggestionRecordsAgentSuggestionRetention, KflowSuggestionRecordsAgentSuggestionRunRetention [access: authenticated]
+    "/companion/:tab": "/sl/companion/:tab" -> AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate, NudgesAgentSuggestionProposer,NudgesAgentSuggestionTrigger, NudgesAgentSuggestionRunner, NudgesAgentSuggestionLoop, NudgesAgentSuggestionLlm, NudgesSuggestChatRequest, NudgesSuggestChatRequestDelay, NudgesSuggestChatRequestDeadline, NudgesSuggestChatHttpFrame, NudgesSuggestChatHttp, KflowSuggestionRecordsAgentSuggestionRetention, KflowSuggestionRecordsAgentSuggestionRunRetention [access: authenticated]
+  }
+}
+
+orbital KflowAssistant = Agent.orbitals.AgentAssistantOrbital {
+  traits {
+    AssistantLayout {
+      config { logoSrc: "/img/kflow-favicon.svg" }
+    }
+    AssistantNavigate [server] {
+      config { pages: ["/home", "/paths/", "/search/", "/start", "/import", "/settings", "/companion"] }
+    }
+    AssistantLlm {
+      config {
+        provider: deepseek
+        basePath: "/v1"
+        model: "deepseek-v4-flash"
+      }
+    }
+    AsstChatHttp {
+      config {
+        host: "api.deepseek.com"
+        port: 443
+        tls: true
+        serverName: "api.deepseek.com"
+        credential: "DEEPSEEK_API_KEY"
+      }
+    }
+    AsstEmbedHttp {
+      config {
+        credential: "OPEN_ROUTER_API_KEY"
+      }
+    }
+    AssistantLoop [server] {
+      listens {
+        *.KFLOW_ACTION_POLICY -> TOOL_POLICY_SET
+        AssistantChatKeeper.TOOL_CONFIRM_RELAYED -> TOOL_CONFIRMED
+        AssistantChatKeeper.TOOL_DECLINE_RELAYED -> TOOL_DECLINED
+        AssistantMemory.RECALLED -> CONVERSE
+        AssistantIdentity.AGENT_IDENTITY_READY -> AgentIdentityReady
+        AssistantIdentity.AGENT_IDENTITY_REFUSED -> AgentIdentityRefused
+        AssistantIdentity.AGENT_ACTED -> AgentActed
+        AssistantIdentity.AGENT_ACT_FAILED -> AgentActFailed
+        AssistantIdentity.AGENT_LOOKED -> AgentLooked
+        AssistantIdentity.AGENT_LOOK_FAILED -> AgentLookFailed
+        AssistantLlm.LLM_TOOLS_REQUESTED -> ToolsRequested
+        AssistantLlm.LLM_TOOLS_STEP -> ToolsStep
+        AssistantLlm.LLM_CALL_TOOLS_RESULT -> ToolsReplied
+        AssistantLlm.LLM_FAILED -> ToolsFailed
+        AssistantLlm.LLM_CANCELLED -> ToolsCancelled
+        AssistantDrafts.TOOL_RESULT -> TOOL_RESULT
+        AssistantDrafts.TOOL_FAILED -> TOOL_FAILED
+        AssistantWeb.TOOL_RESULT -> TOOL_RESULT
+        AssistantWeb.TOOL_FAILED -> TOOL_FAILED
+      }
+    }
+  }
+  pages { "/assistant": "/companion/chats" -> AssistantDrafts, AssistantWeb, AnswersKflowMapCache, AnswersKflowListCache, PathStoreKflowPathPrefetch, PathStoreKflowPathBridge, ThemeKflowThemeRestore, ThemeKflowThemeKeeper, ThemeKflowThemeLocal, RecentKflowRecentSource, KflowAssistantAssistantNavigate [access: authenticated] }
+  trait AssistantDrafts = Draft.traits.AgentDraftTool {
+    config { kinds: ["lesson"] }
+  }
+  trait AssistantWeb = Web.traits.AgentWebTools {
+    listens {
+      *.PAGE_LOADED -> PAGE_LOADED
+      *.PAGE_TEXT_READ -> PAGE_TEXT_READ
+      *.PAGE_LINKS_READ -> PAGE_LINKS_READ
+      *.PAGE_CLICKED -> PAGE_CLICKED
+      *.PAGE_DOWNLOADED -> PAGE_DOWNLOADED
+      *.PAGE_FAILED -> PAGE_FAILED
+    }
+  }
+  entities {
+    AgentMessage: LearnerKflowAssistantMessage
+    AgentMemory: LearnerKflowAssistantMemory
+    AgentRun: LearnerKflowAssistantRun
+    AgentChat: LearnerKflowAssistantChat
+  }
+  config {
+    appName: "KFlow"
+    navItems: [{ label: "Home", href: "/home", icon: "house" }, { label: "New path", href: "/start", icon: "plus" }, { label: "Import", href: "/import", icon: "upload" }, { label: "Companion", href: "/companion", icon: "sparkles" }, { label: "Settings", href: "/settings", icon: "settings" }]
+    links: [{ label: "Run history", href: "/companion/activity" }]
+    runsLinks: [{ label: "Run history", href: "/companion/activity" }]
+    tools: [
+      { scope: declared, roles: ["learner"], fireAndForget: true, orbitals: ["Graph", "Paths", "Lesson", "Progress", "Goal", "Expand", "Explain", "Answer", "Social", "Enrich", "Relink", "KnowledgeEdit", "Finder", "ResearchEN", "Sharing"], tiers: ["domain"] traits: ["GraphChangeLog", "PathsPathViewer", "PathsPathLister", "PathsPathDeleter", "PathsPathArchiver", "PathsPathReorderer", "PathsPathMerger", "LessonLessonEditor", "LessonConceptDetailReader", "ProgressPreferencesFacade", "ExplainExplainer", "AnswerAnswerer", "SocialSocialFacade", "SocialPeopleFacade", "EnrichEnrichPreviewer", "EnrichEnrichApplier", "RelinkMerger", "KnowledgeEditGraphEditor", "KnowledgeEditLinker", "FinderKnowledgeSearcher", "ResearchENEvidenceQueue", "ResearchENEvidenceConceptClaims", "SharingSharingSend", "SharingSharingUnshare", "SharingSharingMentorView"], entities: [], confirmEvents: ["KNOWLEDGE_DELETE_PATH", "KNOWLEDGE_EDIT_GRAPH", "KNOWLEDGE_ENRICH_APPLY", "KNOWLEDGE_MERGE_APPLY", "KNOWLEDGE_MERGE_PATHS_APPLY", "KNOWLEDGE_APPLY_ORDER", "KNOWLEDGE_REMOVE_CONTACT", "KNOWLEDGE_SET_PROFILE", "SEND_ITEMS", "UNSHARE_PATH"] },
+      { event: Learner.KflowCompanionArxiv.ARXIV_SEARCH, fireAndForget: true, roles: ["learner"], reports: ["ARXIV_SEARCH_RESULT", "ARXIV_SEARCH_ERROR"] },
+      { event: KflowAssistant.AssistantNavigate.NAVIGATE_TO, fireAndForget: true, roles: ["learner"], reports: ["NAVIGATED", "NAVIGATE_REFUSED"] },
+      { event: Nudges.AgentSuggestionProposer.PROPOSE_SUGGESTION, fireAndForget: true, roles: ["learner"], reports: ["SUGGESTION_ADDED", "SUGGESTION_DUPLICATE", "SUGGESTION_LIMIT_REACHED", "SUGGESTION_REJECTED"] },
+      { event: KflowAssistant.AssistantWeb.OPEN_PAGE, roles: ["learner"] },
+      { event: KflowAssistant.AssistantWeb.FIND_IN_PAGE, roles: ["learner"] },
+      { event: KflowAssistant.AssistantDrafts.DRAFT_CHANGE, roles: ["learner"] }
+    ]
+    instructions: "You are KFlow's learning companion. You help the signed-in learner understand and move through their learning paths. Each path is a goal and its levels of concepts; a concept has a mastery from 0 (not started) to 3 (learned) and may have a lesson. Read before you answer: list the paths, read a path's levels, read a concept for its lesson, notes and neighbours, and read the path map to see which paths overlap. Never state a path, concept or progress fact you did not read. The last level of a path is the one that can be expanded; a concept whose prerequisites are not yet learned is a gap to fill first. When the learner asks you to act (create a goal from what they want to learn, expand a path, mark a concept learned, attach a note), do it with the tool and say what changed; a new goal starts empty, so expand it right after creating it. You can also change a path directly (rename, add or remove a concept, add or remove a prerequisite link) with the graph edit tool, delete a path, and preview then apply enrichment. To rebuild a path from a new goal, create the new goal, expand it, then delete the old path once the learner agrees. Find a path or concept by name with the search tool. Open a page for the learner with the navigate tool: /paths/<graphId> for a path, /paths/<graphId>/concepts/<routeKey> for a concept, /home, /search/<query>, /settings. Mark a concept learned only when the learner says they have learned it. When a tool reports a refusal or failure, say so plainly. Keep answers short and concrete and name the path or concept. When the learner asks you to change a lesson (rewrite it, make it simpler, regenerate it, fix a part), read the concept first, then stage the whole new lesson with DRAFT_CHANGE: target lesson:<graphId>:<conceptId> from the page context, kind lesson, a short title, and value set to the complete lesson text in Markdown with its learning tags kept intact (never a fragment). You never change a lesson yourself: say in one sentence what you staged and that they save it on the lesson page. If the request is unclear (how much to change, what level), ask one short question first. You can open a web page by its address (OPEN_PAGE) and find text in the open page (FIND_IN_PAGE) when you have the address; open only addresses the person gave or one of your tools answered, never a guess, and name the address of every page you used. You have no web search: when you would need one to find something, say so and ask for the address of a page. The learner often selects paths or concepts and asks you about them: the selected items arrive with the question as kind, id and name (a path id is its graphId; a concept id is <graphId>:<nodeId>). Ids are for your tools only: never show an id to the learner, name paths and concepts by their title. Act on exactly those items with the same tools the buttons use: merge concepts or paths (always run the preview tool first, show the merged name, summary and level outline, and apply only after the learner agrees; applying a path merge keeps their best progress and the lesson of every concept that is unchanged, so only new or changed concepts need a new lesson), link or unlink a prerequisite, suggest an order (show it, apply only on agreement), unmerge, archive or restore paths, check concepts against research (the result arrives in the bell), and send items to a contact as a copy they own or a live shared path (ask who and which, then send). Anything you change can be undone from the toast or with the undo tool; say what changed. For people: list contacts, invite someone, follow a learner, see what others who learn the same concepts learn next, and set the learner's public profile only when they ask."
+  }
+}
+
+orbital AssistantChrome = ChromeWeb.orbitals.ChromeOrbital {
+  traits {
+    ChromeDaemon {
+      config { readyPort: 9241 priority: "low" }
+    }
+    CdpHttp {
+      config { port: 9241 }
+    }
+    CdpWs {
+      config { port: 9241 }
+    }
+    ChromeIdle {
+      config { idleStopMs: 120000 }
+    }
+    Chrome {
+      config {
+        port: 9241
+        startOnNavigate: true
+        closeReused: true
+        extraArgs: ["--no-sandbox"]
+        profileDir: { anchor: "cwd" path: "data/chrome/kflow/profile" }
+        profileLockFile: { anchor: "cwd" path: "data/chrome/kflow/profile/SingletonLock" }
+        downloadDir: { anchor: "cwd" path: "data/chrome/kflow/downloads" }
+        preferencesDir: { anchor: "cwd" path: "data/chrome/kflow/profile/Default" }
+        preferencesFile: { anchor: "cwd" path: "data/chrome/kflow/profile/Default/Preferences" }
+      }
+    }
+  }
+  listens {
+    KflowAssistant.AssistantWeb.PAGE_NAVIGATE -> Chrome.PAGE_NAVIGATE
+    KflowAssistant.AssistantWeb.PAGE_TEXT -> Chrome.PAGE_TEXT
+    KflowAssistant.AssistantWeb.PAGE_LINKS -> Chrome.PAGE_LINKS
+  }
+}
+
+orbital KflowLook = Look.orbitals.RasmPage {
+  omit { "/page", Theme, Trend, Surface, Focus, Page, Cycle, Pin, ThemeEnter, ThemeBar, ThemePrev, ThemeNext, ThemeLabel, SoundPin, SoundToggle, Sound, ModePin, ModeToggle, InputKind }
+  traits {
+    Layers {
+      listens {
+        *.RASM_SYSTEM_ASK -> RASM_SYSTEM_ASK
+      }
+    }
+  }
+}
+
+orbital KflowSuggestionRecords = Suggest.orbitals.AgentSuggestionRecordsOrbital {
+  traits {
+    AgentSuggestionRetention {
+      config {
+        targetEntity: LearnerKflowSuggestion
+      }
+    }
+  }
+  omit { "/agent-suggestions/history", AgentSuggestionHistory, AgentSuggestionHistoryModel, AgentSuggestionHistoryRasm }
+  entity LearnerKflowSuggestion
+}
+
+orbital Answers = AnswerCache.orbitals.KflowAnswerCache {}
+orbital PathStore = Paths.orbitals.KflowPathStore {}
+orbital Theme = KTheme.orbitals.KflowTheme {
+  entities {
+    Learner: Learner
+  }
+}
+orbital Recent = KRecent.orbitals.KflowRecentHub {}
+orbital Icons = Icon.orbitals.ConceptIconOrbital {}
+
+orbital Nudges = Suggest.orbitals.AgentSuggestionsOrbital {
+  traits {
+    AgentSuggestionInbox {
+      listens {
+        AgentSuggestionInboxModel.SUGGESTIONS_SCENE -> SUGGESTIONS_SCENE
+      }
+    }
+    AgentSuggestionLlm {
+      config {
+        provider: deepseek
+        basePath: "/v1"
+        model: "deepseek-v4-flash"
+      }
+    }
+    SuggestChatHttp {
+      config {
+        host: "api.deepseek.com"
+        port: 443
+        tls: true
+        serverName: "api.deepseek.com"
+        credential: "DEEPSEEK_API_KEY"
+      }
+    }
+    AgentSuggestionProposer {
+      listens {
+        Value.ValueRequests.VALUE_SUGGEST -> PROPOSE_SUGGESTION
+        Relink.Relinker.RELINK_SUGGEST -> PROPOSE_SUGGESTION
+        ResearchEN.EvidenceQueue.EVIDENCE_NOTICE -> PROPOSE_SUGGESTION
+        Sharing.SharingOffers.SHARE_OFFER -> PROPOSE_SUGGESTION
+        PROPOSE_SUGGESTION -> input {
+          kind : string!
+          title : string!
+          body : string?
+          action : string?
+          href : string?
+          subject : string!
+          payload : (Map string string)?
+        }
+          @description "Propose something to the signed-in person: a kind, a title, a body that gives the reason, an optional action with its payload, an optional href, and the subject it is about (an id or slug). A proposal whose kind, action and subject were already proposed to this person is refused, whatever became of the first; so is one past the pending limit."
+          @synonyms "suggest, recommend, propose, offer"
+      }
+    }
+  }
+  omit { "/agent-suggestions" AgentSuggestionsRasm }
+  entities {
+    AgentSuggestion: LearnerKflowSuggestion
+    AgentSuggestionRun: LearnerKflowSuggestionRun
+  }
+  config {
+    kinds: [expand, study, review, connect, discover, notice, share, archive]
+    actions: ["open-path", "open-concept", "create-goal", "archive-paths", "merge-preview", "link", "accept-share"]
+    panelSlot: main
+    historyHref: "/companion/suggestions"
+    startOpen: false
+    maxSteps: 12
+    tools: [
+      { event: Nudges.AgentSuggestionProposer.PROPOSE_SUGGESTION, fireAndForget: true, roles: ["learner"], reports: ["SUGGESTION_ADDED", "SUGGESTION_DUPLICATE", "SUGGESTION_LIMIT_REACHED", "SUGGESTION_REJECTED"] },
+      { event: Paths.PathLister.KNOWLEDGE_LIST_PATHS, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_LIST_PATHS_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Paths.PathLister.KNOWLEDGE_PATH_MAP, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_PATH_MAP_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Paths.PathViewer.KNOWLEDGE_CONCEPTS_BY_LAYER, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Lesson.ConceptDetailReader.KNOWLEDGE_CONCEPT_DETAIL, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_CONCEPT_DETAIL_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Paths.TopicsReader.KNOWLEDGE_CURRENT_TOPICS, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_TOPICS_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Finder.KnowledgeSearcher.KNOWLEDGE_SEARCH, fireAndForget: true, roles: ["learner"], reports: ["KNOWLEDGE_SEARCH_RESULT", "KNOWLEDGE_FAILED"] },
+      { event: Learner.KflowCompanionArxiv.ARXIV_SEARCH, fireAndForget: true, roles: ["learner"], reports: ["ARXIV_SEARCH_RESULT", "ARXIV_SEARCH_ERROR"] }
+    ]
+    instructions: "You look at the learner's learning paths on your own and propose the next steps worth taking, one suggestion at a time. Read the paths, the path map and the levels of the paths that matter before you propose. Propose with the suggestion tool, once per suggestion, and give the reason in its body: why this matters for this learner, citing their goal, the concepts they already have and what the step unlocks; every claim must come from what you read. Kinds: expand (a path whose last level is mostly learned is ready for its next level; action open-path, subject the path id, payload graphId), study (the next concept to study, one whose prerequisites are learned; action open-concept, subject the concept id, payload graphId and conceptId), review (paths that share concepts or belong to one cluster; action open-path), connect (paths that meet at shared concepts; action open-path), discover (the learner has no paths or everything is done, or a step beyond their graph: search research papers for a deeper topic in a field they study, a link between two of their paths, or a new direction in their field, and cite the paper you read in the body; action create-goal). When a proposal is refused as a duplicate or because the inbox is full, do not propose again. Propose nothing when nothing is worth suggesting."
+    prompt: "Look at my learning paths and propose what I could do next, one suggestion at a time."
+  }
+}
+
+orbital Graph = KGraph.orbitals.KnowledgeGraphOrbital {
+  entities {
+    Learner: Learner
+  }
+  traits {
+    ConceptIndex {
+      config {
+        canonicalNearest: true
+      }
+    }
+  }
+}
+
+orbital Paths = KPaths.orbitals.KnowledgePathsOrbital {
+  entities {
+    Learner: Learner
+  }
+  traits {
+    PathLister {
+      config {
+        maxPageSize: 1000
+      }
+    }
+  }
+}
+
+orbital Courses = KCourses.orbitals.KnowledgeCoursesOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Lesson = KLesson.orbitals.KnowledgeLessonOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Progress = KProgress.orbitals.KnowledgeProgressOrbital {
+  entities {
+    Learner: Learner
+  }
+  config { modelOptions: ["deepseek-v4-flash"], defaultExpandModel: "deepseek-v4-flash", defaultExplainModel: "deepseek-v4-flash" }
+}
+
+orbital Goal = KGoal.orbitals.KnowledgeGoalOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Expand = KExpand.orbitals.KnowledgeExpandOrbital {
+  entities {
+    Learner: Learner
+  }
+  config { modelOptions: ["deepseek-v4-flash"], modelIds: ["deepseek-v4-flash"], defaultExpandModel: "deepseek-v4-flash" }
+}
+
+orbital Practice = KPractice.orbitals.KnowledgePracticeOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Explain = KExplain.orbitals.KnowledgeExplainOrbital {
+  entities {
+    Learner: Learner
+  }
+  config { modelOptions: ["deepseek-v4-flash"], modelIds: ["deepseek-v4-flash"], defaultExplainModel: "deepseek-v4-flash" }
+}
+
+orbital Answer = KAnswer.orbitals.KnowledgeAnswerOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Feed = KFeed.orbitals.KnowledgeFeedOrbital {
+  entities {
+    Learner: Learner
+  }
+  config { feedMixReview: 3, feedMixFrontier: 4, feedMixExplore: 1 }
+  listens {
+    Relink.Merger.KNOWLEDGE_CARD_CONTENT -> CardWriter.KNOWLEDGE_CARD_CONTENT
+  }
+}
+
+orbital Social = KSocial.orbitals.KnowledgeSocialOrbital {
+  entities {
+    Learner: Learner
+  }
+  config { peerWindowDays: 7 }
+}
+
+orbital Enrich = KEnrich.orbitals.KnowledgeEnrichOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Context = KContext.orbitals.KnowledgeContextOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Relink = KRelink.orbitals.KnowledgeRelinkOrbital {
+  entities {
+    Learner: Learner
+  }
+  config { nightlyOn: true }
+}
+
+orbital KnowledgeEdit = KEdit.orbitals.KnowledgeEditOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Finder = KSearch.orbitals.KnowledgeSearchOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital Value = KValue.orbitals.KnowledgeValueOrbital {
+  entities {
+    Learner: Learner
+    ConceptClaim: ResearchENKflowClaim
+  }
+  config { nightlyOn: true }
+}
+
+orbital Sharing = KShare.orbitals.KflowSharing {
+  omit { "/courses" "/read/:courseId" "/read/:courseId/concepts/:routeKey" "/join/:courseId/:routeKey" SharingCourses SharingCoursesModel SharingAccept SharingRefresh SharingPublish SharingInvite SharingProgress SharingConnect SharingConnectOpen SharingRead SharingReadModel SharingReadParse SharingJoin SharingJoinModel }
+  entities { Learner: Learner }
+}
+
+orbital ResearchEN = Evidence.orbitals.KflowEvidence {
+  entities { Learner: Learner }
+}
+
+orbital Import = KImport.orbitals.KnowledgeImportOrbital {
+  entities {
+    Learner: Learner
+  }
+}
+
+orbital NotFound {
+  entity NotFoundView [runtime] {
+    id : string!
+  }
+  trait NotFoundHero = Hero.traits.HeroRender -> NotFoundView {
+    config {
+      look: header
+      headline: "Page not found"
+      lede: "There is nothing at this address. It may have moved, or the link may be mistyped."
+      primaryLabel: "Go to KFlow"
+      primaryHref: "/"
+    }
+  }
+  trait BootLoader = LoaderAtom.traits.RasmLoader {
+    config {
+      quotes: ["loader.loading"]
+      status: false
+      background: "#070b1a"
+      foreground: "#e6e9f5"
+    }
+  }
+  page "/not-found" -> NotFoundHero, BootLoader [notFound]
+}

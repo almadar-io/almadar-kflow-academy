@@ -1,0 +1,7 @@
+{
+  "connection.back": "رجوع",
+  "connection.sendFailed": "لم يتم إرسال الرسالة.",
+  "connection.loadFailed": "تعذّر تحميل هذا النقاش.",
+  "connection.refreshFailed": "تعذّر تحديث النقاش.",
+  "connection.retry": "حاول مرة أخرى"
+}

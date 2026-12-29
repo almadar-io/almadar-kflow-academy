@@ -1,0 +1,162 @@
+app kflow-story-guide [
+  locales: [en, ar, sl],
+  version: "1.0.0",
+  description: "kflow-story-guide: the guide of KFlow's story home, the machine its plays run through. Linky waits in the sign-up section and grows one link for every different play the visitor finishes on the path (PLAY starts a diagram the composer names, GOAL_PICK draws the picked goal's map in the goal diagram and lights it, ANSWER shows the right or wrong explanation, CLIMB lights the next rung of the ladder and shows its question, ASK shows the answer to a sentence and plays its link); each finished play also lights its piece on the path map and the links between lit pieces, and the badge piece lights once enough plays are done; INVITE, when the visitor reaches for the sign-up button, makes Linky perk up and grow at least one link toward it."
+]
+
+type DiagramLiveNode = { id : string!, name : string!, kind : string? }
+type DiagramLiveEdge = { id : string!, source : string!, target : string!, name : string? }
+type StoryRung = { ids : [string]!, key : MessageKey! }
+type StoryGoal = { id : string!, nodes : [DiagramLiveNode]!, edges : [DiagramLiveEdge]! }
+
+orbital KflowStoryGuideOrbital {
+  entity KflowStoryView [runtime] {
+    id : string!
+    level : number @description "How many links Linky has: one per different play finished (0 is the lonely dot)." = 0
+    climb : number @description "How many rungs of the ladder the reader has climbed." = 0
+    done : [string] @description "The plays the visitor has finished, each once." = []
+  }
+
+  trait Story -> KflowStoryView [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      STORY_BOOT -> ready
+        (emit RASM_MATERIAL_SET { id: @config.mascot, params: [0, 0, 0, 0], anchor: true })
+      PLAY -> ready
+        (emit RASM_ENTER { order: ?order })
+        (set @entity.done (if (array/includes @entity.done (default (array/nth ?order 0) "play")) @entity.done (array/concat @entity.done [(default (array/nth ?order 0) "play")])))
+        (set @entity.level (array/len @entity.done))
+        (emit DIAGRAM_LIGHT { id: @config.pathDiagram, ids: (array/concat (array/concat @entity.done (if (>= @entity.level @config.badgeAt) [@config.badgeId] [])) (array/map (array/filter @config.pathEdges (fn e (and (array/includes (array/concat @entity.done (if (>= @entity.level @config.badgeAt) [@config.badgeId] [])) @e.source) (array/includes (array/concat @entity.done (if (>= @entity.level @config.badgeAt) [@config.badgeId] [])) @e.target)))) (fn e @e.id))) })
+        (emit RASM_MATERIAL_SET { id: @config.mascot, params: [@entity.level, 1, 0, 0], anchor: true })
+      GOAL_PICK -> ready when (!= (array/find @config.goals (fn g (= @g.id ?goal))) null)
+        (let ((g : StoryGoal (default (array/find @config.goals (fn x (= @x.id ?goal))) { id: "", nodes: [], edges: [] })))
+          (do
+            (emit DIAGRAM_GRAPH { id: @config.goalDiagram, nodes: @g.nodes, edges: @g.edges })
+            (emit DIAGRAM_LIGHT { id: @config.goalDiagram, ids: (array/concat (array/map @g.nodes (fn n @n.id)) (array/map @g.edges (fn e @e.id))) })))
+        (set @entity.done (if (array/includes @entity.done "goal") @entity.done (array/concat @entity.done ["goal"])))
+        (set @entity.level (array/len @entity.done))
+        (emit DIAGRAM_LIGHT { id: @config.pathDiagram, ids: (array/concat (array/concat @entity.done (if (>= @entity.level @config.badgeAt) [@config.badgeId] [])) (array/map (array/filter @config.pathEdges (fn e (and (array/includes (array/concat @entity.done (if (>= @entity.level @config.badgeAt) [@config.badgeId] [])) @e.source) (array/includes (array/concat @entity.done (if (>= @entity.level @config.badgeAt) [@config.badgeId] [])) @e.target)))) (fn e @e.id))) })
+        (emit RASM_MATERIAL_SET { id: @config.mascot, params: [@entity.level, 1, 0, 0], anchor: true })
+      GOAL_PICK -> ready
+      ANSWER -> ready when (= ?right true)
+        (emit RASM_TEXT_KEY { id: @config.answerText, key: @config.rightKey })
+        (set @entity.done (if (array/includes @entity.done "answer") @entity.done (array/concat @entity.done ["answer"])))
+        (set @entity.level (array/len @entity.done))
+        (emit DIAGRAM_LIGHT { id: @config.pathDiagram, ids: (array/concat (array/concat @entity.done (if (>= @entity.level @config.badgeAt) [@config.badgeId] [])) (array/map (array/filter @config.pathEdges (fn e (and (array/includes (array/concat @entity.done (if (>= @entity.level @config.badgeAt) [@config.badgeId] [])) @e.source) (array/includes (array/concat @entity.done (if (>= @entity.level @config.badgeAt) [@config.badgeId] [])) @e.target)))) (fn e @e.id))) })
+        (emit RASM_MATERIAL_SET { id: @config.mascot, params: [@entity.level, 1, 0, 0], anchor: true })
+      ANSWER -> ready
+        (emit RASM_TEXT_KEY { id: @config.answerText, key: @config.wrongKey })
+      CLIMB -> ready when (< @entity.climb (array/len @config.ladder))
+        (set @entity.climb (+ @entity.climb 1))
+        (emit DIAGRAM_LIGHT { id: @config.ladderDiagram, ids: (array/flatten (array/map (array/take @config.ladder @entity.climb) (fn r @r.ids))) })
+        (let ((rung : StoryRung (default (as (array/nth @config.ladder (- @entity.climb 1)) StoryRung) { ids: [], key: @config.ladderStartKey })))
+          (emit RASM_TEXT_KEY { id: @config.ladderText, key: @rung.key }))
+        (set @entity.done (if (array/includes @entity.done "climb") @entity.done (array/concat @entity.done ["climb"])))
+        (set @entity.level (array/len @entity.done))
+        (emit DIAGRAM_LIGHT { id: @config.pathDiagram, ids: (array/concat (array/concat @entity.done (if (>= @entity.level @config.badgeAt) [@config.badgeId] [])) (array/map (array/filter @config.pathEdges (fn e (and (array/includes (array/concat @entity.done (if (>= @entity.level @config.badgeAt) [@config.badgeId] [])) @e.source) (array/includes (array/concat @entity.done (if (>= @entity.level @config.badgeAt) [@config.badgeId] [])) @e.target)))) (fn e @e.id))) })
+        (emit RASM_MATERIAL_SET { id: @config.mascot, params: [@entity.level, 1, 0, 0], anchor: true })
+      CLIMB -> ready
+        (set @entity.climb 0)
+        (emit DIAGRAM_LIGHT { id: @config.ladderDiagram, ids: [] })
+        (emit RASM_TEXT_KEY { id: @config.ladderText, key: @config.ladderStartKey })
+      ASK -> ready
+        (emit RASM_TEXT_KEY { id: @config.askText, key: @config.askKey })
+        (emit RASM_ENTER { order: [@config.askPlay] })
+        (set @entity.done (if (array/includes @entity.done "ask") @entity.done (array/concat @entity.done ["ask"])))
+        (set @entity.level (array/len @entity.done))
+        (emit DIAGRAM_LIGHT { id: @config.pathDiagram, ids: (array/concat (array/concat @entity.done (if (>= @entity.level @config.badgeAt) [@config.badgeId] [])) (array/map (array/filter @config.pathEdges (fn e (and (array/includes (array/concat @entity.done (if (>= @entity.level @config.badgeAt) [@config.badgeId] [])) @e.source) (array/includes (array/concat @entity.done (if (>= @entity.level @config.badgeAt) [@config.badgeId] [])) @e.target)))) (fn e @e.id))) })
+        (emit RASM_MATERIAL_SET { id: @config.mascot, params: [@entity.level, 1, 0, 0], anchor: true })
+      INVITE -> ready
+        (emit RASM_MATERIAL_SET { id: @config.mascot, params: [(math/max @entity.level 1), 1, 0, 0], anchor: true })
+    }
+
+    emits {
+      RASM_MATERIAL_SET -> external { id : string!  params : [number]!  anchor : boolean }
+        @description "Grow Linky to its level, or make it cheer."
+        @tier "primary"
+      RASM_ENTER -> external { order : [string]! }
+        @description "Play a diagram the composer named."
+      DIAGRAM_GRAPH -> external { id : string!  nodes : [DiagramLiveNode]!  edges : [DiagramLiveEdge]! }
+        @description "Draw the picked goal's map."
+      DIAGRAM_LIGHT -> external { id : string!  ids : [string]! }
+        @description "Light the boxes and arrows a play reached."
+      RASM_TEXT_KEY -> external { id : string!  key : MessageKey! }
+        @description "Show the line a play earned."
+    }
+
+    listens {
+      STORY_BOOT { }
+        @description "The surface mounted: Linky starts as one lonely dot."
+      PLAY { order : [string]! }
+        @description "Play the named diagrams and cheer."
+      GOAL_PICK { goal : string! }
+        @description "Draw the picked goal's map and cheer."
+      ANSWER { right : boolean! }
+        @description "Show the explanation for a warm-up answer."
+      CLIMB { }
+        @description "Climb one rung of the ladder."
+      ASK { }
+        @description "Answer the sentence and play its link."
+      INVITE { }
+        @description "The visitor reached for the sign-up button: Linky perks up toward it."
+    }
+
+    config {
+      mascot : string = "linky"
+        @label "Mascot"
+        @description "The placed id of Linky's material."
+      goals : [StoryGoal] = []
+        @label "Goals"
+        @description "Each goal's map, drawn in the goal diagram when it is picked."
+      goalDiagram : string = ""
+        @label "Goal diagram"
+        @description "The id of the diagram that draws a picked goal."
+      answerText : string = ""
+        @label "Answer text"
+        @description "The id of the text that shows the warm-up explanation."
+      rightKey : MessageKey = "story.right"
+        @label "Right answer line"
+        @description "The explanation shown after the right answer."
+      wrongKey : MessageKey = "story.wrong"
+        @label "Wrong answer line"
+        @description "The nudge shown after a wrong answer."
+      ladder : [StoryRung] = []
+        @label "Ladder"
+        @description "Each rung, bottom to top: the ids it lights and the question it shows."
+      ladderStartKey : MessageKey = "story.ladder"
+        @label "Ladder start line"
+        @description "The line shown when the ladder starts again."
+      ladderDiagram : string = ""
+        @label "Ladder diagram"
+        @description "The id of the ladder diagram."
+      ladderText : string = ""
+        @label "Ladder text"
+        @description "The id of the text that shows a rung's question."
+      askText : string = ""
+        @label "Answer text"
+        @description "The id of the text that shows a sentence's answer."
+      askKey : MessageKey = "story.answer"
+        @label "Answer line"
+        @description "The answer to the sentence."
+      askPlay : string = ""
+        @label "Answer diagram play"
+        @description "The play id that starts the answer's link diagram."
+      pathDiagram : string = ""
+        @label "Path map"
+        @description "The id of the map whose pieces light as plays are finished; its node ids are the play keys (the first id a PLAY names, goal, answer, climb, ask) and the badge."
+      pathEdges : [DiagramLiveEdge] = []
+        @label "Path links"
+        @description "The map's links; a link lights once both its ends are lit."
+      badgeId : string = "badge"
+        @label "Badge piece"
+        @description "The id of the map's badge piece."
+      badgeAt : number = 5
+        @label "Badge after"
+        @description "How many different plays light the badge."
+    }
+  }
+
+  page boot as KflowStoryGuideStart -> Story
+}

@@ -1,0 +1,13 @@
+{
+  "map.failed": "Couldn't read your knowledge map",
+  "map.writeFailed": "Couldn't change your knowledge map",
+  "map.cycle": "That link would make a concept depend on itself",
+  "map.alreadyLinked": "Those concepts are already linked",
+  "map.mergeTitle": "Merge these?",
+  "map.mergeMessage": "The two become one and the preview links show what joins. You can undo it.",
+  "map.cancel": "Cancel",
+  "map.merge": "Merge",
+  "map.detailProgress": "Learned: {value}",
+  "map.detailNext": "Next: {value}",
+  "map.detailPrereqs": "Prerequisites: {value}"
+}

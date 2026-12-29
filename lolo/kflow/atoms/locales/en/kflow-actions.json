@@ -1,0 +1,15 @@
+{
+  "organize.pathAsk": "Ask companion",
+  "organize.pathMerge": "Merge",
+  "organize.pathCheck": "Check claims",
+  "organize.pathSend": "Send",
+  "organize.pathArchive": "Archive",
+  "organize.pathRestore": "Restore",
+  "organize.conceptAsk": "Ask companion",
+  "organize.conceptMerge": "Merge",
+  "organize.conceptCheck": "Check claims",
+  "organize.conceptSend": "Send",
+  "organize.pathMergeTip": "These paths are connected: they share or link concepts. Merge them into one regenerated path?",
+  "organize.pathOpen": "Open path",
+  "organize.conceptOpen": "Open lesson"
+}

@@ -1,0 +1,317 @@
+app kflow-organize [
+  version: "1.0.0",
+  description: "kflow-organize — KFlow's one action surface over the selection. Paths and concepts are picked into a selection bar; a bar button either fires the knowledge module's own declared input (archive, restore, check claims, link, unlink, unmerge) or hands the selection and an intent to the companion (ask, merge, suggest order, send), which calls the same inputs. Every recorded change is offered back as an undo toast.",
+  locales: [en, ar, sl]
+]
+orbital KflowOrganizeOrbital {
+  uses Selection from "std/behaviors/std-selection-bar"
+  uses Undo from "std/behaviors/std-undo-toast"
+  uses Actions from "kflow/kflow-actions"
+
+  entity KflowOrganizeView [runtime] {
+    id : string!
+    offeredChange : string
+  }
+
+  type SelectionAction = { event : string!, label : string, labelKey : MessageKey, icon : string!, variant : "primary" | "secondary" | "ghost" | "danger", minCount : number, maxCount : number, run : "event" | "companion", prompt : string, rank : number, whenFacts : [string], boostFacts : [string], pinned : boolean, suggestKey : MessageKey, suggestFacts : [string] }
+  type SelectionBarItem = { event : string!, label : string, labelKey : MessageKey?, icon : string, variant : string }
+  type SelectionBarSceneView = { open : boolean!, count : number!, shown : [SelectionBarItem]!, more : [SelectionBarItem]!, tip : [SelectionBarItem]!, tipKey : MessageKey? }
+  type KflowCheckConcept = { graphId : string!, conceptId : string!, name : string!, description : string }
+
+  trait KflowPathBarModel = Selection.traits.SelectionBarModel {
+    config {
+      kind: "path"
+      key: "|KflowOrganize"
+    }
+    listens {
+      KflowOrganizeRun.SELECT_CLEAR -> SELECT_CLEAR
+      *.KFLOW_ACTIONS -> SELECT_ACTIONS when (= ?kind "path")
+      KflowPathBar.ACTION_PICKED -> SELECTION_ACTION_PRESSED
+      KflowPathBar.CLEAR_PICKED -> SELECT_CLEAR
+      KflowPathBar.DISMISS_PICKED -> SELECTION_SUGGESTION_DISMISS
+      KflowPathBarRasm.ACTION_PICKED -> SELECTION_ACTION_PRESSED
+      KflowPathBarRasm.CLEAR_PICKED -> SELECT_CLEAR
+      KflowPathBarRasm.DISMISS_PICKED -> SELECTION_SUGGESTION_DISMISS
+      SELECT_TOGGLE { id : string!, label : string, ref : string }
+      SELECT_SET { ids : [string]!, labels : [string], refs : [string] }
+      SELECT_CLEAR { }
+      SELECT_MODE { on : boolean! }
+      SELECTION_ACTION_PRESSED { action : string, itemId : string }
+      SELECT_FACTS { facts : [string]! }
+      SELECT_ACTIONS { actions : [SelectionAction]! }
+      SELECTION_SUGGESTION_DISMISS { action : string! }
+    }
+  }
+
+  trait KflowPathBar = Selection.traits.SelectionBar {
+    listens {
+      KflowPathBarModel.SELECTION_BAR_SCENE -> SELECTION_BAR_SCENE
+      SELECTION_BAR_SCENE { scene : SelectionBarSceneView! }
+      SELECTION_BAR_ACTION { action : string, itemId : string }
+      SELECTION_BAR_DISMISS { action : string! }
+      SELECTION_BAR_CLEAR { }
+    }
+  }
+
+  trait KflowPathBarRasm = Selection.traits.SelectionBarRasm {
+    config {
+      listId: "path-bar"
+      moreListId: "path-bar-more"
+      tipListId: "path-bar-tip"
+      moreButtonId: "path-bar-more-button"
+    }
+    listens {
+      KflowPathBarModel.SELECTION_BAR_SCENE -> SELECTION_BAR_SCENE
+      *.PATH_BAR_LIST_ACTION -> SELECTION_BAR_LIST_ACTION
+      *.PATH_BAR_MORE_ACTION -> SELECTION_BAR_MORE_ACTION
+      *.PATH_BAR_TIP_ACTION -> SELECTION_BAR_TIP_ACTION
+      *.PATH_BAR_TIP_DISMISS -> SELECTION_BAR_TIP_DISMISS
+      *.PATH_BAR_MORE_PRESSED -> SELECTION_BAR_MORE_PRESSED
+      *.PATH_BAR_CLEAR_PRESSED -> SELECTION_BAR_CLEAR_PRESSED
+      SELECTION_BAR_SCENE { scene : SelectionBarSceneView! }
+      SELECTION_BAR_LIST_ACTION { index : number!, id : string! }
+      SELECTION_BAR_MORE_ACTION { index : number!, id : string! }
+      SELECTION_BAR_TIP_ACTION { index : number!, id : string! }
+      SELECTION_BAR_TIP_DISMISS { index : number!, id : string! }
+      SELECTION_BAR_MORE_PRESSED { }
+      SELECTION_BAR_CLEAR_PRESSED { }
+    }
+  }
+
+  trait KflowArchivedBarModel = Selection.traits.SelectionBarModel {
+    config {
+      kind: "path"
+      key: "|KflowOrganize"
+    }
+    listens {
+      KflowOrganizeRun.SELECT_CLEAR -> SELECT_CLEAR
+      *.KFLOW_ACTIONS -> SELECT_ACTIONS when (= ?kind "archived")
+      KflowArchivedBar.ACTION_PICKED -> SELECTION_ACTION_PRESSED
+      KflowArchivedBar.CLEAR_PICKED -> SELECT_CLEAR
+      KflowArchivedBar.DISMISS_PICKED -> SELECTION_SUGGESTION_DISMISS
+      KflowArchivedBarRasm.ACTION_PICKED -> SELECTION_ACTION_PRESSED
+      KflowArchivedBarRasm.CLEAR_PICKED -> SELECT_CLEAR
+      KflowArchivedBarRasm.DISMISS_PICKED -> SELECTION_SUGGESTION_DISMISS
+      SELECT_TOGGLE { id : string!, label : string, ref : string }
+      SELECT_SET { ids : [string]!, labels : [string], refs : [string] }
+      SELECT_CLEAR { }
+      SELECT_MODE { on : boolean! }
+      SELECTION_ACTION_PRESSED { action : string, itemId : string }
+      SELECT_FACTS { facts : [string]! }
+      SELECT_ACTIONS { actions : [SelectionAction]! }
+      SELECTION_SUGGESTION_DISMISS { action : string! }
+    }
+  }
+
+  trait KflowArchivedBar = Selection.traits.SelectionBar {
+    listens {
+      KflowArchivedBarModel.SELECTION_BAR_SCENE -> SELECTION_BAR_SCENE
+      SELECTION_BAR_SCENE { scene : SelectionBarSceneView! }
+      SELECTION_BAR_ACTION { action : string, itemId : string }
+      SELECTION_BAR_DISMISS { action : string! }
+      SELECTION_BAR_CLEAR { }
+    }
+  }
+
+  trait KflowArchivedBarRasm = Selection.traits.SelectionBarRasm {
+    config {
+      listId: "archived-bar"
+      moreListId: "archived-bar-more"
+      tipListId: "archived-bar-tip"
+      moreButtonId: "archived-bar-more-button"
+    }
+    listens {
+      KflowArchivedBarModel.SELECTION_BAR_SCENE -> SELECTION_BAR_SCENE
+      *.ARCHIVED_BAR_LIST_ACTION -> SELECTION_BAR_LIST_ACTION
+      *.ARCHIVED_BAR_MORE_ACTION -> SELECTION_BAR_MORE_ACTION
+      *.ARCHIVED_BAR_TIP_ACTION -> SELECTION_BAR_TIP_ACTION
+      *.ARCHIVED_BAR_TIP_DISMISS -> SELECTION_BAR_TIP_DISMISS
+      *.ARCHIVED_BAR_MORE_PRESSED -> SELECTION_BAR_MORE_PRESSED
+      *.ARCHIVED_BAR_CLEAR_PRESSED -> SELECTION_BAR_CLEAR_PRESSED
+      SELECTION_BAR_SCENE { scene : SelectionBarSceneView! }
+      SELECTION_BAR_LIST_ACTION { index : number!, id : string! }
+      SELECTION_BAR_MORE_ACTION { index : number!, id : string! }
+      SELECTION_BAR_TIP_ACTION { index : number!, id : string! }
+      SELECTION_BAR_TIP_DISMISS { index : number!, id : string! }
+      SELECTION_BAR_MORE_PRESSED { }
+      SELECTION_BAR_CLEAR_PRESSED { }
+    }
+  }
+
+  trait KflowConceptBarModel = Selection.traits.SelectionBarModel {
+    config {
+      kind: "concept"
+      key: "|KflowOrganize"
+    }
+    listens {
+      KflowOrganizeRun.SELECT_CLEAR -> SELECT_CLEAR
+      *.KFLOW_ACTIONS -> SELECT_ACTIONS when (= ?kind "concept")
+      KflowConceptBar.ACTION_PICKED -> SELECTION_ACTION_PRESSED
+      KflowConceptBar.CLEAR_PICKED -> SELECT_CLEAR
+      KflowConceptBar.DISMISS_PICKED -> SELECTION_SUGGESTION_DISMISS
+      KflowConceptBarRasm.ACTION_PICKED -> SELECTION_ACTION_PRESSED
+      KflowConceptBarRasm.CLEAR_PICKED -> SELECT_CLEAR
+      KflowConceptBarRasm.DISMISS_PICKED -> SELECTION_SUGGESTION_DISMISS
+      SELECT_TOGGLE { id : string!, label : string, ref : string }
+      SELECT_SET { ids : [string]!, labels : [string], refs : [string] }
+      SELECT_CLEAR { }
+      SELECT_MODE { on : boolean! }
+      SELECTION_ACTION_PRESSED { action : string, itemId : string }
+      SELECT_FACTS { facts : [string]! }
+      SELECT_ACTIONS { actions : [SelectionAction]! }
+      SELECTION_SUGGESTION_DISMISS { action : string! }
+    }
+  }
+
+  trait KflowConceptBar = Selection.traits.SelectionBar {
+    listens {
+      KflowConceptBarModel.SELECTION_BAR_SCENE -> SELECTION_BAR_SCENE
+      SELECTION_BAR_SCENE { scene : SelectionBarSceneView! }
+      SELECTION_BAR_ACTION { action : string, itemId : string }
+      SELECTION_BAR_DISMISS { action : string! }
+      SELECTION_BAR_CLEAR { }
+    }
+  }
+
+  trait KflowConceptBarRasm = Selection.traits.SelectionBarRasm {
+    config {
+      listId: "concept-bar"
+      moreListId: "concept-bar-more"
+      tipListId: "concept-bar-tip"
+      moreButtonId: "concept-bar-more-button"
+    }
+    listens {
+      KflowConceptBarModel.SELECTION_BAR_SCENE -> SELECTION_BAR_SCENE
+      *.CONCEPT_BAR_LIST_ACTION -> SELECTION_BAR_LIST_ACTION
+      *.CONCEPT_BAR_MORE_ACTION -> SELECTION_BAR_MORE_ACTION
+      *.CONCEPT_BAR_TIP_ACTION -> SELECTION_BAR_TIP_ACTION
+      *.CONCEPT_BAR_TIP_DISMISS -> SELECTION_BAR_TIP_DISMISS
+      *.CONCEPT_BAR_MORE_PRESSED -> SELECTION_BAR_MORE_PRESSED
+      *.CONCEPT_BAR_CLEAR_PRESSED -> SELECTION_BAR_CLEAR_PRESSED
+      SELECTION_BAR_SCENE { scene : SelectionBarSceneView! }
+      SELECTION_BAR_LIST_ACTION { index : number!, id : string! }
+      SELECTION_BAR_MORE_ACTION { index : number!, id : string! }
+      SELECTION_BAR_TIP_ACTION { index : number!, id : string! }
+      SELECTION_BAR_TIP_DISMISS { index : number!, id : string! }
+      SELECTION_BAR_MORE_PRESSED { }
+      SELECTION_BAR_CLEAR_PRESSED { }
+    }
+  }
+
+  trait KflowOrganizeRun -> KflowOrganizeView [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      ORGANIZE_ACTION -> idle when (= ?action "ARCHIVE")
+        (emit KNOWLEDGE_ARCHIVE_PATHS { graphIds: ?ids, key: (as (str/concat @config.callScope "|" @config.callName "|ARCHIVE") CallKey) })
+      ORGANIZE_ACTION -> idle when (= ?action "RESTORE")
+        (emit KNOWLEDGE_RESTORE_PATHS { graphIds: ?ids, key: (as (str/concat @config.callScope "|" @config.callName "|RESTORE") CallKey) })
+      ORGANIZE_ACTION -> idle when (= ?action "CHECK")
+        (emit KNOWLEDGE_CHECK_CONCEPTS { concepts: (array/map (array/range 0 (array/len ?ids) 1) (fn i { graphId: (default (array/first (str/split (default (array/nth ?ids @i) "") ":")) ""), conceptId: (str/join (array/drop (str/split (default (array/nth ?ids @i) "") ":") 1) ":"), name: (default (array/nth (default ?labels []) @i) ""), description: "" })), key: (as (str/concat @config.callScope "|" @config.callName "|CHECK") CallKey) })
+      ORGANIZE_DONE -> idle
+        (emit SELECT_CLEAR {})
+      ORGANIZE_FAILED -> idle
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "organize.failed") " — " ?error) (i18n/t "organize.failed")))
+      CHANGE_RECORDED -> idle
+        (set @entity.offeredChange ?changeId)
+        (emit UNDO_OFFER { token: ?changeId, message: ?title })
+      ORGANIZE_UNDO_PRESSED -> idle when (= ?token (default @entity.offeredChange ""))
+        (emit KNOWLEDGE_UNDO_CHANGE { changeId: ?token, key: (as (str/concat @config.callScope "|" @config.callName "|UNDO") CallKey) })
+    }
+
+    emits {
+      KNOWLEDGE_ARCHIVE_PATHS -> external { graphIds : [string]!, key : CallKey! }
+      KNOWLEDGE_RESTORE_PATHS -> external { graphIds : [string]!, key : CallKey! }
+      KNOWLEDGE_CHECK_CONCEPTS -> external { concepts : [KflowCheckConcept]!, key : CallKey! }
+      KNOWLEDGE_UNDO_CHANGE -> external { changeId : string!, key : CallKey! }
+      SELECT_CLEAR -> external {}
+      UNDO_OFFER -> external { token : string!, message : string! }
+        @description "A recorded change is offered back as an undo toast."
+        @tier "internal"
+    }
+
+    config {
+      callScope : string = ""
+        @label "Request scope"
+        @description "Prefix that tells this atom's knowledge requests from every other app's."
+        @tier "policy"
+      callName : string = "KflowOrganize"
+        @label "Request name"
+        @description "Tells this atom's knowledge requests from every other request in the app."
+        @tier "policy"
+    }
+
+    listens {
+      *.SELECTION_ACTION -> ORGANIZE_ACTION when (= ?key (str/concat @config.callScope "|" @config.callName))
+      ORGANIZE_ACTION { action : string!, ids : [string]!, labels : [string], key : string! }
+        @description "A selection bar button was pressed."
+        @tier "internal"
+      *.KNOWLEDGE_ARCHIVE_PATHS_RESULT -> ORGANIZE_DONE when (= ?key (str/concat @config.callScope "|" @config.callName "|ARCHIVE"))
+      *.KNOWLEDGE_RESTORE_PATHS_RESULT -> ORGANIZE_DONE when (= ?key (str/concat @config.callScope "|" @config.callName "|RESTORE"))
+      *.KNOWLEDGE_CHECK_CONCEPTS_RESULT -> ORGANIZE_DONE when (= ?key (str/concat @config.callScope "|" @config.callName "|CHECK"))
+      ORGANIZE_DONE { key : string }
+        @description "An organize request finished; the selection empties."
+        @tier "internal"
+      *.KNOWLEDGE_FAILED -> ORGANIZE_FAILED when (str/startsWith (default ?key "") (str/concat @config.callScope "|" @config.callName "|"))
+      ORGANIZE_FAILED { action : string, code : string, error : string, key : string }
+        @description "An organize request failed."
+        @tier "internal"
+      *.KNOWLEDGE_CHANGE_RECORDED -> CHANGE_RECORDED when (and (!= ?kind "undo") (str/startsWith (default ?key "") (str/concat @config.callScope "|" @config.callName "|")))
+      CHANGE_RECORDED { key : string, changeId : string!, title : string!, kind : string! }
+        @description "A change was recorded; offer it back as an undo."
+        @tier "internal"
+      *.UNDO -> ORGANIZE_UNDO_PRESSED
+      ORGANIZE_UNDO_PRESSED { token : string! }
+        @description "Undo was pressed for a recorded change."
+        @tier "internal"
+    }
+  }
+
+  trait KflowUndoTimer = Undo.traits.UndoTimer {
+    listens {
+      KflowUndoModel.UNDO_TIMER_START -> START
+      KflowUndoModel.UNDO_TIMER_CANCEL -> CANCEL
+    }
+  }
+
+  trait KflowUndoModel = Undo.traits.UndoToastModel {
+    listens {
+      KflowUndoTimer.ELAPSED -> UNDO_TIMER_ELAPSED
+      KflowOrganizeRun.UNDO_OFFER -> UNDO_OFFER
+      KflowUndo.UNDO_CLICKED -> UNDO_PRESSED
+      KflowUndo.DISMISS_CLICKED -> UNDO_DISMISSED
+      KflowUndoRasm.UNDO_CLICKED -> UNDO_PRESSED
+      KflowUndoRasm.DISMISS_CLICKED -> UNDO_DISMISSED
+      UNDO_OFFER {
+        token : string!
+        message : string!
+      }
+      UNDO_PRESSED { }
+      UNDO_TIMER_ELAPSED {
+        key : string
+        waitedMs : number
+      }
+      UNDO_DISMISSED { }
+    }
+  }
+
+  trait KflowUndo = Undo.traits.UndoToast {
+    config { undoLabel: (i18n/t "organize.undo") }
+    listens {
+      KflowUndoModel.UNDO_TOAST_SCENE -> UNDO_TOAST_SCENE
+    }
+  }
+
+  trait KflowUndoRasm = Undo.traits.UndoToastRasm {
+    config { undoLabel: "organize.undo" }
+    listens {
+      KflowUndoModel.UNDO_TOAST_SCENE -> UNDO_TOAST_SCENE
+    }
+  }
+
+  trait KflowOrganizeActions = Actions.traits.KflowActions {}
+  trait KflowOrganizeOpen = Actions.traits.KflowOpen {}
+
+  page "/organize" as KflowOrganizePage -> KflowOrganizeActions, KflowOrganizeOpen, KflowPathBarModel, KflowPathBar, KflowPathBarRasm, KflowArchivedBarModel, KflowArchivedBar, KflowArchivedBarRasm, KflowConceptBarModel, KflowConceptBar, KflowConceptBarRasm, KflowOrganizeRun, KflowUndoTimer, KflowUndoModel, KflowUndo, KflowUndoRasm [access: public]
+}

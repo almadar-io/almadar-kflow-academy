@@ -1,0 +1,1174 @@
+app kflow-map [
+  signIn: "/login",
+  version: "1.0.0",
+  description: "kflow-map — KFlow's knowledge map, one Rasm view on every host at /map. Paths are group nodes and a path's concepts are its members, drawn in place when the path is opened. KflowMapModel reads the learner's paths (KNOWLEDGE_PATH_MAP), the concepts of every opened path (KNOWLEDGE_CONCEPTS_BY_LAYER) and the concept values (VALUE_LIST), and announces them as MAP_DATA to std-map-interaction: prerequisite links inside an opened path, shared-concept links between paths, a mastery ring (0 to 3, a path's is learned over total), a ready dot on the concepts that are worth learning next (the readyCount top Hopper values not yet learned or faded), a suggestion marker on the nodes the nightly passes suggested, and the Hopper value as the node's weight; the peek card lists the path's progress and next step, a concept's prerequisites count and first unlearned prerequisite. std-graph-force-layout and std-force-sim place the nodes: MAP_LAYOUT_ASK becomes LAYOUT_FORCE_REQUEST and LAYOUT_FORCE_READY becomes MAP_POSITIONS. The map's intents become KFlow's own actions: MAP_SELECTION fills the selection bars (SELECT_MODE, SELECT_SET for concepts, PATH_SELECT_SET for paths, PATH_FACTS, CONCEPT_FACTS, CONCEPTS_CLEAR); a drop of one node on another of its kind asks the merge preview, shows the proposed links and a confirm, and applies it; a thread from a handle asks KNOWLEDGE_LINK and a pulled-away link KNOWLEDGE_UNLINK; opening a concept or a path (the peek card's Open button) navigates to its lesson or path page, and a double tap on a path opens or closes its region in place; a radial menu item selects its ids and presses the same action on the selection bars. Every recorded change (KNOWLEDGE_CHANGE_RECORDED, from a button or the companion) becomes MAP_CHANGES so the map plays the merge, link, unlink, arrival or leaving, then reloads; a quiet re-read every rereadSeconds while the page is on screen diffs the data and announces what other tabs, devices or the nightly run changed. SELECT_SET, PATH_SELECT_SET, PATH_FACTS, CONCEPT_FACTS, CONCEPTS_CLEAR, SELECT_MODE, SELECTION_ACTION_PRESSED and MAP_UNDO_OFFER are for the composing page to wire to the selection bars and the undo toast.",
+  locales: [en, ar, sl]
+]
+;; @capabilities "knowledge map, concept map, paths and concepts graph, merge link unlink by gesture, live graph changes, Rasm app page"
+uses Shell from "std/behaviors/std-rasm-system-kflow"
+uses Nav from "kflow/kflow-rasm-nav"
+uses StackAtom from "std/behaviors/std-rasm-stack"
+uses FlowAtom from "std/behaviors/std-rasm-flow"
+uses MapAtom from "std/behaviors/std-map-interaction"
+uses LayoutAtom from "std/behaviors/std-graph-force-layout"
+uses SimAtom from "std/behaviors/std-force-sim"
+uses Confirmation from "std/behaviors/std-confirmation"
+uses Actions from "kflow/kflow-actions"
+
+type MapDetail = { key : string!, text : string! }
+type MapBadge = { kind : string!, value : number!, tone : string! }
+type MapNode = { id : string!, kind : "group" | "node"!, group : string!, label : string!, tone : string!, badges : [MapBadge]!, weight : number!, detail : [MapDetail]?, icon : string?, iconTone : string?, rank : number? }
+type MapEdge = { id : string!, from : string!, to : string!, kind : "prerequisite" | "related" | "shared" | "proposed" | "builds"!, weight : number! }
+type MapChange = { kind : "merge" | "link" | "unlink" | "add" | "remove" | "archive", from : [string]!, into : string!, edge : MapEdge?, by : string? }
+type MapPos = { id : string!, x : number!, y : number! }
+type MapRegionRect = { group : string!, x : number!, y : number!, w : number!, h : number! }
+type MapLayoutNode = { id : string!, group : string!, w : number!, h : number!, weight : number!, rank : number? }
+type MapLayoutEdge = { from : string!, to : string!, weight : number! }
+type KmConceptRef = { graphId : string!, nodeId : string! }
+type KmChangeEdge = { prerequisite : KmConceptRef!, concept : KmConceptRef! }
+type KmChangeEffect = { from : [KmConceptRef], into : KmConceptRef?, edges : [KmChangeEdge], graphIds : [string] }
+type KmOrderLink = { prerequisite : KmConceptRef!, concept : KmConceptRef!, reason : string! }
+type KmMergeDraft = { concepts : [KmConceptRef]!, canonicalKey : string!, name : string!, description : string!, outline : [string]!, keepParents : [KmConceptRef]! }
+type KmPathMergeConcept = { name : string!, description : string, fromKeys : [string] }
+type KmPathMergeLevel = { name : string!, concepts : [KmPathMergeConcept]! }
+type KmPathMergeDraft = { graphIds : [string]!, targetGraphId : string!, title : string!, goal : string!, levels : [KmPathMergeLevel]! }
+type KmPath = { id : string!, title : string!, conceptCount : number!, levelCount : number!, learnedCount : number!, updatedAt : number!, shared : boolean, clusterId : string, icon : string, iconTone : string }
+type KmCluster = { id : string!, name : string!, size : number! }
+type KmShared = { source : string!, target : string!, weight : number!, shared : [string]!, linked : boolean! }
+type KmConcept = { graphId : string!, id : string!, name : string!, layer : number!, isSeed : boolean!, prerequisites : [string]!, prerequisiteIds : [string]!, parents : [string]!, parentIds : [string]!, masteryLevel : number!, hasLesson : boolean!, canonicalKey : string!, routeKey : string! }
+type KmConceptView = { id : string!, name : string!, isSeed : boolean!, prerequisites : [string]!, prerequisiteIds : [string]!, parents : [string]!, parentIds : [string]!, masteryLevel : number!, hasLesson : boolean!, canonicalKey : string!, routeKey : string! }
+type KmLayer = { layerNumber : number!, concepts : [KmConceptView]! }
+type KmValue = { conceptKey : string, graphId : string, nodeId : string, name : string, value : number, reason : string, blocking : number, dependents : number, overdueDays : number, faded : boolean, learned : boolean }
+type MapAppliesTo = "group" | "node" | "both"
+type MapMenuItem = { action : string!, labelKey : MessageKey!, icon : string!, appliesTo : "group" | "node" | "both" }
+type KflowBarAction = { event : string!, labelKey : MessageKey!, icon : string!, variant : "primary" | "secondary" | "ghost" | "danger", minCount : number, maxCount : number, run : "event" | "companion", prompt : string, rank : number, boostFacts : [string], pinned : boolean, suggestKey : MessageKey?, suggestFacts : [string] }
+type MapTarget = { type : "node" | "group" | "handle" | "edge" | "ground" | "menu" | "peek"!, id : string! }
+type SimBody = { id : string!, x : number!, y : number!, mass : number!, radius : number!, fixed : boolean!, vx : number, vy : number }
+type SimSpring = { a : string!, b : string!, length : number!, strength : number! }
+type SimCharges = { strength : number!, scope : [[string]]! }
+type SimWell = { x : number!, y : number!, strength : number!, members : [string]!, anchor : string }
+type SimBounds = { members : [string]!, x : number!, y : number!, w : number!, h : number!, anchor : string }
+type KmOpenRoute = { id : string!, routeKey : string! }
+
+type MapScenePoint = { x : number!, y : number! }
+type MapScenePeek = { id : string!, detail : [MapDetail]! }
+type MapSceneNode = { id : string!, kind : "group" | "node"!, group : string!, label : string!, tone : string!, badges : [MapBadge]!, x : number!, y : number!, r : number!, selected : boolean!, hovered : boolean!, focused : boolean!, dragging : boolean!, dropTarget : boolean!, linkTarget : boolean!, dim : boolean!, entering : boolean!, leaving : boolean!, from : MapScenePoint?, at : number?, into : string?, icon : string?, iconTone : string? }
+type MapSceneEdge = { id : string!, from : string!, to : string!, kind : "prerequisite" | "related" | "shared" | "proposed" | "builds"!, weight : number!, points : [MapScenePoint]?, highlighted : boolean! }
+type MapSceneRegion = { group : string!, x : number!, y : number!, w : number!, h : number!, label : string!, tone : string!, closing : boolean? }
+type MapSceneMenuEntry = { action : string!, labelKey : MessageKey!, icon : string! }
+type MapSceneMenu = { id : string!, x : number!, y : number!, items : [MapSceneMenuEntry]!, active : string! }
+type MapSceneLasso = { x0 : number!, y0 : number!, x1 : number!, y1 : number! }
+type MapThread = { from : string!, x : number!, y : number!, over : string! }
+type MapMotion = { kind : string!, ids : [string]!, at : number!, into : string?, by : string? }
+type MapViewport = { x : number!, y : number!, zoom : number! }
+type MapScene = { nodes : [MapSceneNode]!, edges : [MapSceneEdge]!, regions : [MapSceneRegion]!, thread : MapThread?, lasso : MapSceneLasso?, menu : MapSceneMenu?, peek : MapScenePeek?, viewport : MapViewport!, motions : [MapMotion]!, playing : [MapMotion]? }
+type KmValueRow = { conceptKey : string!, graphId : string!, name : string!, value : number!, learned : boolean!, faded : boolean! }
+type KmConfirmRow = { id : string!, name : string? }
+
+orbital KflowMap = Shell.orbitals.RasmPage {
+  entity KflowMapView
+  config {
+    fixed: ["nav"]
+    sections: [{ id: "app", size: "fill" }]
+    sectionVariants: { phone: { axis: "vertical", gap: 0, padding: 0, look: "", children: [{ id: "app", size: "fill" }] }, tablet: { axis: "vertical", gap: 0, padding: 0, look: "", children: [{ id: "app", size: "fill" }] } }
+  }
+  extend {
+    paths : [KmPath] = []
+    sharedEdges : [KmShared] = []
+    clusters : [KmCluster] @description "The clusters of paths that share concepts, largest first; a path's rank here picks its series colour." = []
+    concepts : [KmConcept] = []
+    values : [KmValueRow] = []
+    valueStamp : string = ""
+    suggested : [string] = []
+    expanded : [string] = []
+    selection : [string] = []
+    nodes : [MapNode] = []
+    edges : [MapEdge] = []
+    proposed : [MapEdge] = []
+    shownProposed : [MapEdge] = []
+    scene : MapScene? = null
+    pending : number = 0
+    queue : [string] = []
+    diffing : boolean = false
+    baseIds : [string] = []
+    baseEdges : [MapEdge] = []
+    idle : number = 0
+    mergeKind : string = ""
+    mergePreviewId : string = ""
+    pathsDraft : KmPathMergeDraft = { graphIds: [], targetGraphId: "", title: "", goal: "", levels: [] }
+    pathsPreviewId : string = ""
+    offeredChange : string = ""
+    menuGroup : [MapMenuItem] = []
+    menuNode : [MapMenuItem] = []
+  }
+
+  trait KflowRasmNavBar = Nav.traits.KflowRasmNavBar {
+    listens {
+      KflowRasmNavBottomDock.RASM_PLACE -> RASM_PLACE
+      KflowRasmNavRailDock.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+  trait KflowRasmNavBottomDock = Nav.traits.KflowRasmNavBottomDock {
+    listens {
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+    }
+  }
+  trait KflowRasmNavRailDock = Nav.traits.KflowRasmNavRailDock {
+    listens {
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+    }
+  }
+  trait KflowRasmNavTab0 = Nav.traits.KflowRasmNavTab0 {
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      KflowRasmNavBar.RASM_PLACE -> RASM_PLACE
+      KflowRasmNav.RASM_PRESS_SET -> RASM_PRESS_SET
+    }
+  }
+  trait KflowRasmNavTab1 = Nav.traits.KflowRasmNavTab1 {
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      KflowRasmNavBar.RASM_PLACE -> RASM_PLACE
+      KflowRasmNav.RASM_PRESS_SET -> RASM_PRESS_SET
+    }
+  }
+  trait KflowRasmNavTab2 = Nav.traits.KflowRasmNavTab2 {
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      KflowRasmNavBar.RASM_PLACE -> RASM_PLACE
+      KflowRasmNav.RASM_PRESS_SET -> RASM_PRESS_SET
+    }
+  }
+  trait KflowRasmNavTab3 = Nav.traits.KflowRasmNavTab3 {
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      KflowRasmNavBar.RASM_PLACE -> RASM_PLACE
+      KflowRasmNav.RASM_PRESS_SET -> RASM_PRESS_SET
+    }
+  }
+  trait KflowRasmNavTab4 = Nav.traits.KflowRasmNavTab4 {
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      KflowRasmNavBar.RASM_PLACE -> RASM_PLACE
+      KflowRasmNav.RASM_PRESS_SET -> RASM_PRESS_SET
+    }
+  }
+  trait KflowRasmNav = Nav.traits.KflowRasmNav {
+    config {
+      current: "home"
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      KflowRasmNavTab0.KFLOW_NAV_PRESSED_0 -> KFLOW_NAV_PRESSED_0
+      KflowRasmNavTab1.KFLOW_NAV_PRESSED_1 -> KFLOW_NAV_PRESSED_1
+      KflowRasmNavTab2.KFLOW_NAV_PRESSED_2 -> KFLOW_NAV_PRESSED_2
+      KflowRasmNavTab3.KFLOW_NAV_PRESSED_3 -> KFLOW_NAV_PRESSED_3
+      KflowRasmNavTab4.KFLOW_NAV_PRESSED_4 -> KFLOW_NAV_PRESSED_4
+      RASM_BOOT { }
+        @description "The surface mounted: mark the current destination selected."
+      KFLOW_NAV_PRESSED_0 { }
+        @description "The first tab was pressed."
+      KFLOW_NAV_PRESSED_1 { }
+        @description "The second tab was pressed."
+      KFLOW_NAV_PRESSED_2 { }
+        @description "The third tab was pressed."
+      KFLOW_NAV_PRESSED_3 { }
+        @description "The fourth tab was pressed."
+      KFLOW_NAV_PRESSED_4 { }
+        @description "The fifth tab was pressed."
+    }
+  }
+
+
+  trait App = StackAtom.traits.RasmStack {
+    config {
+      id: "app"
+      axis: "horizontal"
+      look: ""
+      gap: 0
+      padding: 0
+      variantBy: "breakpoint"
+      children: [{ id: "railSpace", size: "fixed", main: 112 }, { id: "content", size: "fill" }]
+      variants: { phone: { axis: "vertical", gap: 0, padding: 0, look: "", children: [{ id: "content", size: "fill" }, { id: "navSpace", size: "fixed", main: 72 }] } }
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Page.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Content.RASM_EXTENT -> RASM_EXTENT
+    }
+  }
+
+  trait Content = StackAtom.traits.RasmStack {
+    config {
+      id: "content"
+      axis: "vertical"
+      look: ""
+      gap: 0
+      padding: 0
+      z: 3
+      children: [{ id: "map", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      App.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait MapFlow = FlowAtom.traits.RasmFlow {
+    config {
+      id: "map"
+      map: true
+      mapHandles: false
+      mapLabelMinPx: 10
+      mapLabelWidth: 120
+      labelWeight: "800"
+      labelSize: 14
+      labelFamily: "display"
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_MOTION -> RASM_MOTION
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Content.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      Surface.RASM_TOUCHES -> RASM_TOUCHES
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      MapInteraction.MAP_SCENE -> MAP_SCENE
+    }
+  }
+
+  trait MapInteraction = MapAtom.traits.MapInteraction {
+    config {
+      linkByDrag: false
+      fitZoomMax: 1
+      zoomMin: 0.05
+      focusOnToggle: true
+    }
+    listens {
+      KflowMapModel.MAP_DATA -> MAP_DATA
+      KflowMapModel.MAP_CHANGES -> MAP_CHANGES
+      KflowMapModel.MAP_POSITIONS -> MAP_POSITIONS
+      KflowMapModel.MAP_MENU_ITEMS -> MAP_MENU_ITEMS
+      MapFlow.MAP_POINTER -> MAP_POINTER
+      MapFlow.MAP_KEY -> MAP_KEY
+      MapFlow.MAP_ZOOM -> MAP_ZOOM
+      MapFlow.MAP_PAN -> MAP_PAN
+      MapFlow.MAP_RESIZE -> MAP_RESIZE
+      KflowMapWebView.MAP_POINTER -> MAP_POINTER
+      KflowMapWebView.MAP_KEY -> MAP_KEY
+      KflowMapWebView.MAP_ZOOM -> MAP_ZOOM
+      KflowMapWebView.MAP_PAN -> MAP_PAN
+      KflowMapWebView.MAP_RESIZE -> MAP_RESIZE
+      MAP_DATA { nodes : [MapNode]!  edges : [MapEdge]!  proposed : [MapEdge]! }
+      MAP_CHANGES { changes : [MapChange]! }
+      MAP_POSITIONS { key : CallKey!  positions : [MapPos]!  regions : [MapRegionRect]!  width : number!  height : number! }
+      MAP_POINTER { phase : "down" | "move" | "up" | "cancel" | "hold" | "context" | "double"!  target : MapTarget!  x : number!  y : number!  view : MapViewport!  shift : boolean  alt : boolean  ctrl : boolean  meta : boolean  touch : boolean }
+      MAP_KEY { key : string!  shift : boolean  alt : boolean  ctrl : boolean  meta : boolean }
+      MAP_ZOOM { factor : number!  x : number!  y : number!  view : MapViewport! }
+      MAP_PAN { dx : number!  dy : number! }
+      MAP_RESIZE { w : number!  h : number! }
+      MAP_TOGGLE { group : string! }
+      MAP_MENU_ITEMS { items : [MapMenuItem]! }
+      MAP_RELAYOUT { }
+      MAP_FIT { }
+      MAP_DIRTY { }
+    }
+    config {
+      archiveAction: "ARCHIVE"
+    }
+  }
+
+  trait MapLayout = LayoutAtom.traits.GraphForceLayout {
+    config { spacing: 100, linkDistance: 200, repulsion: 900, memberPad: 56, centerGravity: 0.08 }
+    listens {
+      KflowMapModel.LAYOUT_FORCE_REQUEST -> LAYOUT_FORCE_REQUEST
+      MapSim.FORCE_SIM_DONE -> FORCE_SIM_DONE
+      LAYOUT_FORCE_REQUEST { key : CallKey!  nodes : [MapLayoutNode]!  edges : [MapLayoutEdge]!  expanded : [string]!  pinned : [MapPos]!  seed : number!  previous : [MapPos] }
+      FORCE_SIM_DONE { key : CallKey!  bodies : [MapPos]! }
+    }
+  }
+
+  trait MapSim = SimAtom.traits.ForceSim {
+    listens {
+      MapLayout.FORCE_SIM_REQUEST -> FORCE_SIM_REQUEST
+      FORCE_SIM_REQUEST { key : CallKey!  bodies : [SimBody]!  springs : [SimSpring]!  charges : SimCharges!  wells : [SimWell]!  bounds : [SimBounds]!  collide : boolean!  damping : number!  iterations : number!  alphaDecay : number!  seed : number!  alpha : number }
+      FORCE_SIM_STEP { run : number!, t : number!, at : number! }
+    }
+  }
+
+  trait MergeConfirmModel = Confirmation.traits.ConfirmActionModel {
+    events {
+      REQUEST: MAP_MERGE_CONFIRM_ASKED
+      CONFIRM: MAP_MERGE_CONFIRMED
+    }
+    listens {
+      MergeConfirmRasm.CONFIRM_PRESSED -> MAP_MERGE_CONFIRMED
+      MergeConfirmRasm.CANCEL_PRESSED -> CANCEL
+      MergeConfirmWeb.CONFIRM_PRESSED -> MAP_MERGE_CONFIRMED
+      MergeConfirmWeb.CANCEL_PRESSED -> CANCEL
+      KflowMapModel.MAP_MERGE_CONFIRM_ASK -> MAP_MERGE_CONFIRM_ASKED
+      MAP_MERGE_CONFIRM_ASKED {
+        id : string!
+        row : KmConfirmRow
+      }
+        @description "The map asks to confirm a merge the learner just proposed with a drop; the confirmation shows its name."
+        @tier "presentation"
+    }
+  }
+
+  trait MergeConfirmRasm = Confirmation.traits.ConfirmActionRasm {
+    config {
+      id: "mapMergeConfirm"
+      titleKey: "map.mergeTitle"
+      messageKey: "map.mergeMessage"
+      cancelLabel: "map.cancel"
+      confirmLabel: "map.merge"
+    }
+    listens {
+      MergeConfirmModel.CONFIRM_SCENE -> CONFIRM_SCENE
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+    }
+  }
+
+  trait MergeConfirmWeb = Confirmation.traits.ConfirmActionConfirmation {
+    config {
+      icon: git-merge
+    }
+    listens {
+      MergeConfirmModel.CONFIRM_SCENE -> CONFIRM_SCENE
+    }
+  }
+
+  trait KflowMapActions = Actions.traits.KflowActions {}
+
+  trait KflowMapModel -> KflowMapView [client] {
+    @description "The map's data and intents with no drawing: reads paths, concepts and values and announces them as MAP_DATA, relays the layout loop, turns the map's intents into KFlow's actions, plays recorded changes as MAP_CHANGES and re-reads quietly to catch what happened elsewhere."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (emit MAP_RELOAD { diff: false })
+
+      KFLOW_ACTIONS -> ready when (= ?kind "path")
+        (set @entity.menuGroup (let ((ap : MapAppliesTo "group")) (array/map ?actions (fn a { action: @a.event, labelKey: @a.labelKey, icon: @a.icon, appliesTo: @ap }))))
+        (emit MAP_MENU_ITEMS { items: (array/concat @entity.menuGroup @entity.menuNode) })
+
+      KFLOW_ACTIONS -> ready when (= ?kind "concept")
+        (set @entity.menuNode (let ((ap : MapAppliesTo "node")) (array/map ?actions (fn a { action: @a.event, labelKey: @a.labelKey, icon: @a.icon, appliesTo: @ap }))))
+        (emit MAP_MENU_ITEMS { items: (array/concat @entity.menuGroup @entity.menuNode) })
+
+      MAP_RELOAD -> ready when (not @config.active)
+      MAP_RELOAD -> ready
+        (set @entity.pending (+ 2 (array/len @entity.expanded)))
+        (set @entity.queue @entity.expanded)
+        (set @entity.diffing ?diff)
+        (set @entity.baseIds (if ?diff (array/map @entity.nodes (fn n @n.id)) []))
+        (set @entity.baseEdges (if ?diff @entity.edges []))
+        (emit KNOWLEDGE_PATH_MAP { pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|LOAD:PATHS") CallKey) })
+        (emit VALUE_LIST { key: (str/concat @config.callScope "|" @config.callName "|LOAD:VALUES"), since: @entity.valueStamp })
+        (when (> (array/len @entity.expanded) 0) (emit MAP_RELOAD_NEXT {}))
+
+      MAP_RELOAD_NEXT -> ready when (> (array/len @entity.queue) 0)
+        (emit KNOWLEDGE_CONCEPTS_BY_LAYER { graphId: (default (array/first @entity.queue) ""), pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|LOAD:CONCEPTS:" (default (array/first @entity.queue) "")) CallKey) })
+        (set @entity.queue (array/drop @entity.queue 1))
+
+      PATHS_LOADED -> ready
+        (set @entity.pending (math/max 0 (- @entity.pending 1)))
+        (set @entity.paths ?paths)
+        (emit MAP_STATS { paths: (array/len ?paths), concepts: (array/sum (array/map ?paths (fn p @p.conceptCount))), levels: (array/sum (array/map ?paths (fn p @p.levelCount))) })
+        (set @entity.sharedEdges ?sharedConcepts)
+        (set @entity.clusters (default ?clusters []))
+        (when (= @entity.pending 0) (emit MAP_REBUILD {}))
+
+      CONCEPTS_LOADED -> ready
+        (set @entity.pending (math/max 0 (- @entity.pending 1)))
+        (set @entity.concepts
+          (array/concat
+            (array/filter @entity.concepts (fn c (!= @c.graphId ?graphId)))
+            (array/flatten (array/map ?layers (fn l (array/map @l.concepts (fn c
+              { graphId: ?graphId, id: @c.id, name: @c.name, layer: @l.layerNumber, isSeed: @c.isSeed, prerequisites: @c.prerequisites, prerequisiteIds: @c.prerequisiteIds, parents: @c.parents, parentIds: @c.parentIds, masteryLevel: @c.masteryLevel, hasLesson: @c.hasLesson, canonicalKey: @c.canonicalKey, routeKey: @c.routeKey })))))))
+        (when (= @entity.pending 0) (emit MAP_REBUILD {}))
+        (when (> (array/len @entity.queue) 0) (emit MAP_RELOAD_NEXT {}))
+
+      VALUES_LOADED -> ready when (= ?unchanged true)
+        (set @entity.pending (math/max 0 (- @entity.pending 1)))
+        (when (= @entity.pending 0) (emit MAP_REBUILD {}))
+      VALUES_LOADED -> ready
+        (set @entity.pending (math/max 0 (- @entity.pending 1)))
+        (set @entity.valueStamp (default ?stamp ""))
+        (set @entity.values
+          (array/map ?values (fn v
+            { conceptKey: (default @v.conceptKey ""), graphId: (default @v.graphId ""), name: (default @v.name ""), value: (default @v.value 0), learned: (default @v.learned false), faded: (default @v.faded false) })))
+        (when (= @entity.pending 0) (emit MAP_REBUILD {}))
+
+      LOAD_FAILED -> ready
+        (emit MAP_UNAVAILABLE {})
+        (set @entity.pending 0)
+        (set @entity.queue [])
+        (set @entity.diffing false)
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "map.failed") " — " ?error) (i18n/t "map.failed")))
+
+      SUGGESTED -> ready
+        (set @entity.suggested (array/append (array/filter @entity.suggested (fn s (!= @s ?subject))) ?subject))
+        (emit MAP_REBUILD {})
+
+      MAP_REBUILD -> ready
+        (let (
+            (maxV (default (array/max (array/map @entity.values (fn v @v.value))) 0))
+            (readyRows (array/take (array/filter @entity.values (fn v (and (not @v.learned) (not @v.faded) (> @v.value 0)))) @config.readyCount))
+            (byGraph (array/groupBy @entity.values "graphId"))
+            (byKey (array/groupBy @entity.values "conceptKey"))
+            (pathIds (array/map @entity.paths (fn p @p.id)))
+          )
+          (let (
+              (groups : [MapNode]
+                (array/map @entity.paths (fn p
+                  (let (
+                      (top (default (array/max (array/map (default (object/get @byGraph @p.id) []) (fn v @v.value))) 0))
+                      (nx (array/find (default (object/get @byGraph @p.id) []) (fn v (and (not @v.learned) (not @v.faded) (> @v.value 0)))))
+                    )
+                    { id: @p.id, kind: "group", group: "", label: @p.title, icon: @p.icon, iconTone: @p.iconTone,
+                      tone: (let ((ci (array/findIndex @entity.clusters (fn k (= @k.id (default @p.clusterId "")))))) (if (>= @ci 0) (str/concat "series-" (+ 1 (math/mod @ci @config.seriesCount))) (if (default @p.shared false) "secondary" "primary"))),
+                      weight: (if (> @maxV 0) (* @config.weightGroupMax (default (/ @top @maxV) 0)) 0),
+                      badges: (array/concat
+                        [{ kind: "mastery", value: (if (> @p.conceptCount 0) (default (/ @p.learnedCount @p.conceptCount) 0) 0), tone: "success" }]
+                        (if (array/some @readyRows (fn v (= @v.graphId @p.id))) [{ kind: "ready", value: 1, tone: "accent" }] [])
+                        (if (array/includes @entity.suggested (str/concat "path:" @p.id)) [{ kind: "suggest", value: 1, tone: "accent" }] [])),
+                      detail: (array/concat
+                        [{ key: @config.detailProgressKey, text: (str/concat @p.learnedCount " / " @p.conceptCount) }]
+                        (if (= @nx null) [] [{ key: @config.detailNextKey, text: @nx.name }])) }))))
+              (members : [MapNode]
+                (array/map (array/filter @entity.concepts (fn c (array/includes @entity.expanded @c.graphId))) (fn c
+                  (let (
+                      (row (array/first (default (object/get @byKey @c.canonicalKey) [])))
+                      (nx (array/find @entity.concepts (fn q (and (= @q.graphId @c.graphId) (array/includes @c.prerequisiteIds @q.id) (< @q.masteryLevel 3)))))
+                    )
+                    { id: (str/concat @c.graphId ":" @c.id), kind: "node", group: @c.graphId, label: @c.name, rank: @c.layer,
+                      tone: (if @c.isSeed "accent" (let ((own (array/find @entity.paths (fn q (= @q.id @c.graphId))))) (let ((ci (if (= @own null) -1 (array/findIndex @entity.clusters (fn k (= @k.id (default @own.clusterId ""))))))) (if (>= @ci 0) (str/concat "series-" (+ 1 (math/mod @ci @config.seriesCount))) "neutral")))),
+                      weight: (if (or (= @row null) (<= @maxV 0)) 0 (* @config.weightNodeMax (default (/ @row.value @maxV) 0))),
+                      badges: (array/concat
+                        [{ kind: "mastery", value: (/ @c.masteryLevel 3), tone: "success" }]
+                        (if (array/some @readyRows (fn v (= @v.conceptKey @c.canonicalKey))) [{ kind: "ready", value: 1, tone: "accent" }] [])
+                        (if (array/includes @entity.suggested (str/concat "concept:" @c.canonicalKey)) [{ kind: "suggest", value: 1, tone: "accent" }] [])),
+                      detail: (array/concat
+                        [{ key: @config.detailPrereqsKey, text: (str/concat (array/len @c.prerequisiteIds)) }]
+                        (if (= @nx null) [] [{ key: @config.detailNextKey, text: @nx.name }])) }))))
+              (shared : [MapEdge]
+                (array/map
+                  (array/filter @entity.sharedEdges (fn e (and (array/includes @pathIds @e.source) (array/includes @pathIds @e.target))))
+                  (fn e { id: (str/concat "shared:" @e.source "|" @e.target), from: @e.source, to: @e.target, kind: "shared", weight: @e.weight })))
+              (pre : [MapEdge]
+                (array/flatten
+                  (array/map (array/filter @entity.concepts (fn c (array/includes @entity.expanded @c.graphId))) (fn c
+                    (array/flatten (array/map @c.prerequisiteIds (fn pid
+                      (let ((p (array/find @entity.concepts (fn q (and (= @q.graphId @c.graphId) (= @q.id @pid) (!= @q.id @c.id))))))
+                        (if (= @p null) []
+                          [{ id: (str/concat "pre:" @p.graphId ":" @p.id ">" @c.graphId ":" @c.id), from: (str/concat @p.graphId ":" @p.id), to: (str/concat @c.graphId ":" @c.id), kind: "prerequisite", weight: 1 }])))))))))
+              (builds : [MapEdge]
+                (array/flatten
+                  (array/map (array/filter @entity.concepts (fn c (array/includes @entity.expanded @c.graphId))) (fn c
+                    (array/flatten (array/map @c.parentIds (fn pid
+                      (let ((p (array/find @entity.concepts (fn q (and (= @q.graphId @c.graphId) (= @q.id @pid) (= @q.layer (- @c.layer 1)))))))
+                        (if (= @p null) []
+                          [{ id: (str/concat "builds:" @p.graphId ":" @p.id ">" @c.graphId ":" @c.id), from: (str/concat @p.graphId ":" @p.id), to: (str/concat @c.graphId ":" @c.id), kind: "builds", weight: 1 }])))))))))
+            )
+            (let ((nodes (array/concat @groups @members)) (edges (array/concat @shared @pre @builds)))
+              (do
+                (when (not (and (= @nodes @entity.nodes) (= @edges @entity.edges) (= @entity.proposed @entity.shownProposed)))
+                  (do
+                    (set @entity.nodes @nodes)
+                    (set @entity.edges @edges)
+                    (set @entity.shownProposed @entity.proposed)
+                    (emit MAP_DATA { nodes: @nodes, edges: @edges, proposed: @entity.proposed })))
+                (when (and @entity.diffing (= @entity.pending 0)) (emit MAP_SETTLED {}))))))
+
+      MAP_SETTLED -> ready
+        (let (
+            (curIds (array/map @entity.nodes (fn n @n.id)))
+          )
+          (let (
+              (added (array/filter @curIds (fn id (not (array/includes @entity.baseIds @id)))))
+              (gone (array/filter @entity.baseIds (fn id (not (array/includes @curIds @id)))))
+              (linked (array/filter @entity.edges (fn e (and (= @e.kind "prerequisite") (not (array/some @entity.baseEdges (fn b (= @b.id @e.id))))))))
+              (unlinked (array/filter @entity.baseEdges (fn b (and (= @b.kind "prerequisite") (not (array/some @entity.edges (fn e (= @e.id @b.id))))))))
+            )
+            (do
+              (set @entity.diffing false)
+              (set @entity.baseIds [])
+              (set @entity.baseEdges [])
+              (when (> (+ (array/len @added) (array/len @gone) (array/len @linked) (array/len @unlinked)) 0)
+                (emit MAP_CHANGES { changes: (array/concat
+                  (array/map @added (fn id { kind: "add", from: [], into: @id }))
+                  (array/map @gone (fn id { kind: "remove", from: [], into: @id }))
+                  (array/map @linked (fn e { kind: "link", from: [], into: "", edge: @e }))
+                  (array/map @unlinked (fn e { kind: "unlink", from: [], into: "", edge: @e }))) })))))
+
+      MAP_TICK -> ready when (and (>= (+ @entity.idle 1) @config.rereadSeconds) (= @entity.pending 0) (= @entity.mergeKind ""))
+        (set @entity.idle 0)
+        (emit MAP_RELOAD { diff: true })
+      MAP_TICK -> ready
+        (set @entity.idle (+ @entity.idle 1))
+
+      MAP_LAYOUT_ASK -> ready
+        (emit LAYOUT_FORCE_REQUEST { key: ?key, nodes: ?nodes, edges: ?edges, expanded: ?expanded, pinned: ?pinned, seed: ?seed, previous: ?previous })
+
+      LAYOUT_FORCE_READY -> ready
+        (emit MAP_POSITIONS { key: ?key, positions: ?positions, regions: ?regions, width: ?width, height: ?height })
+
+      MAP_SELECTION -> ready
+        (set @entity.idle 0)
+        (set @entity.selection ?ids)
+        (emit MAP_SELECT_SYNC { ids: ?ids, action: "" })
+
+      MAP_ACTION -> ready
+        (set @entity.idle 0)
+        (emit MAP_SELECT_SYNC { ids: ?ids, action: ?action })
+
+      MAP_SELECT_SYNC -> ready
+        (let (
+            (pathIds (array/filter ?ids (fn id (array/some @entity.paths (fn p (= @p.id @id))))))
+            (conceptIds (array/filter ?ids (fn id (not (array/some @entity.paths (fn p (= @p.id @id)))))))
+          )
+          (do
+            (emit SELECT_MODE { on: (> (array/len ?ids) 0) })
+            (emit SELECT_SET {
+              ids: @conceptIds,
+              labels: (array/map @conceptIds (fn id (object/get (default (array/find @entity.concepts (fn c (= (str/concat @c.graphId ":" @c.id) @id))) { name: "" }) name ""))),
+              refs: (array/map @conceptIds (fn id (str/concat "graphId=" (default (array/first (str/split @id ":")) "") " nodeId=" (str/join (array/drop (str/split @id ":") 1) ":")))) })
+            (emit CONCEPT_ROUTES { routes: (array/map (array/filter @entity.concepts (fn c (array/includes @conceptIds (str/concat @c.graphId ":" @c.id)))) (fn c { id: (str/concat @c.graphId ":" @c.id), routeKey: @c.routeKey })) })
+            (emit PATH_SELECT_SET {
+              ids: @pathIds,
+              labels: (array/map @pathIds (fn id (object/get (default (array/find @entity.paths (fn p (= @p.id @id))) { title: "" }) title ""))),
+              refs: (array/map @pathIds (fn id (str/concat "graphId=" @id))) })
+            (emit PATH_FACTS { facts: (if (array/some @entity.sharedEdges (fn e (and (array/includes @pathIds @e.source) (array/includes @pathIds @e.target)))) ["connected"] []) })
+            (emit CONCEPT_FACTS { facts: (let ((sel (array/filter @entity.concepts (fn c (array/includes @conceptIds (str/concat @c.graphId ":" @c.id)))))) (if (!= (array/len @sel) 2) [] (if (array/some @sel (fn a (array/some @sel (fn b (or (array/includes @a.parents @b.name) (array/includes @a.prerequisites @b.name)))))) ["linked"] ["unlinked"]))) })
+            (when (= (array/len ?ids) 0) (emit CONCEPTS_CLEAR {}))
+            (when (!= (default ?action "") "") (emit SELECTION_ACTION_PRESSED { action: ?action }))))
+
+      MAP_EXPANDED -> ready when ?open
+        (set @entity.idle 0)
+        (set @entity.expanded (array/append (array/filter @entity.expanded (fn g (!= @g ?group))) ?group))
+        (set @entity.pending (+ @entity.pending 1))
+        (emit KNOWLEDGE_CONCEPTS_BY_LAYER { graphId: ?group, pageBound: true, key: (as (str/concat @config.callScope "|" @config.callName "|LOAD:CONCEPTS:" ?group) CallKey) })
+        (emit MAP_REBUILD {})
+      MAP_EXPANDED -> ready
+        (set @entity.idle 0)
+        (set @entity.expanded (array/filter @entity.expanded (fn g (!= @g ?group))))
+        (emit MAP_REBUILD {})
+
+      MAP_OPEN -> ready when (array/some @entity.paths (fn p (= @p.id ?id)))
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" ?id) (str/concat @config.prefix "/paths/" ?id)))
+      MAP_OPEN -> ready when (array/some @entity.concepts (fn c (= (str/concat @c.graphId ":" @c.id) ?id)))
+        (navigate (if (== @config.prefix "") (str/concat "/paths/" (default (array/first (str/split ?id ":")) "") "/concepts/" (object/get (default (array/find @entity.concepts (fn c (= (str/concat @c.graphId ":" @c.id) ?id))) { routeKey: "" }) routeKey "")) (str/concat @config.prefix "/paths/" (default (array/first (str/split ?id ":")) "") "/concepts/" (object/get (default (array/find @entity.concepts (fn c (= (str/concat @c.graphId ":" @c.id) ?id))) { routeKey: "" }) routeKey ""))))
+
+      MAP_MERGE_ASKED -> ready when (and (array/some @entity.paths (fn p (= @p.id ?from))) (array/some @entity.paths (fn p (= @p.id ?into))))
+        (set @entity.idle 0)
+        (emit KNOWLEDGE_MERGE_PATHS_PREVIEW { graphIds: [?into, ?from], key: (as (str/concat @config.callScope "|" @config.callName "|WRITE:MERGE_PATHS_PREVIEW") CallKey) })
+      MAP_MERGE_ASKED -> ready
+        (set @entity.idle 0)
+        (emit KNOWLEDGE_MERGE_PREVIEW {
+          concepts: [
+            { graphId: (default (array/first (str/split ?into ":")) ""), nodeId: (str/join (array/drop (str/split ?into ":") 1) ":") },
+            { graphId: (default (array/first (str/split ?from ":")) ""), nodeId: (str/join (array/drop (str/split ?from ":") 1) ":") }],
+          key: (as (str/concat @config.callScope "|" @config.callName "|WRITE:MERGE_PREVIEW") CallKey) })
+
+      MERGE_PREVIEWED -> ready
+        (set @entity.mergeKind "concepts")
+        (set @entity.mergePreviewId ?previewId)
+        (set @entity.proposed (let ((f (default (array/first ?draft.concepts) { graphId: "", nodeId: "" }))) (array/map (array/drop ?draft.concepts 1) (fn r { id: (str/concat "proposed:merge:" @r.graphId ":" @r.nodeId), from: (str/concat @f.graphId ":" @f.nodeId), to: (str/concat @r.graphId ":" @r.nodeId), kind: "proposed", weight: 1 }))))
+        (emit MAP_REBUILD {})
+        (emit MAP_MERGE_CONFIRM_ASK { id: "merge", row: { id: "merge", name: ?draft.name } })
+      MERGE_DRAWN -> ready
+        (set @entity.proposed (let ((f (default (array/first ?draft.concepts) { graphId: "", nodeId: "" }))) (array/map (array/drop ?draft.concepts 1) (fn r { id: (str/concat "proposed:merge:" @r.graphId ":" @r.nodeId), from: (str/concat @f.graphId ":" @f.nodeId), to: (str/concat @r.graphId ":" @r.nodeId), kind: "proposed", weight: 1 }))))
+        (emit MAP_REBUILD {})
+
+      PATHS_MERGE_PREVIEWED -> ready
+        (set @entity.mergeKind "paths")
+        (set @entity.pathsDraft ?draft)
+        (set @entity.pathsPreviewId ?previewId)
+        (set @entity.proposed (array/map (array/drop ?draft.graphIds 1) (fn g { id: (str/concat "proposed:merge:" @g), from: (default (array/first ?draft.graphIds) ""), to: @g, kind: "proposed", weight: 1 })))
+        (emit MAP_REBUILD {})
+        (emit MAP_MERGE_CONFIRM_ASK { id: "merge", row: { id: "merge", name: ?draft.title } })
+      PATHS_MERGE_DRAWN -> ready
+        (set @entity.proposed (array/map (array/drop ?draft.graphIds 1) (fn g { id: (str/concat "proposed:merge:" @g), from: (default (array/first ?draft.graphIds) ""), to: @g, kind: "proposed", weight: 1 })))
+        (emit MAP_REBUILD {})
+
+      MERGE_CONFIRMED -> ready when (= @entity.mergeKind "concepts")
+        (set @entity.mergeKind "")
+        (emit KNOWLEDGE_MERGE_APPLY { previewId: @entity.mergePreviewId, key: (as (str/concat @config.callScope "|" @config.callName "|WRITE:MERGE_APPLY") CallKey) })
+      MERGE_CONFIRMED -> ready when (= @entity.mergeKind "paths")
+        (set @entity.mergeKind "")
+        (emit KNOWLEDGE_MERGE_PATHS_APPLY { previewId: @entity.pathsPreviewId, key: (as (str/concat @config.callScope "|" @config.callName "|WRITE:MERGE_PATHS_APPLY") CallKey) })
+      MERGE_CONFIRMED -> ready when (= @entity.mergeKind "")
+
+      MERGE_CANCELLED -> ready
+        (set @entity.mergeKind "")
+        (set @entity.proposed [])
+        (emit MAP_REBUILD {})
+
+      ORDER_PREVIEWED -> ready
+        (set @entity.proposed (array/map ?links (fn l { id: (str/concat "proposed:order:" @l.prerequisite.graphId ":" @l.prerequisite.nodeId ">" @l.concept.graphId ":" @l.concept.nodeId), from: (str/concat @l.prerequisite.graphId ":" @l.prerequisite.nodeId), to: (str/concat @l.concept.graphId ":" @l.concept.nodeId), kind: "proposed", weight: 1 })))
+        (emit MAP_REBUILD {})
+      ORDER_DRAWN -> ready
+        (set @entity.proposed (array/map ?links (fn l { id: (str/concat "proposed:order:" @l.prerequisite.graphId ":" @l.prerequisite.nodeId ">" @l.concept.graphId ":" @l.concept.nodeId), from: (str/concat @l.prerequisite.graphId ":" @l.prerequisite.nodeId), to: (str/concat @l.concept.graphId ":" @l.concept.nodeId), kind: "proposed", weight: 1 })))
+        (emit MAP_REBUILD {})
+
+      MAP_LINK_ASKED -> ready
+        (set @entity.idle 0)
+        (emit KNOWLEDGE_LINK {
+          prerequisite: { graphId: (default (array/first (str/split ?prerequisite ":")) ""), nodeId: (str/join (array/drop (str/split ?prerequisite ":") 1) ":") },
+          concept: { graphId: (default (array/first (str/split ?concept ":")) ""), nodeId: (str/join (array/drop (str/split ?concept ":") 1) ":") },
+          key: (as (str/concat @config.callScope "|" @config.callName "|WRITE:LINK") CallKey) })
+
+      MAP_UNLINK_ASKED -> ready when (array/some @entity.edges (fn e (and (= @e.id ?edge) (= @e.kind "prerequisite"))))
+        (set @entity.idle 0)
+        (let ((e (default (array/find @entity.edges (fn x (= @x.id ?edge))) { id: "", from: "", to: "", kind: "prerequisite", weight: 0 })))
+          (emit KNOWLEDGE_UNLINK {
+            prerequisite: { graphId: (default (array/first (str/split @e.from ":")) ""), nodeId: (str/join (array/drop (str/split @e.from ":") 1) ":") },
+            concept: { graphId: (default (array/first (str/split @e.to ":")) ""), nodeId: (str/join (array/drop (str/split @e.to ":") 1) ":") },
+            key: (as (str/concat @config.callScope "|" @config.callName "|WRITE:UNLINK") CallKey) }))
+
+      CHANGE_RECORDED -> ready
+        (set @entity.proposed [])
+        (let (
+            (changes : [MapChange]
+              (array/concat
+                (if (= ?kind "merge") [{ kind: "merge", from: (array/map (default ?effect.from []) (fn r (str/concat @r.graphId ":" @r.nodeId))), into: (let ((i (default ?effect.into { graphId: "", nodeId: "" }))) (str/concat @i.graphId ":" @i.nodeId)) }] [])
+                (if (= ?kind "merge-paths") [{ kind: "merge", from: (array/drop (default ?effect.graphIds []) 1), into: (default (array/first (default ?effect.graphIds [])) "") }] [])
+                (if (or (= ?kind "link") (= ?kind "order")) (array/map (default ?effect.edges []) (fn e { kind: "link", from: [], into: "", edge: { id: (str/concat "pre:" @e.prerequisite.graphId ":" @e.prerequisite.nodeId ">" @e.concept.graphId ":" @e.concept.nodeId), from: (str/concat @e.prerequisite.graphId ":" @e.prerequisite.nodeId), to: (str/concat @e.concept.graphId ":" @e.concept.nodeId), kind: "prerequisite", weight: 1 } })) [])
+                (if (= ?kind "unlink") (array/map (default ?effect.edges []) (fn e { kind: "unlink", from: [], into: "", edge: { id: (str/concat "pre:" @e.prerequisite.graphId ":" @e.prerequisite.nodeId ">" @e.concept.graphId ":" @e.concept.nodeId), from: (str/concat @e.prerequisite.graphId ":" @e.prerequisite.nodeId), to: (str/concat @e.concept.graphId ":" @e.concept.nodeId), kind: "prerequisite", weight: 1 } })) [])
+                (if (= ?kind "archive") (array/map (default ?effect.graphIds []) (fn g { kind: "archive", from: [], into: @g })) [])
+                (if (= ?kind "restore") (array/map (default ?effect.graphIds []) (fn g { kind: "add", from: [], into: @g })) [])
+                (if (= ?kind "unmerge") (array/map (default ?effect.from []) (fn r { kind: "add", from: [], into: (str/concat @r.graphId ":" @r.nodeId) })) [])))
+          )
+          (when (> (array/len @changes) 0) (emit MAP_CHANGES { changes: @changes })))
+        (when (and (!= ?kind "undo") (str/startsWith (default ?key "") (str/concat @config.callScope "|" @config.callName "|WRITE:")))
+          (do
+            (set @entity.offeredChange ?changeId)
+            (emit MAP_UNDO_OFFER { token: ?changeId, message: ?title })))
+        (emit MAP_RELOAD { diff: false })
+
+      CHANGE_FOREIGN -> ready
+        (set @entity.proposed [])
+        (let (
+            (changes : [MapChange]
+              (array/concat
+                (if (= ?kind "merge") [{ kind: "merge", from: (array/map (default ?effect.from []) (fn r (str/concat @r.graphId ":" @r.nodeId))), into: (let ((i (default ?effect.into { graphId: "", nodeId: "" }))) (str/concat @i.graphId ":" @i.nodeId)) }] [])
+                (if (= ?kind "merge-paths") [{ kind: "merge", from: (array/drop (default ?effect.graphIds []) 1), into: (default (array/first (default ?effect.graphIds [])) "") }] [])
+                (if (or (= ?kind "link") (= ?kind "order")) (array/map (default ?effect.edges []) (fn e { kind: "link", from: [], into: "", edge: { id: (str/concat "pre:" @e.prerequisite.graphId ":" @e.prerequisite.nodeId ">" @e.concept.graphId ":" @e.concept.nodeId), from: (str/concat @e.prerequisite.graphId ":" @e.prerequisite.nodeId), to: (str/concat @e.concept.graphId ":" @e.concept.nodeId), kind: "prerequisite", weight: 1 } })) [])
+                (if (= ?kind "unlink") (array/map (default ?effect.edges []) (fn e { kind: "unlink", from: [], into: "", edge: { id: (str/concat "pre:" @e.prerequisite.graphId ":" @e.prerequisite.nodeId ">" @e.concept.graphId ":" @e.concept.nodeId), from: (str/concat @e.prerequisite.graphId ":" @e.prerequisite.nodeId), to: (str/concat @e.concept.graphId ":" @e.concept.nodeId), kind: "prerequisite", weight: 1 } })) [])
+                (if (= ?kind "archive") (array/map (default ?effect.graphIds []) (fn g { kind: "archive", from: [], into: @g })) [])
+                (if (= ?kind "restore") (array/map (default ?effect.graphIds []) (fn g { kind: "add", from: [], into: @g })) [])
+                (if (= ?kind "unmerge") (array/map (default ?effect.from []) (fn r { kind: "add", from: [], into: (str/concat @r.graphId ":" @r.nodeId) })) [])))
+          )
+          (when (> (array/len @changes) 0) (emit MAP_CHANGES { changes: (array/map @changes (fn c (object/merge @c { by: "ai" }))) })))
+        (emit MAP_RELOAD { diff: false })
+
+      UNDO_PRESSED -> ready when (and (!= @entity.offeredChange "") (= ?token @entity.offeredChange))
+        (emit KNOWLEDGE_UNDO_CHANGE { changeId: ?token, key: (as (str/concat @config.callScope "|" @config.callName "|WRITE:UNDO") CallKey) })
+
+      WRITE_FAILED -> ready when (= ?code "CYCLE")
+        (set @entity.mergeKind "")
+        (notify error (i18n/t "map.cycle"))
+      WRITE_FAILED -> ready when (= ?code "ALREADY_LINKED")
+        (notify info (i18n/t "map.alreadyLinked"))
+      WRITE_FAILED -> ready
+        (set @entity.mergeKind "")
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "map.writeFailed") " — " ?error) (i18n/t "map.writeFailed")))
+    }
+
+    ticks {
+      mapTick every 1s [visible]
+        (emit MAP_TICK {})
+    }
+
+    emits {
+      MAP_DATA -> external { nodes : [MapNode]!, edges : [MapEdge]!, proposed : [MapEdge]! }
+        @description "The whole map for std-map-interaction: a group node per path and a node per concept of an opened path, prerequisite and shared-concept edges, and the proposed edges of a preview."
+        @tier "domain"
+      MAP_CHANGES -> external { changes : [MapChange]! }
+        @description "One-shot motion hints for a recorded or discovered change: merge, link, unlink, add, remove, archive."
+        @tier "domain"
+      MAP_POSITIONS -> external { key : CallKey!, positions : [MapPos]!, regions : [MapRegionRect]!, width : number!, height : number! }
+        @description "The layout atom's answer, passed on to the map unchanged."
+        @tier "domain"
+      LAYOUT_FORCE_REQUEST -> external { key : CallKey!, nodes : [MapLayoutNode]!, edges : [MapLayoutEdge]!, expanded : [string]!, pinned : [MapPos]!, seed : number!, previous : [MapPos]! }
+        @description "The map's layout ask, passed on to std-graph-force-layout unchanged."
+        @tier "domain"
+      KNOWLEDGE_PATH_MAP -> external { key : CallKey, pageBound : boolean }
+      KNOWLEDGE_CONCEPTS_BY_LAYER -> external { graphId : string!, key : CallKey, pageBound : boolean }
+      VALUE_LIST -> external { key : string!, since : string? }
+      KNOWLEDGE_MERGE_PREVIEW -> external { concepts : [KmConceptRef]!, key : CallKey! }
+      KNOWLEDGE_MERGE_APPLY -> external { previewId : string!, key : CallKey! }
+      KNOWLEDGE_MERGE_PATHS_PREVIEW -> external { graphIds : [string]!, key : CallKey! }
+      KNOWLEDGE_MERGE_PATHS_APPLY -> external { previewId : string!, key : CallKey! }
+      KNOWLEDGE_LINK -> external { prerequisite : KmConceptRef!, concept : KmConceptRef!, key : CallKey! }
+      KNOWLEDGE_UNLINK -> external { prerequisite : KmConceptRef!, concept : KmConceptRef!, key : CallKey! }
+      KNOWLEDGE_UNDO_CHANGE -> external { changeId : string!, key : CallKey! }
+      MAP_MERGE_CONFIRM_ASK -> external { id : string!, row : KmConfirmRow! }
+        @description "Asks the confirmation to show the merge the learner proposed with a drop."
+        @tier "presentation"
+      SELECT_MODE -> external { on : boolean! }
+        @description "Select mode is on while the map has a selection."
+        @tier "domain"
+      SELECT_SET -> external { ids : [string]!, labels : [string], refs : [string] }
+        @description "The selected concepts as the selection bar takes them: ids are graphId:nodeId."
+        @tier "domain"
+      PATH_SELECT_SET -> external { ids : [string]!, labels : [string], refs : [string] }
+        @description "The selected paths as the path selection bar takes them: ids are graph ids."
+        @tier "domain"
+      PATH_FACTS -> external { facts : [string]! }
+        @description "What holds for the selected paths: connected when two of them share concepts."
+        @tier "domain"
+      CONCEPT_FACTS -> external { facts : [string]! }
+        @description "What holds for two selected concepts: linked or unlinked."
+        @tier "domain"
+      CONCEPT_ROUTES -> external { routes : [KmOpenRoute]! }
+        @description "The route keys of the selected concepts, for the open-lesson action."
+        @tier "domain"
+      MAP_STATS -> external { paths : number, concepts : number, levels : number }
+        @description "The paths arrived; carries the totals the stat band shows and the dashboard checks for a new learner."
+        @tier "internal"
+      MAP_UNAVAILABLE -> external { }
+        @description "The paths could not be read."
+        @tier "internal"
+      CONCEPTS_CLEAR -> external { }
+        @description "The selection is empty."
+        @tier "domain"
+      SELECTION_ACTION_PRESSED -> external { action : string }
+        @description "A radial menu item was chosen: the same action the selection bars offer, pressed on the selection the map just handed them."
+        @tier "domain"
+      MAP_UNDO_OFFER -> external { token : string!, message : string! }
+        @description "A change this map applied is offered back as an undo toast."
+        @tier "internal"
+      MAP_MENU_ITEMS -> external { items : [MapMenuItem]! }
+        @description "The radial menu's items, from the one KFlow action list: path actions apply to groups, concept actions to nodes."
+        @tier "domain"
+      MAP_RELOAD -> internal { diff : boolean! }
+      MAP_RELOAD_NEXT -> internal { }
+      MAP_REBUILD -> internal { }
+      MAP_SETTLED -> internal { }
+      MAP_SELECT_SYNC -> internal { ids : [string]!, action : string }
+      MAP_TICK -> internal { }
+    }
+
+    config {
+      active : boolean = true
+        @label "Map on"
+        @description "Off, the map reads nothing and lays nothing out; a page that shows another map turns it off."
+        @tier "policy"
+      callScope : string = ""
+        @label "Request scope"
+        @description "Prefix that tells this map's knowledge requests from every other app's."
+        @tier "policy"
+      callName : string = "KflowMap"
+        @label "Request name"
+        @description "Tells this map's knowledge requests from every other request in the app."
+        @tier "policy"
+      prefix : string = ""
+        @label "Route prefix"
+        @description "The prefix of the lesson route a concept opens."
+        @tier "presentation"
+      rereadSeconds : number = 20
+        @label "Quiet re-read"
+        @description "Seconds of quiet, while the page is on screen, before the map re-reads the knowledge graph and announces what changed elsewhere."
+        @tier "policy"
+      readyCount : number = 3
+        @label "Next up"
+        @description "How many of the highest-valued concepts, not learned and not faded, wear the ready dot."
+        @tier "domain"
+      detailProgressKey : MessageKey = "map.detailProgress"
+        @label "Progress line label"
+        @description "The catalog key of the label of a path's learned over total line in the peek card."
+        @tier "presentation"
+      detailNextKey : MessageKey = "map.detailNext"
+        @label "Next step line label"
+        @description "The catalog key of the label of the next-step line in the peek card."
+        @tier "presentation"
+      detailPrereqsKey : MessageKey = "map.detailPrereqs"
+        @label "Prerequisites line label"
+        @description "The catalog key of the label of a concept's prerequisites count in the peek card."
+        @tier "presentation"
+      weightGroupMax : number = 14
+        @label "Path weight"
+        @description "World units a path's radius grows by at the highest concept value."
+        @tier "presentation"
+      seriesCount : number = 5
+        @label "Series colours"
+        @description "How many series colours the theme provides; the cluster ranked past it wraps to the first."
+        @tier "presentation"
+      weightNodeMax : number = 8
+        @label "Concept weight"
+        @description "World units a concept's radius grows by at the highest concept value."
+        @tier "presentation"
+    }
+
+    listens {
+      MapInteraction.MAP_LAYOUT_ASK -> MAP_LAYOUT_ASK
+      MapLayout.LAYOUT_FORCE_READY -> LAYOUT_FORCE_READY
+      MapInteraction.MAP_SELECTION -> MAP_SELECTION
+      MapInteraction.MAP_ACTION -> MAP_ACTION
+      *.KFLOW_ACTIONS -> KFLOW_ACTIONS
+      MapInteraction.MAP_EXPANDED -> MAP_EXPANDED
+      MapInteraction.MAP_OPEN -> MAP_OPEN
+      MapInteraction.MAP_MERGE_ASKED -> MAP_MERGE_ASKED
+      MapInteraction.MAP_LINK_ASKED -> MAP_LINK_ASKED
+      MapInteraction.MAP_UNLINK_ASKED -> MAP_UNLINK_ASKED
+      *.KNOWLEDGE_PATH_MAP_RESULT -> PATHS_LOADED when (= ?key (str/concat @config.callScope "|" @config.callName "|LOAD:PATHS"))
+      PATHS_LOADED { key : string, paths : [KmPath]!, sharedConcepts : [KmShared]!, clusters : [KmCluster]? }
+        @description "The learner's paths and the concepts they share."
+        @tier "internal"
+      *.KNOWLEDGE_CONCEPTS_BY_LAYER_RESULT -> CONCEPTS_LOADED when (str/startsWith (default ?key "") (str/concat @config.callScope "|" @config.callName "|LOAD:CONCEPTS:"))
+      CONCEPTS_LOADED { key : string, graphId : string!, layers : [KmLayer]! }
+        @description "The concepts of one opened path."
+        @tier "internal"
+      *.VALUE_LIST_RESULT -> VALUES_LOADED when (= ?key (str/concat @config.callScope "|" @config.callName "|LOAD:VALUES"))
+      VALUES_LOADED { key : string!, values : [KmValue]!, stamp : string, unchanged : boolean }
+        @description "The Hopper value of every concept the learner holds."
+        @tier "internal"
+      *.KNOWLEDGE_FAILED -> LOAD_FAILED when (str/startsWith (default ?key "") (str/concat @config.callScope "|" @config.callName "|LOAD:"))
+      *.VALUE_FAILED -> LOAD_FAILED when (and (= ?action "request") (= ?key (str/concat @config.callScope "|" @config.callName "|LOAD:VALUES")))
+      LOAD_FAILED { action : string, code : string, error : string, key : string }
+        @description "A read of the knowledge graph failed."
+        @tier "internal"
+      *.KNOWLEDGE_FAILED -> WRITE_FAILED when (str/startsWith (default ?key "") (str/concat @config.callScope "|" @config.callName "|WRITE:"))
+      WRITE_FAILED { action : string, code : string, error : string, key : string }
+        @description "A merge, link or unlink the map asked for failed."
+        @tier "internal"
+      *.VALUE_SUGGEST -> SUGGESTED
+      *.RELINK_SUGGEST -> SUGGESTED
+      SUGGESTED { subject : string!, kind : string, title : string }
+        @description "A suggestion was made for a concept (subject concept:<key>) or a path (subject path:<id>); its node wears the suggestion marker."
+        @tier "internal"
+      *.KNOWLEDGE_CHANGE_RECORDED -> CHANGE_RECORDED when (str/startsWith (default ?key "") (str/concat @config.callScope "|" @config.callName "|WRITE:"))
+      *.KNOWLEDGE_CHANGE_RECORDED -> CHANGE_FOREIGN when (not (str/startsWith (default ?key "") (str/concat @config.callScope "|" @config.callName "|WRITE:")))
+      CHANGE_FOREIGN { key : string, changeId : string!, title : string!, kind : string!, effect : KmChangeEffect }
+        @description "A change made by someone else (the companion, another tab, a scheduled run): the map plays it with the companion's motion and reads the graph again."
+        @tier "internal"
+      CHANGE_RECORDED { key : string, changeId : string!, title : string!, kind : string!, effect : KmChangeEffect }
+        @description "A change was recorded, by a button, a gesture or the companion: the map plays it, then reads the graph again."
+        @tier "internal"
+      *.KNOWLEDGE_SUGGEST_ORDER_RESULT -> ORDER_PREVIEWED when (str/startsWith (default ?key "") (str/concat @config.callScope "|" @config.callName "|WRITE:"))
+      *.KNOWLEDGE_SUGGEST_ORDER_RESULT -> ORDER_DRAWN when (not (str/startsWith (default ?key "") (str/concat @config.callScope "|" @config.callName "|WRITE:")))
+      ORDER_DRAWN { key : string, links : [KmOrderLink]! }
+        @description "Another caller's suggested order: drawn as proposed edges."
+        @tier "internal"
+      ORDER_PREVIEWED { key : string, links : [KmOrderLink]! }
+        @description "A suggested learning order: its links are drawn as proposed edges until a change is recorded."
+        @tier "internal"
+      *.KNOWLEDGE_MERGE_PREVIEW_RESULT -> MERGE_PREVIEWED when (= ?key (str/concat @config.callScope "|" @config.callName "|WRITE:MERGE_PREVIEW"))
+      *.KNOWLEDGE_MERGE_PREVIEW_RESULT -> MERGE_DRAWN when (!= ?key (str/concat @config.callScope "|" @config.callName "|WRITE:MERGE_PREVIEW"))
+      MERGE_DRAWN { key : string, draft : KmMergeDraft! }
+        @description "Another caller's concept merge preview: drawn as proposed edges."
+        @tier "internal"
+      MERGE_PREVIEWED { key : string, previewId : string!, draft : KmMergeDraft! }
+        @description "A concept merge preview; the map's own is confirmed before it is applied, any other is only drawn as proposed edges."
+        @tier "internal"
+      *.KNOWLEDGE_MERGE_PATHS_PREVIEW_RESULT -> PATHS_MERGE_PREVIEWED when (= ?key (str/concat @config.callScope "|" @config.callName "|WRITE:MERGE_PATHS_PREVIEW"))
+      *.KNOWLEDGE_MERGE_PATHS_PREVIEW_RESULT -> PATHS_MERGE_DRAWN when (!= ?key (str/concat @config.callScope "|" @config.callName "|WRITE:MERGE_PATHS_PREVIEW"))
+      PATHS_MERGE_DRAWN { key : string, draft : KmPathMergeDraft! }
+        @description "Another caller's path merge preview: only drawn as proposed edges."
+        @tier "internal"
+      PATHS_MERGE_PREVIEWED { key : string, previewId : string!, draft : KmPathMergeDraft! }
+        @description "A path merge preview; the map's own is confirmed before it is applied, any other is only drawn as proposed edges."
+        @tier "internal"
+      MergeConfirmModel.MAP_MERGE_CONFIRMED -> MERGE_CONFIRMED
+      MERGE_CONFIRMED { id : string }
+        @description "The learner confirmed the merge."
+        @tier "internal"
+      MergeConfirmRasm.CANCEL_PRESSED -> MERGE_CANCELLED
+      MergeConfirmWeb.CANCEL_PRESSED -> MERGE_CANCELLED
+      MERGE_CANCELLED { }
+        @description "The learner cancelled the merge."
+        @tier "internal"
+      *.UNDO -> UNDO_PRESSED
+      UNDO_PRESSED { token : string! }
+        @description "Undo was pressed for a recorded change."
+        @tier "internal"
+      MAP_LAYOUT_ASK { key : CallKey!, nodes : [MapLayoutNode]!, edges : [MapLayoutEdge]!, expanded : [string]!, pinned : [MapPos]!, seed : number!, previous : [MapPos]! }
+        @description "The map asks for positions."
+        @tier "domain"
+      LAYOUT_FORCE_READY { key : CallKey!, positions : [MapPos]!, regions : [MapRegionRect]!, width : number!, height : number! }
+        @description "The layout atom's positions and region bounds."
+        @tier "domain"
+      MAP_SELECTION { ids : [string]! }
+        @description "The map's selection changed."
+        @tier "domain"
+      KFLOW_ACTIONS { kind : string!, actions : [KflowBarAction]! }
+        @description "KFlow's action list for a selection kind: path actions become the group items of the radial menu and concept actions the node items."
+        @tier "domain"
+      MAP_ACTION { action : string!, ids : [string]! }
+        @description "A radial menu item was chosen for these ids."
+        @tier "domain"
+      MAP_EXPANDED { group : string!, open : boolean! }
+        @description "A path's region opened or closed."
+        @tier "domain"
+      MAP_OPEN { id : string! }
+        @description "A concept or path was opened."
+        @tier "domain"
+      MAP_MERGE_ASKED { from : string!, into : string! }
+        @description "A node was dropped on a node of its kind."
+        @tier "domain"
+      MAP_LINK_ASKED { prerequisite : string!, concept : string! }
+        @description "A thread was released from a prerequisite onto a concept."
+        @tier "domain"
+      MAP_UNLINK_ASKED { edge : string! }
+        @description "A prerequisite link was pulled away."
+        @tier "domain"
+    }
+  }
+
+  listens {
+    App.RASM_PLACE -> Surface.RASM_PLACE
+    App.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    App.RASM_EXTENT -> Page.RASM_EXTENT
+    Content.RASM_PLACE -> Surface.RASM_PLACE
+    Content.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Content.RASM_EXTENT -> Page.RASM_EXTENT
+    KflowRasmNavBar.RASM_PLACE -> Surface.RASM_PLACE
+    KflowRasmNavBar.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    KflowRasmNavBar.RASM_EXTENT -> Page.RASM_EXTENT
+    KflowRasmNavBottomDock.RASM_PLACE -> Surface.RASM_PLACE
+    KflowRasmNavRailDock.RASM_PLACE -> Surface.RASM_PLACE
+    App.RASM_PAINT -> Surface.RASM_PAINT
+    Content.RASM_PAINT -> Surface.RASM_PAINT
+    MapFlow.RASM_PAINT -> Surface.RASM_PAINT
+    MergeConfirmRasm.RASM_PAINT -> Surface.RASM_PAINT
+    MergeConfirmRasm.RASM_FOCUS_TRAP -> Focus.RASM_FOCUS_TRAP
+    MergeConfirmRasm.RASM_FOCUS_RELEASE -> Focus.RASM_FOCUS_RELEASE
+    KflowRasmNavBar.RASM_PAINT -> Surface.RASM_PAINT
+    KflowRasmNavTab0.RASM_PAINT -> Surface.RASM_PAINT
+    KflowRasmNavTab1.RASM_PAINT -> Surface.RASM_PAINT
+    KflowRasmNavTab2.RASM_PAINT -> Surface.RASM_PAINT
+    KflowRasmNavTab3.RASM_PAINT -> Surface.RASM_PAINT
+    KflowRasmNavTab4.RASM_PAINT -> Surface.RASM_PAINT
+  }
+
+  traits {
+    Focus { config { order: ["navTab0", "navTab1", "navTab2", "navTab3", "navTab4"] } }
+  }
+
+  trait KflowMapWebView -> KflowMapView [client] {
+    @description "The web view of std-map-interaction's scene: graph-canvas draws the positioned scene (nodes, edges, regions, peek, menu, lasso, viewport, motion) and this trait relays its pointer, key, zoom, pan and resize inputs to MapInteraction as the shared map model's own inputs."
+
+    initial: shown
+
+    config {
+      mapHeight : number = 420
+        @label "Map height"
+        @description "Height of the web knowledge map in pixels."
+        @tier "presentation"
+      mapDescription : string = ""
+        @label "Map description"
+        @description "The map's text alternative for a screen reader and the caption above it."
+        @tier "presentation"
+      mapLabel : string = "Knowledge map"
+        @label "Map label"
+        @description "The accessible name of the map."
+        @tier "presentation"
+      mapView : render-ui = {
+        type: stack
+        direction: vertical
+        gap: sm
+        children: [
+          { type: typography, variant: caption, color: muted, content: @config.mapDescription },
+          (if (== @entity.scene null)
+            { type: skeleton, variant: card }
+            {
+              type: graph-canvas
+              mapScene: @entity.scene
+              height: @config.mapHeight
+              interactive: true
+              description: @config.mapDescription
+              aria-label: @config.mapLabel
+              mapPointerEvent: MAP_POINTER_UI
+              mapKeyEvent: MAP_KEY_UI
+              mapZoomEvent: MAP_ZOOM_UI
+              mapPanEvent: MAP_PAN_UI
+              mapResizeEvent: MAP_RESIZE_UI
+            })
+        ]
+      }
+        @label "Map view"
+        @description "The render-ui the web map draws: graph-canvas with the shared map scene and the five input events."
+        @tier "internal"
+    }
+
+    state shown {
+      INIT -> shown
+        (render-ui main @config.mapView)
+      MAP_SCENE -> shown
+        (set @entity.scene ?scene)
+        (render-ui main @config.mapView)
+      MAP_POINTER_UI -> shown
+        (emit MAP_POINTER { phase: ?phase, target: ?target, x: ?x, y: ?y, view: ?view, shift: (default ?shift false), alt: (default ?alt false), ctrl: (default ?ctrl false), meta: (default ?meta false), touch: (default ?touch false) })
+      MAP_KEY_UI -> shown
+        (emit MAP_KEY { key: ?key, shift: (default ?shift false), alt: (default ?alt false), ctrl: (default ?ctrl false), meta: (default ?meta false) })
+      MAP_ZOOM_UI -> shown
+        (emit MAP_ZOOM { factor: ?factor, x: ?x, y: ?y, view: ?view })
+      MAP_PAN_UI -> shown
+        (emit MAP_PAN { dx: ?dx, dy: ?dy })
+      MAP_RESIZE_UI -> shown
+        (emit MAP_RESIZE { w: ?w, h: ?h })
+    }
+
+    emits {
+      MAP_POINTER -> external {
+        phase : "down" | "move" | "up" | "cancel" | "hold" | "context" | "double"!
+        target : MapTarget!
+        x : number!
+        y : number!
+        view : MapViewport!
+        shift : boolean
+        alt : boolean
+        ctrl : boolean
+        meta : boolean
+        touch : boolean
+      }
+        @tier "domain"
+      MAP_KEY -> external {
+        key : string!
+        shift : boolean
+        alt : boolean
+        ctrl : boolean
+        meta : boolean
+      }
+        @tier "domain"
+      MAP_ZOOM -> external {
+        factor : number!
+        x : number!
+        y : number!
+        view : MapViewport!
+      }
+        @tier "domain"
+      MAP_PAN -> external {
+        dx : number!
+        dy : number!
+      }
+        @tier "domain"
+      MAP_RESIZE -> external {
+        w : number!
+        h : number!
+      }
+        @tier "domain"
+    }
+
+    listens {
+      MapInteraction.MAP_SCENE -> MAP_SCENE
+      MAP_SCENE {
+        scene : MapScene!
+      }
+        @description "The one scene the shared map interaction model announced; draw it."
+        @tier "presentation"
+      MAP_POINTER_UI {
+        phase : "down" | "move" | "up" | "cancel" | "hold" | "context" | "double"!
+        target : MapTarget!
+        x : number!
+        y : number!
+        view : MapViewport!
+        shift : boolean
+        alt : boolean
+        ctrl : boolean
+        meta : boolean
+        touch : boolean
+      }
+        @description "A pointer phase in world units from the web map, hit-tested against the scene."
+        @tier "presentation"
+      MAP_KEY_UI {
+        key : string!
+        shift : boolean
+        alt : boolean
+        ctrl : boolean
+        meta : boolean
+      }
+        @description "A key pressed while the web map has focus."
+        @tier "presentation"
+      MAP_ZOOM_UI {
+        factor : number!
+        x : number!
+        y : number!
+        view : MapViewport!
+      }
+        @description "The wheel or a two-finger pinch, about a world point."
+        @tier "presentation"
+      MAP_PAN_UI {
+        dx : number!
+        dy : number!
+      }
+        @description "A two-finger pan, in world units."
+        @tier "presentation"
+      MAP_RESIZE_UI {
+        w : number!
+        h : number!
+      }
+        @description "The web map's size in world units at zoom 1."
+        @tier "presentation"
+    }
+  }
+
+  pages { "/page": "/map" -> Theme, Trend, Layers, Surface, Focus, Page, Cycle, Pin, App, Content, MapFlow, MapInteraction, MapLayout, MapSim, MergeConfirmModel, MergeConfirmRasm, KflowRasmNavBar, KflowRasmNavBottomDock, KflowRasmNavRailDock, KflowRasmNavTab0, KflowRasmNavTab1, KflowRasmNavTab2, KflowRasmNavTab3, KflowRasmNavTab4, KflowRasmNav, KflowMapActions, KflowMapModel, KflowMapWebView, MergeConfirmWeb [access: authenticated] }
+}

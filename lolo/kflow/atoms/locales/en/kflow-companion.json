@@ -1,0 +1,19 @@
+{
+  "chat.placeholder": "Ask about your paths or what to study next…",
+  "chat.greeting": "Hi, I'm your learning companion. Ask about your paths or what to study next.",
+  "chat.newChat": "New chat",
+  "chat.chats": "Past chats",
+  "chat.memory": "What I remember",
+  "chat.untitled": "New chat",
+  "chat.chatsEmpty": "No chats yet",
+  "chat.memoryEmpty": "Nothing remembered yet",
+  "chat.back": "Back to the chat",
+  "page.title": "Companion",
+  "page.subtitle": "Chat with your learning companion, review what it suggests and see what it did.",
+  "page.home": "Home",
+  "tabs.chat": "Chat",
+  "tabs.suggestions": "Suggestions",
+  "tabs.runs": "Runs",
+  "tabs.openLog": "Open the full activity log",
+  "chat.allChats": "Past chats and memory"
+}

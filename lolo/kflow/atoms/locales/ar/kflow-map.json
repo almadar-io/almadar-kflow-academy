@@ -1,0 +1,13 @@
+{
+  "map.failed": "تعذّرت قراءة خريطة معرفتك",
+  "map.writeFailed": "تعذّر تغيير خريطة معرفتك",
+  "map.cycle": "هذا الربط يجعل المفهوم يعتمد على نفسه",
+  "map.alreadyLinked": "هذان المفهومان مرتبطان بالفعل",
+  "map.mergeTitle": "دمج هذين؟",
+  "map.mergeMessage": "يصبح الاثنان واحدًا وتُظهر الروابط المقترحة ما سينضمّ. يمكنك التراجع.",
+  "map.cancel": "إلغاء",
+  "map.merge": "دمج",
+  "map.detailProgress": "تم تعلّمه: {value}",
+  "map.detailNext": "التالي: {value}",
+  "map.detailPrereqs": "المتطلبات السابقة: {value}"
+}

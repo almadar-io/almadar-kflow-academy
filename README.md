@@ -4,7 +4,7 @@ Name what you want to understand. KFlow drafts the goal, lays the concepts out a
 
 KFlow is a `.lolo` program run by [Orb](https://orb.almadar.io). This repo runs it on your own machine, with your own models. Your account, paths, lessons and notes live in a Postgres database inside Docker, and every model call goes to the model server you choose. The app reaches three public services, and nothing else: `export.arxiv.org` (the companion's paper search), `en.wikipedia.org` and `api.iconify.design` (icons). Those requests carry search words or icon names.
 
-[Watch the 41-second film](https://almadar-public.fsn1.your-objectstorage.com/kflow/film/kflow-film.mp4).
+[Watch the 41-second film](https://almadar-public.fsn1.your-objectstorage.com/kflow/film/kflow-film.mp4) of an earlier version.
 
 ## Install
 
@@ -105,10 +105,12 @@ These are fixed in the program, and change only by editing it (see [Change it](#
 
 Everything KFlow does is written in `.lolo` under [`lolo/`](lolo):
 
-- `lolo/kflow/organisms/` holds the app: `kflow.lolo` composes `std-kflow` from `@almadar-io/behaviors` (the one copy of KFlow's pages, atoms and knowledge base, also served at kflow.almadar.io) and `kflow-auth.lolo` is the sign-in issuer.
+- `lolo/kflow/organisms/` holds the app. `std-kflow.lolo` is KFlow as kflow.almadar.io serves it, `kflow.lolo` composes it for your own machine and points every model call at your server, and `kflow-auth.lolo` is the sign-in issuer.
+- `lolo/kflow/atoms/` holds KFlow's pages and their parts: the dashboard, a path, a lesson, the map, the companion and the rest.
+- `lolo/knowledge/` holds what the pages stand on: drafting a goal, laying out concepts, writing lessons, practice, progress and search.
 - `lolo/learning/` holds the interactive instruments lessons embed (a pendulum, a Galton board, a unit circle and more).
 
-`kflow.lolo` composes `std-kflow` and points every model call at your server. After an edit, check it, rebuild `dist/` and restart. The rebuild needs about 3 GB of free memory.
+Everything else KFlow uses comes from Orb's standard library, `@almadar/std`. After an edit, check it, rebuild `dist/` and restart. The rebuild needs about 3 GB of free memory.
 
 ```bash
 npm install
@@ -118,10 +120,16 @@ docker build -t registry.almadar.io/almadar/kflow:edge .
 docker compose up -d
 ```
 
-The tests for KFlow's atoms live beside the atoms in `@almadar-io/behaviors` (`spec/kflow`, `spec/knowledge`); `lolo/spec` keeps the instruments' tests.
+`lolo/kflow/atoms`, `lolo/knowledge`, `std-kflow.lolo` and `kflow-story-home.lolo` are copied from Almadar's own repository with `scripts/sync-behaviors.mjs`, where they are written and tested. Change them freely in your copy; in this repository the next release writes over them, so please open an issue instead of a pull request for those files.
 
 Learn the language at [orb.almadar.io](https://orb.almadar.io).
 
 ## License
 
-[Apache 2.0](LICENSE).
+KFlow is source-available under the [Functional Source License 1.1](LICENSE) (FSL-1.1-ALv2). In short:
+
+- You can use it, change it and share it, for yourself, inside your company, for teaching and for research.
+- You cannot offer it, or something substantially similar, to others as a commercial product or service that competes with KFlow.
+- Each version becomes Apache 2.0 two years after we release it.
+
+The [LICENSE](LICENSE) file is what counts. Orb, the language KFlow is written in, stays under Apache 2.0. Questions: licensing@almadar.io

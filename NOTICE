@@ -1,4 +1,7 @@
-Almadar Orb
+KFlow
 Copyright 2025-2026 ALMADAR, poslovno svetovanje, d.o.o.
 
-This product includes software developed by Almadar (https://almadar.io).
+KFlow is licensed under the Functional Source License, Version 1.1, ALv2 Future License (see LICENSE).
+
+The built app under dist/ includes parts of Almadar Orb (https://orb.almadar.io), which stay under the
+Apache License, Version 2.0, and third-party libraries, which stay under their own licenses.
